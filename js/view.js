@@ -18,6 +18,7 @@
 // flight deck's; nothing copies it over the view.
 import * as THREE from 'three';
 import { DEG } from './config.js';
+import { MISSED } from './nav.js';
 import { commandSpeed } from './autothrottle.js';
 
 const COCKPIT_PITCH = -14 * DEG, HUD_PITCH = -6 * DEG, COCKPIT_FOV = 58;
@@ -138,10 +139,12 @@ export class GameView {
     this.cockpit.eyeWorld(this.eye);
     const look = { yaw: this.look.yaw, pitch: this.look.pitch, down: this.look.down ? 1 : (this.schoolLook || 0) };
     const demo = !!g.demoAp;
-    // what the autoland has selected and the modes it flies (the pilot's defaults without it)
-    const fma = demo ? g.demoAp.fma : null, mcp = demo ? g.demoAp.mcp : null;
+    // what the demo's pilot has selected and the modes it flies (the pilot's defaults without it)
+    const target = g.speedTarget(), fma = demo ? g.demoAp.fma : null;
     // the player's autothrottle: its mode on the FMA, and the speed it holds on the speed tape
     const at = g.controls.autothrottle, atSpd = at.engaged && !st.onGround ? commandSpeed(inp, st) : null;
+    // (hand-flown without it, a take-off's speed is on the panel as a crew sets it: V2, then the climb's)
+    const mcp = demo ? g.demoAp.mcp : target && !at.engaged ? { spd: target.select, hdg: g.ndOpts().hdgBug, alt: MISSED.altFt } : null;
     // the flight deck is drawn while the camera leans in to the ND or back out of it, and the field
     // of view narrows with the move (it eases: cockpit.focus)
     const focusDisplay = this.ndView ? 'nd' : this.pfdView ? 'pfd' : null;
@@ -167,8 +170,8 @@ export class GameView {
     if (Math.abs(cam.fov - fov) > 1e-3) { cam.fov = fov; cam.updateProjectionMatrix(); }
     this.world.drawCockpit = !hud;
     this.cockpit.update(st, inp, frameDt, {
-      // the selected speed: the autoland's on its MCP, the player's autothrottle's, otherwise the approach's Vref + 5
-      look, takeoff: g.takeoffInfo(), power: g.systems ? g.systems.limits : null, fd: g.fdCommand(), targetSpeed: !st.onGround ? (mcp ? mcp.spd : (atSpd || st.vref + 5)) : null, papi: this.world.lights.papiWhites(this.eye), checklist: g.checklist(),
+      // the selected speed: the demo's on its MCP, the player's autothrottle's, a take-off's, otherwise the approach's Vref + 5
+      look, takeoff: g.takeoffInfo(), power: g.systems ? g.systems.limits : null, fd: g.fdCommand(), targetSpeed: demo ? (st.onGround && !target ? null : mcp.spd) : atSpd || (target ? target.kt : st.onGround ? null : st.vref + 5), papi: this.world.lights.papiWhites(this.eye), checklist: g.checklist(),
       gaMode: g.ctx.gaMode, rain: this.raining, daylight:this.world.daylight, autothrottle: fma ? fma.at : at.mode,
       rollMode: fma ? fma.roll : (g.mode === 'training' ? 'FD' : ''), pitchMode: fma ? fma.pitch : (g.mode === 'training' ? 'FD' : ''),
       mcp, efis: g.efis, nd: g.ndOpts(),

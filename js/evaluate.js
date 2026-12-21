@@ -92,14 +92,14 @@ export function evaluateLanding(ac, ctx = {}) {
   add('Centreline', `${alat.toFixed(1)} m ${lat > 0 ? 'right' : 'left'}`, latPts, 15, latNote, latPts >= 6);
 
   const heavy = Math.sqrt((ac.mass || AC.mass) / AC.mass);   // a departure may have set another weight
-  const vref = AC.vref30 * heavy;
+  const vref = (td.flapIndex >= 5 ? AC.vref40 : td.flapIndex >= 4 ? AC.vref30 : AC.vref15) * heavy;   // for the flaps it landed with
   // in gusts the full gust increment is carried to touchdown (only the half-headwind part of the
   // wind additive is bled off), so the target moves up by it
   const scenario = ctx.scenario || (ac.atmosphere && ac.atmosphere.scenario);
   // (flown on the player's autothrottle the command speed is Vref + 5 with no gust additive, as
   // Boeing has it: its gust protection holds the speed, and RETARD bleeds it in the flare)
   const gust = ctx.atTouchdown ? 0 : Math.min(20, (scenario && scenario.gustKts) || 0);
-  const dv = td.ias - (td.flapIndex >= 4 ? (td.flapIndex >= 5 ? AC.vref40 : AC.vref30) : AC.vref15) * heavy - gust;
+  const dv = td.ias - vref - gust;
   let spdPts, spdNote;
   // the flare bleeds 5-10 kts, so a touchdown a little below Vref is normal
   if (dv >= -9 && dv <= 8) { spdPts = 15; spdNote = gust ? `Speed on target (Vref + the ${Math.round(gust)} kt gust additive).` : (ctx.atTouchdown ? 'Speed on target (the autothrottle).' : 'Speed on target.'); }
@@ -107,7 +107,7 @@ export function evaluateLanding(ac, ctx = {}) {
   else if (dv > 18) { spdPts = 0; spdNote = 'Far too fast.'; failures.push('Excess speed'); }
   else if (dv < -9 && dv >= -15) { spdPts = 7; spdNote = 'Slow — a long flare bled too much speed.'; }
   else { spdPts = 0; spdNote = 'Dangerously slow — close to the stall.'; failures.push('Below Vref'); }
-  add('Airspeed at touchdown', `${td.ias.toFixed(0)} kts (Vref ${vref})`, spdPts, 15, spdNote, spdPts >= 7);
+  add('Airspeed at touchdown', `${td.ias.toFixed(0)} kts (Vref ${Math.round(vref)})`, spdPts, 15, spdNote, spdPts >= 7);
 
   const crab = Math.abs(td.crabDeg);
   const bank = Math.abs(td.bank) / DEG;
@@ -127,9 +127,10 @@ export function evaluateLanding(ac, ctx = {}) {
   add('Alignment', `${crab.toFixed(1)}° crab, ${bank.toFixed(1)}° bank`, alignPts, 15, alignNote, alignPts >= 10);
 
   // flap configuration
-  const flapOk = td.flapIndex >= 4;
+  // (on one engine the 737 lands with flaps 15: less drag, and a go-around still possible)
+  const oneEngine = !!st.engineFailed && st.engineFailed.some(Boolean), flapOk = td.flapIndex >= (oneEngine ? 3 : 4);
   add('Configuration', `Flaps ${AC.flapDetents[td.flapIndex]}, gear ${td.gearDown ? 'down' : 'UP'}`, flapOk && td.gearDown ? 5 : 0, 5,
-    !td.gearDown ? 'Gear was not down!' : (flapOk ? 'Landing flaps set.' : 'Landing flaps (30 or 40) were not set — fast approach.'), flapOk && td.gearDown);
+    !td.gearDown ? 'Gear was not down!' : (flapOk ? (oneEngine && td.flapIndex === 3 ? 'Flaps 15: the landing setting on one engine.' : 'Landing flaps set.') : 'Landing flaps (30 or 40) were not set — fast approach.'), flapOk && td.gearDown);
 
   // deceleration
   const roll = ac.landingRollDistance;

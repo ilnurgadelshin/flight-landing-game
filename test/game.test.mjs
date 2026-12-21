@@ -620,8 +620,8 @@ console.log('\n[R8] Departure: from the gate, pushback, engine start, taxi, take
   const R2 = rig({ startId: 'gate', mode: 'training', skipSchool: true });
   const Sc = rig({ startId: 'gate', mode: 'training' });
   const schooled = Sc.game.state === 'school' && Sc.of('school').length === 1; Sc.game.schoolDone(false);
-  check('Flight School opens before a departure in training mode, and the gate\'s first step is offered when it closes; the autoland demo stays out of a gate start',
-    schooled && Sc.game.state === 'flying' && /GATE 4/.test(Sc.of('message').map((m) => m.text).filter(Boolean).at(-1)) && R2.game.state === 'flying' && !rig({ startId: 'gate', demo: true }).game.demoAp);
+  check('Flight School opens before a departure in training mode, and the gate\'s first step is offered when it closes; a demo from the gate is flown by the departure\'s pilot, not the autoland',
+    schooled && Sc.game.state === 'flying' && /GATE 4/.test(Sc.of('message').map((m) => m.text).filter(Boolean).at(-1)) && R2.game.state === 'flying' && !!rig({ startId: 'gate', demo: true }).game.departureDemo && !rig({ startId: 'short', demo: true }).game.departureDemo);
   {
     // the instructor through a training take-off: taxi speed, rotate, gear, the clean-up
     const I = rig({ startId: 'runway', mode: 'training', skipSchool: true }), ig = I.game, iac = ig.sim.aircraft, heard = new Set();

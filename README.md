@@ -11,28 +11,35 @@ the rigid-body physics engine. No build step, no server-side code.
 You sit in the captain's seat at a fictional airport, Westhaven International.
 A departure starts at the gate (pushback, engine start, taxi) or lined up on
 runway 27, and the take-off is graded; it can carry on round the circuit to a
-landing. An arrival starts on final approach to runway 27: you fly the ILS down a 3° glideslope, flare,
-touch down in the touchdown zone and stop the aircraft, in clear weather, a
-strong tailwind, a heavy crosswind or a severe storm with 900 m visibility.
-The landing is graded, and mistakes have consequences: hard landings, gear
-collapse, belly landings, runway excursions and overruns are all simulated.
+landing. An arrival starts on final approach to runway 27: you fly the ILS
+down a 3° glideslope, flare, touch down in the touchdown zone and stop the
+aircraft, and the landing is graded. Both are flown in clear weather, a strong
+tailwind, a heavy crosswind or a severe storm with 900 m visibility, and
+mistakes have consequences: tail strikes, hard landings, gear collapse, belly
+landings, runway excursions and overruns are all simulated.
 
 ## Project goal
 
-The aim is a realistic, interactive landing simulator for the most demanding
-few minutes of an airliner flight, playable on an ordinary laptop, phone or
-tablet:
+The aim is a realistic, interactive simulator of the parts of an airliner
+flight that its pilots fly by hand, the departure and the arrival, playable on
+an ordinary laptop, phone or tablet:
 
 - **Realistic heavy-airliner handling.** A 62-tonne aircraft with the 737-800's
   mass, inertia, flap schedule and engines: slow to respond, energy that has to
-  be managed with thrust and pitch, a real flare, and ground handling that
+  be managed with thrust and pitch, a rotation that can strike the tail, a real
+  flare, and ground handling from the tiller's tight turns to a roll-out that
   weathervanes in a crosswind.
+- **Real procedures.** Pushback, engine start, taxi and take-off as a crew does
+  them, from one control for each step to a cold and dark aircraft and its
+  overhead panel; V-speeds, calls, a rejected take-off and an engine failure.
 - **Conditions that change the physics, not just the scenery.** Each scenario
   sets the wind, gusts, turbulence, visibility, cloud, rain and runway friction
   that the flight model and the tyres actually use.
-- **Consequences.** Touchdown point, sink rate, centreline, speed, alignment,
-  configuration and stopping are graded; getting it wrong ends in a hard landing,
-  a collapsed gear, a belly landing, an excursion, an overrun or a crash.
+- **Consequences.** On a take-off the configuration, centreline, rotation, climb
+  and clean-up are graded; on a landing the touchdown point, sink rate,
+  centreline, speed, alignment, configuration and stopping. Getting it wrong
+  ends in a tail strike, a hard landing, a collapsed gear, a belly landing, an
+  excursion, an overrun or a crash.
 - **A believable flight deck.** A first-person 737 cockpit with working
   displays, levers and warnings, a runway with ICAO markings, approach lights
   and a PAPI computed from the pilot's eye, weather and night lighting.
@@ -93,23 +100,43 @@ deployment" in the Actions tab).
    failure.
 2. Pick the **weather**, and how to fly it: a **check ride** (no hints,
    graded) or **Flight School** (guided onboarding, instructor hints and a
-   flight director, clear weather).
-3. Fly the ILS: keep the magenta localizer and glideslope diamonds centred,
+   flight director, clear weather). Or watch it flown first: **Watch a
+   departure demo** or **Watch an autoland demo**, whichever you picked. Any
+   flight control takes over from a demo.
+
+**A departure**
+
+1. At the gate one control takes each step (`U`, or the button on the screen):
+   the pushback, the engines, the parking brake. Then taxi along the magenta
+   line, 15 kt on the straights and 8 kt in the turns.
+2. On the runway, set what the message names: flaps 5, the trim, the autobrake
+   at RTO. Take-off thrust (`T`), straight down the centreline with the rudder.
+3. At "rotate" pull smoothly, 2 to 3° a second towards 15°. Positive rate: gear
+   up. Hold V2 + 10 to 25 with pitch.
+4. At 1,000 ft lower the nose and bring the flaps up as the speed builds; at
+   1,500 ft set climb thrust. The take-off ends at 3,000 ft, or goes on round
+   the circuit to the approach.
+5. An engine fails? Before V1 close the levers and stop. After it, rudder
+   towards the live engine, and go.
+
+**An arrival**
+
+1. Fly the ILS: keep the magenta localizer and glideslope diamonds centred,
    the airspeed at Vref + 5 (147 kts with flaps 30), and the PAPI showing two
    white and two red lights. In strong or gusty wind, add half the steady
    headwind plus the full gust, up to Vref + 20. Keep the gust part to
    touchdown. In turbulence, don't chase the airspeed: set the thrust and
    correct only the speed trend.
-4. Configure on the way down: flaps 5 → 15 → 30, gear down at glideslope
+2. Configure on the way down: flaps 5 → 15 → 30, gear down at glideslope
    intercept, arm the speedbrakes, set the autobrake.
-5. Below 100 ft, hold the approach attitude: the glideslope is too sensitive
+3. Below 100 ft, hold the approach attitude: the glideslope is too sensitive
    to chase that low, and in gusts the nose should not chase the vertical
    speed either. At "thirty" raise the nose 2–3°, close the throttles, touch
    down in the touchdown zone, max reverse, brakes; at 60 kts reverse idle,
    stow by taxi speed, stop. If a gust balloons
    you in the flare, hold the attitude and add a little thrust. Never push
    the nose down to regain the runway.
-6. Not stable below 500 ft? **Go around**: TOGA, pitch up, gear up, flaps 15,
+4. Not stable below 500 ft? **Go around**: TOGA, pitch up, gear up, flaps 15,
    then reposition on final or fly a visual circuit.
 
 ### Views
@@ -1186,12 +1213,44 @@ engine start, taxi, the configuration, thrust and the calls, the rotation, the c
 failure, the grading), the last six from the runway. During the flight the instructor prompts
 the taxi speed, the rotation, the gear, the climb speed, the flaps and climb thrust.
 
+On one engine the approach is flown and landed with flaps 15, as a 737 does (less drag, and a
+go-around still possible); the debrief takes that as the right setting.
+
+### The departure demo
+
+**Watch a departure demo** in the menu flies the departure that is selected there, with its
+weather, weight, procedures and engine failure (`js/departure-pilot.js`). It works the aircraft
+through what a player has: the step control, the overhead panel's switches, and the same tiller,
+thrust, brake, flap, gear, trim and column inputs.
+
+- **From the gate:** the pushback, both engines, flaps 5, the trim and RTO, then the taxi line at
+  15 kt and 8 kt in the turns, and a stop lined up on the runway: about eight minutes to 3,000 ft.
+- **With the full procedures** it works the panel from cold and dark, one switch at a time in the
+  checklists' order. Open the panel (`O`) to watch; it stays a demo until you move a switch.
+- **The take-off:** both engines spool up together before take-off thrust is set, the nosewheel is
+  held down to VR, 2.5° a second to 9° until the wheels are off (the tail touches at about 11°),
+  then V2 + 17 with pitch, the flaps on schedule and climb thrust.
+- **An engine failure:** stopped before V1 with RTO, speedbrakes and reverse; after V1 flown away
+  on one engine at V2 to V2 + 20.
+- **A whole flight** goes on with the autoland round the circuit to the landing, on one engine too.
+- **Taking over:** any flight control, or the parking brake, a step or a panel switch. The step
+  control then offers the step the departure is at.
+
+In 72 flights over the four weathers and three weights it never struck the tail or left the runway,
+and scored 94 or more in all but two, 80 and 84 at 78 t in the storm's gusts. In Flight School the instructor says
+what to watch for. The same climb law drives Flight School's flight director after a hand-flown
+lift-off, until the take-off is complete.
+
+During a take-off the displays show its numbers, not the landing's: the target speed (VR on the
+runway, V2 + 15 in the climb, then the clean speed), V2 on the mode control panel, the take-off
+configuration on the lower display, and in training the before- and after-take-off checklists.
+
 ## Departure: plan and research
 
-The game starts on final approach. The plan is to add the other half of a flight: from the
-gate, through pushback, engine start and taxi, to the take-off and climb. This section records
-what was measured on the existing flight model, what is missing and the order of work. It is a
-plan: only the parts marked **done** below exist.
+The game began on final approach. This is the plan by which the other half of a flight was added:
+from the gate, through pushback, engine start and taxi, to the take-off and climb. It records
+what was measured on the flight model at the time, what was missing and the order of work. All of
+its stages are done.
 
 ### What the flight model already does
 
@@ -1212,7 +1271,7 @@ grass surfaces, tail and engine strikes, gear retraction, engine spool-up and an
 with windmilling drag are all modelled already. The airport has a parallel taxiway, five
 connectors, an apron and five gates, and the physics tells taxiway from grass.
 
-### What is missing
+### What was missing
 
 | Area | Gap | Size |
 |---|---|---|
@@ -1224,7 +1283,7 @@ connectors, an apron and five gates, and the physics tells taxiway from grass.
 | Airport for taxiing | A free gate, stand lead-in lines, hold-short lines and signs, taxiway names, a route to follow. | Medium to hard |
 | Pushback and engine start | A tug, an engine start sequence, the before-taxi flow. | Hard if done in full |
 | Game flow and grading | Scenarios, starts, the debrief, the scoring, Flight School and the chart are written around landing. A take-off needs its own scoring (centreline, rotation rate, tail clearance, speed, flap schedule) and lessons. | Hard, by volume |
-| Autoland's counterpart | A demonstration departure needs its own controller. | Medium |
+| Autoland's counterpart | A demonstration departure needs its own controller. **Done** (see *The departure demo*). | Medium |
 | After take-off | A departure route, then an end at a set altitude or a circuit back to land. The detailed scenery is built for the eastern approach. | Medium |
 
 ### Reference procedure (737-800, simplified)
@@ -1298,7 +1357,7 @@ a module to what it uses; nothing points back up.
   (`test/game.test.mjs`). They say what happened through events (`state`, `control`,
   `touchdown`, `damage`, `finish`, `message`, …). They never call the screen or the speakers.
 - **The controls** of the aircraft have one owner (`js/flightcontrols.js`). Either the player's
-  devices or the autoland demo has command, and grabbing a control takes it back. Gear, flaps and
+  devices or a demo's pilot has command, and grabbing a control takes it back. Gear, flaps and
   the other switches are applied in one place. The Flight School flight director flies a copy.
 - **Presentation** (`js/presentation.js`) turns the events into sound, vibration and screens, and
   looks after the devices around a flight (they only fly while flying; the mouse yoke comes back
@@ -1330,6 +1389,9 @@ a module to what it uses; nothing points back up.
 | `js/tilt.js`, `js/haptics.js`, `js/gamepad.js` | Tilt steering from the motion sensor; vibration and controller rumble; game controllers |
 | `manifest.webmanifest`, `icons/`, `tools/make-icons.mjs` | Home-screen app: manifest, icons, and the script that renders the icons |
 | `js/evaluate.js` | Landing grading and outcomes |
+| `js/takeoff.js`, `js/pushback.js`, `js/taxi-route.js`, `js/circuit.js` | A departure: speeds, calls and grading of the take-off; the tug; the taxi route; the vectors round the circuit |
+| `js/systems.js` | The aircraft's systems for the full procedures: electrics, APU, fuel, hydraulics, air, engine start, checklists |
+| `js/departure-pilot.js` | The departure demo's pilot, and Flight School's flight director in the climb |
 | `js/autopilot.js`, `js/autothrottle.js` | Test pilot used by the tests and the autoland demo; the autothrottle it flies, and the player's optional one |
 | `vendor/` | Three.js, its post-processing add-ons (`vendor/addons/`) and cannon-es (no install needed to play) |
 | `test/` | Test suites, playtest harness and findings (below) |

@@ -8,7 +8,7 @@ import {functionalScene,completeScenery} from './scene-ready.mjs';
 // fast 'low' tier and real cockpit, without optional scenery/reflection rebakes;
 // E16 restores full assets and explicitly selects high. VISUAL_GPU=metal enables
 // Mac hardware validation. Each group reports how long it took.
-import {launchBrowser} from './browser.mjs';
+import {launchBrowser, scaledTimeout} from './browser.mjs';
 import path from 'node:path';
 import fs from 'node:fs';
 import { startServer } from './server.mjs';
@@ -308,7 +308,7 @@ if (want('depart')) {
   section('E5d', 'Departure: the take-off start and the gate start in the page');
   const menu = await page.evaluate(() => {
     const s = window.__sim; if (s.game.state !== 'menu') s.game.quitToMenu();
-    const pick = (id) => { document.querySelector(`[data-start="${id}"]`).click(); return { start: document.getElementById('btn-start').textContent, demoOff: document.getElementById('btn-demo').disabled }; };
+    const pick = (id) => { document.querySelector(`[data-start="${id}"]`).click(); return { start: document.getElementById('btn-start').textContent, demo: document.getElementById('btn-demo').textContent }; };
     const out = { runway: pick('runway'), gate: pick('gate') };
     document.getElementById('opt-flight').value = 'whole'; document.getElementById('opt-failure').value = 'v1'; document.getElementById('opt-weight').value = '70000';
     out.options = { shown: ['opt-flight-label', 'opt-failure-label', 'opt-weight-label'].every((id) => !document.getElementById(id).classList.contains('hidden')), got: (({ wholeFlight, failure, weightKg }) => ({ wholeFlight, failure, weightKg }))(window.__sim.ui ? window.__sim.ui.getOptions() : {}) };
@@ -316,8 +316,8 @@ if (want('depart')) {
     out.short = pick('short'); out.hiddenForApproach = ['opt-flight-label', 'opt-failure-label', 'opt-weight-label'].every((id) => document.getElementById(id).classList.contains('hidden'));
     return out;
   });
-  check('the menu offers the take-off and the gate; the start button says which; the autoland demo is for approaches',
-    menu.runway.start === 'Start take-off' && menu.gate.start === 'Start at the gate' && menu.short.start === 'Start approach' && menu.runway.demoOff && menu.gate.demoOff && !menu.short.demoOff, JSON.stringify(menu));
+  check('the menu offers the take-off and the gate; the start button says which; the demo button offers a departure or an autoland to match',
+    menu.runway.start === 'Start take-off' && menu.gate.start === 'Start at the gate' && menu.short.start === 'Start approach' && [menu.runway, menu.gate].every((m) => m.demo === 'Watch a departure demo') && menu.short.demo === 'Watch an autoland demo', JSON.stringify(menu));
   check('a departure\'s options (the whole flight, an engine failure, the weight) show for ground starts only and reach the flight',
     menu.options.shown && menu.hiddenForApproach && (!menu.options.got.failure || (menu.options.got.wholeFlight === true && menu.options.got.failure === 'v1' && menu.options.got.weightKg === 70000)), JSON.stringify(menu.options));
   const flow = await page.evaluate(async () => {
@@ -366,6 +366,26 @@ if (want('depart')) {
     /GATE 4/.test(flow.gate.msg) && /PUSHBACK/.test(flow.gate.step) && flow.gate.brake === 'PARK' && (flow.gate.free === 'none' || flow.gate.free === '' || flow.gate.free.split(',').every((v, i) => (v === 'true') === (i !== flow.gate.stand))), JSON.stringify(flow.gate));
   check('the button starts the pushback and the U key starts the engines', flow.push.towed && flow.push.moved > 5 && flow.push.starting && /ENGINE 2 STARTING/.test(flow.push.msg), JSON.stringify(flow.push));
   check('the push ends with the nose to the east, both engines stable and the brake set', flow.ready.phase === 'ready' && Math.abs(flow.ready.hdg - 90) < 2 && /RELEASE PARKING BRAKE/.test(flow.ready.step) && flow.ready.brake === 'PARK', JSON.stringify(flow.ready));
+  // the demo from the menu's button: the departure's pilot flies, the displays show a take-off
+  await page.click('[data-start="runway"]');
+  await page.click('#btn-demo');
+  await page.waitForFunction(() => window.__sim.game.state === 'flying', null, { timeout: scaledTimeout(60000) });
+  const demo = await page.evaluate(() => {
+    const s = window.__sim, g = s.game, el = (id) => document.getElementById(id), C = s.view.cockpit, out = { start: { msg: el('mode-msg').textContent, step: !el('btn-step').classList.contains('hidden'), pilot: !!g.departureDemo } };
+    // (the panel is drawn in the flight deck's view, the target speed in the head-up view)
+    const look = () => { for (const v of ['cockpit', 'hud']) { s.view.setMode(v); for (let i = 0; i < 8; i++) { s.presentation.frame(1 / 60, 0); s.view.update(1 / 60); } } const m = g.demoAp && g.demoAp.mcp; return { fma: C.pfd.fma.join('/'), lower: C.lower.title, mcp: m && m.spd, target: el('g-tgt').textContent, msg: el('mode-msg').textContent, ias: g.sim.state.ias }; };
+    const until = (f, max) => { for (let i = 0; i < max * 30 && !f(g.sim.state) && g.state === 'flying'; i++) g.update(1 / 30); return look(); };
+    out.roll = until((st) => st.ias > 60, 60); out.climb = until((st) => !st.onGround && st.agl > 500 * 0.3048, 60); out.clean = until((st) => st.agl > 2500 * 0.3048, 120);
+    until(() => false, 200); s.view.setMode('cockpit');
+    out.end = { state: g.state, headline: el('res-headline').textContent, score: g.result && g.result.score, replay: el('btn-replay').textContent };
+    out.errors = s.errors.slice(); g.quitToMenu();
+    document.querySelector('[data-start="short"]').click();
+    return out;
+  });
+  check('the menu\'s demo button starts the departure demo, which says how to take over and offers no steps', demo.start.pilot && !demo.start.step && /^DEPARTURE DEMO — press any flight key to take over/.test(demo.start.msg), JSON.stringify(demo.start));
+  check('its displays are a take-off\'s: N1 and TO/GA, TAKE-OFF CONFIG, V2 selected, VR and then V2 + 15 as the target',
+    demo.roll.fma === 'N1//TO/GA' && demo.roll.lower === 'TAKE-OFF CONFIG' && demo.roll.mcp === 153 && demo.roll.target === 'VR 143' && demo.climb.fma === 'THR HLD/HDG SEL/TO/GA' && demo.climb.target === 'V2+15 168' && demo.clean.fma === 'N1/HDG SEL/MCP SPD' && demo.clean.target === 'CLB 220', JSON.stringify([demo.roll, demo.climb, demo.clean]));
+  check('it ends with a graded take-off and its replay, without an error', demo.end.state === 'finished' && demo.end.score >= 90 && demo.end.replay === 'Watch the take-off' && !demo.errors.length, JSON.stringify(demo.end) + demo.errors.join());
   // Flight School before a departure: its own pages, each pointing at a part of the flight deck
   const school = await page.evaluate(async () => {
     const s = window.__sim, g = s.game, el = (id) => document.getElementById(id), ui = await import('./js/ui.js'), out = {};

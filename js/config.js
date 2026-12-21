@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Boeing 737-800 landing simulator — shared constants and scenario definitions
+// Boeing 737-800 flight simulator — shared constants and scenario definitions
 // All physics is SI (metres, kilograms, seconds, newtons, radians).
 // World frame: +X = east, +Y = up, +Z = south (so north = -Z). Heading is
 // measured clockwise from north, direction = (sin ψ, 0, -cos ψ).

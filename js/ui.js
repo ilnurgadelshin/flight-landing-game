@@ -154,7 +154,7 @@ export class UI {
     $('opt-weight-label').classList.toggle('hidden', !ground); $('opt-failure-label').classList.toggle('hidden', !ground); $('opt-flight-label').classList.toggle('hidden', !ground);   // a departure's own choice
     $('opt-proc-label').classList.toggle('hidden', !APPROACH_STARTS[this.selection.start].stand);   // from the gate only
     $('depart-opts').classList.toggle('hidden', !ground);
-    $('btn-demo').disabled = ground; $('btn-demo').classList.toggle('hidden', ground);   // the autoland demo flies approaches only
+    $('btn-demo').textContent = ground ? 'Watch a departure demo' : 'Watch an autoland demo';
     $('btn-start').textContent = APPROACH_STARTS[this.selection.start].stand ? 'Start at the gate' : ground ? 'Start take-off' : 'Start approach';
   }
 
@@ -206,7 +206,7 @@ export class UI {
   // ---- HUD ------------------------------------------------------------------
   updateHUD(st, extra = {}) {
     const set = (id, v, cls) => { const e = $(id); if (e.textContent !== String(v)) e.textContent = v; e.className = cls || ''; };
-    set('h-ias', Math.round(st.ias), st.stallWarning ? 'bad' : (Math.abs(st.ias - st.vref - 5) < 6 && st.flapIndex >= 4 ? 'good' : ''));
+    set('h-ias', Math.round(st.ias), st.stallWarning ? 'bad' : (extra.target ? !st.onGround && st.ias >= extra.target.lo && st.ias <= extra.target.hi : Math.abs(st.ias - st.vref - 5) < 6 && st.flapIndex >= 4) ? 'good' : '');
     set('h-alt', Math.round(st.alt / FT));
     set('h-ra', st.agl / FT < 2500 ? Math.round(st.agl / FT) : '---', st.agl / FT < 100 ? 'warn' : '');
     const vs = Math.round(st.vs / 0.00508 / 10) * 10;
@@ -378,15 +378,19 @@ export class UI {
     return on ? $('chart-canvas') : null;
   }
 
-  /** Touch devices: the head-up display with the numbers needed to land (DOM writes only on change). */
+  /**
+   * Touch devices: the head-up display (DOM writes only on change). The speed's target is a
+   * take-off's while there is one (extra.target, js/game.js speedTarget), otherwise Vref + 5.
+   */
   updateHGS(st, extra = {}) {
     const g = this.hgs, shown = this.hgsShown;
     const set = (id, txt, cls = '') => { const k = txt + '|' + cls; if (shown[id] === k) return; shown[id] = k; g[id].textContent = txt; g[id].className = (id === 'g-altv' || id === 'g-ias' ? 'g-box ' : '') + cls; };
     const pos = (key, el, prop, v) => { const txt = v.toFixed(1) + '%'; if (shown[key] !== txt) { shown[key] = txt; el.style[prop] = txt; } };
     const airborne = !st.onGround;
-    const target = st.vref + 5, dv = st.ias - target;
-    set('g-ias', String(Math.round(st.ias)), st.stallWarning ? 'bad' : (st.flapIndex >= 4 && airborne ? (Math.abs(dv) < 6 ? 'good' : (dv > 12 || dv < -6 ? 'warn' : '')) : ''));
-    set('g-tgt', airborne ? `REF+5 ${Math.round(target)}` : '');
+    const to = extra.target, target = st.vref + 5, dv = st.ias - target;
+    const speed = !airborne ? '' : to ? (st.ias < to.lo || st.ias > to.hi ? 'warn' : 'good') : st.flapIndex >= 4 ? (Math.abs(dv) < 6 ? 'good' : (dv > 12 || dv < -6 ? 'warn' : '')) : '';
+    set('g-ias', String(Math.round(st.ias)), st.stallWarning ? 'bad' : speed);
+    set('g-tgt', to ? to.text : airborne ? `REF+5 ${Math.round(target)}` : '');
     set('g-n1', `N1 ${Math.round(st.n1[0] * 100)}${st.reverser > 0.5 ? ' REV' : ''}`, st.reverser > 0.5 ? 'warn' : '');
     set('g-altv', String(Math.round(st.alt / FT / 10) * 10));
     set('g-ra', st.agl / FT < 2500 ? `RA ${Math.round(st.agl / FT)}` : '', st.agl / FT < 100 ? 'warn' : '');
@@ -447,7 +451,7 @@ export class UI {
   /** The departure's next step as a button (js/game.js departureStep), or none. */
   setStep(label) { const e = $('btn-step'); e.textContent = label ? `▶ ${label}` : ''; e.classList.toggle('hidden', !label); }
   setModeMessage(text, cls = '') { const e = this.el.modeMsg; const t = controlsText(text); if (e.textContent !== t) e.textContent = t; e.className = cls; }
-  /** Landing checklist overlay (training mode): [{ text, done }] or null to hide. */
+  /** Checklist overlay (training mode; js/game.js checklist): [{ text, done }] or null to hide. */
   setChecklist(items) { const e = this.el.checklist; if (!items) { e.classList.add('hidden'); return; } e.classList.remove('hidden'); const html = items.map((c) => `<div class="${c.done ? 'done' : 'todo'}">${c.done ? '✓' : '□'} ${c.text}</div>`).join(''); if (e.innerHTML !== html) e.innerHTML = html; }
   setInstructor(text) { const e = this.el.instructor; if (!text) { e.classList.add('hidden'); this._instr = ''; return; } e.classList.remove('hidden'); const h = controlsHtml(text); if (this._instr !== h) { this._instr = h; e.innerHTML = h; } }
   /** The sound waits for a tap, click or key (a controller in use cannot start it). */
@@ -524,8 +528,8 @@ export class UI {
     if (drawMap) drawMap($('res-map').getContext('2d'));
     // a take-off's debrief: its own legend, and the replay is of the take-off
     const to = !!res.takeoff;
-    $('lg-air').textContent = to ? 'in the air' : 'approach'; $('lg-ga').style.display = to ? 'none' : '';
-    $('lg-marks').textContent = to ? '■ lift-off, end' : '▲ go-around · ● touchdown · ■ stop';
+    $('lg-air').textContent = to ? 'in the air' : res.wholeFlight ? 'take-off and approach' : 'approach'; $('lg-ga').style.display = to ? 'none' : ''; $('lg-ga').textContent = res.wholeFlight ? 'circuit' : 'go-around and circuit';
+    $('lg-marks').textContent = to ? '■ lift-off, end' : res.wholeFlight ? '■ lift-off, stop · ▲ go-around · ● touchdown' : '▲ go-around · ● touchdown · ■ stop';
     $('btn-replay').textContent = to ? 'Watch the take-off' : 'Watch the landing';
     const n = $('res-notes'); n.innerHTML = '';
     for (const note of res.notes) { const d = document.createElement('div'); d.textContent = note; n.appendChild(d); }

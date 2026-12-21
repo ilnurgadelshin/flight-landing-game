@@ -47,6 +47,9 @@ export function stallSpeed(flapIndex, mass = AC.mass) {
   return Math.sqrt(2 * mass * G / (RHO0 * AC.wingArea * flapValue('CLmax', AC.flapDetents[flapIndex]))) / KTS;
 }
 
+/** The speed (kt) to accelerate to from 1000 ft: 220, or enough above the clean stall speed for a heavy aircraft to bring the last flap up. */
+export function cleanSpeed(mass = AC.mass) { return Math.min(240, Math.max(220, Math.ceil((TAKEOFF.retractMargin * stallSpeed(0, mass) + 8) / 5) * 5)); }
+
 /**
  * The highest speed (kt) from which a rejected take-off stops on the runway: accelerating to it
  * with the thrust selected, two seconds to react, then maximum braking. An estimate from the

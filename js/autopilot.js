@@ -1,7 +1,8 @@
 // Test pilot / demo autopilot. It flies the ILS to a landing using ONLY the
 // same input channels a human uses (pitch, roll, yaw, throttle, flaps, gear,
-// speedbrake, brakes, reversers). Used by the automated tests and by the
-// "watch a demo landing" option in Flight School.
+// speedbrake, brakes, reversers). Used by the automated tests and by the menu's
+// autoland demo; a departure's demo is js/departure-pilot.js, which hands over to it
+// for the circuit and the landing of a whole flight (joinCircuit).
 //
 // Its thrust is a 737-style autothrottle (see throttleForSpeed): command speed Vref + the wind
 // additive (windAdditive), the speed filtered with the aircraft's inertial acceleration so gusts
@@ -16,6 +17,7 @@
 import { RUNWAY, KTS, FT, DEG, NM, AIRCRAFT as AC } from './config.js';
 import { MISSED } from './nav.js';
 import { AUTOTHROTTLE, SpeedMode, retard } from './autothrottle.js';
+import { n1ThrustFraction } from './physics/engines.js';
 
 export { AUTOTHROTTLE };
 
@@ -103,10 +105,11 @@ export class Autopilot {
       if (distThr < 14 * 1852 && inp.flapIndex < 2) { inp.flapIndex = 2; this.note('flaps 5'); }
       if (distThr < 11 * 1852 && inp.flapIndex < 3 && st.ias < 195) { inp.flapIndex = 3; this.note('flaps 15'); }
       if (distThr < 9.5 * 1852 && !inp.gearDown && !o.noGear && st.ias < 190) { inp.gearDown = true; this.note('gear down'); }
-      if (distThr < 8 * 1852 && inp.flapIndex < 4 && st.ias < 170) { inp.flapIndex = 4; this.note('flaps 30'); }
+      const oneEngine = !!this.engineOutRudder();       // lands with flaps 15, as a 737 does on one engine
+      if (!oneEngine && distThr < 8 * 1852 && inp.flapIndex < 4 && st.ias < (ac.mass > 66000 ? 174 : 170)) { inp.flapIndex = 4; this.note('flaps 30'); }
       // the landing checklist with flaps 30: speedbrake armed, its own autobrake setting (a short
       // final starts with the checklist done, at the runway's autobrake; the autoland sets its own)
-      if (inp.flapIndex >= 4 && !this.checklistDone) { this.checklistDone = true; inp.speedbrakeArmed = true; inp.autobrake = o.autobrake; }
+      if ((inp.flapIndex >= 4 || (oneEngine && inp.flapIndex === 3 && inp.gearDown)) && !this.checklistDone) { this.checklistDone = true; inp.speedbrakeArmed = true; inp.autobrake = o.autobrake; }
       // approach speed: Vref + the wind additive, as Boeing describes it and airlines fly it: half
       // the reported steady headwind plus the full gust, at least 5 and at most 20 kt; else a
       // schedule by flap
@@ -124,14 +127,17 @@ export class Autopilot {
       // far out: localizer angle; inside 2 nm: direct offset + drift (the loc gets over-sensitive near the antenna)
       let trackCmdDeg = clamp(-locErr * 8 - locRate * 3.0, -25, 25);
       if (distThr < 2 * 1852) trackCmdDeg = clamp(-(latErr * 0.09 + latRate * 1.3), -12, 12);
+      // (on one engine, what the bank below leaves of a steady offset)
+      this.iLat = this.engineOutRudder() && distThr < 5 * 1852 ? clamp((this.iLat || 0) - latErr * 0.003 * dt, -2, 2) : 0;
+      trackCmdDeg += this.iLat;
       const rwyHdg = RUNWAY.headingDeg;
       const trackErr = ((st.track / DEG - (rwyHdg + trackCmdDeg)) + 540) % 360 - 180;
       const bankLimit = agl < 150 ? 8 : (agl < 400 ? 14 : 20);   // gentle near the ground
-      const bankCmd = clamp(-trackErr * 1.5, -bankLimit, bankLimit) * DEG;
+      const bankCmd = (clamp(-trackErr * 1.5, -bankLimit, bankLimit) + this.engineOutBank()) * DEG;
       const rollErr = bankCmd - st.roll;
       this.iRoll = clamp(this.iRoll + rollErr * dt * 0.5, -0.3, 0.3);
       inp.roll = clamp(rollErr * 2.2 - st.p * 0.6 + this.iRoll, -1, 1);
-      inp.yaw = 0; // coordinated: yaw damper handles the rest
+      inp.yaw = this.engineOutRudder(); // coordinated: yaw damper handles the rest
 
       // ---- vertical: capture the glideslope from below, then track it
       let vsTarget;
@@ -220,7 +226,7 @@ export class Autopilot {
       const rollErrF = bankCmd - st.roll;
       this.iRoll = clamp(this.iRoll + rollErrF * dt * 1.5, -0.3, 0.3);
       inp.roll = clamp(rollErrF * 5 - st.p * 1.5 + this.iRoll, -1, 1);
-      inp.yaw = o.noDecrab ? 0 : clamp(-(st.crabDeg - crabTarget) * 0.12 - st.r * 0.8, -1, 1);
+      inp.yaw = o.noDecrab ? 0 : clamp(this.engineOutRudder() - (st.crabDeg - crabTarget) * 0.12 - st.r * 0.8, -1, 1);
       void vsTarget;
       if (st.onGround && st.mainsOnGround) { this.phase = 'rollout'; this.note('touchdown'); }
       if (st.onGround && this.t - this.flareStartT > 3) this.phase = 'rollout';
@@ -256,10 +262,14 @@ export class Autopilot {
       // base (360) 13 nm out, and a 30° intercept (300) until the localizer is close: then the
       // approach as before (the configuration schedule brings flaps 15, the gear and flaps 30)
       if (inp.flapIndex > 2 && st.ias > 170) { inp.flapIndex = 2; this.note('flaps 5'); }
+      // (after a take-off the wing is clean: back to flaps 5 as the speed comes down to the circuit's)
+      if (inp.flapIndex < 2 && st.ias < 210 && Math.abs(st.flapDeg - AC.flapDetents[inp.flapIndex]) < 0.5) { inp.flapIndex++; this.note(`flaps ${AC.flapDetents[inp.flapIndex]}`); }
       this.throttleForSpeed(GO_AROUND.circuitKts, dt);
       // climb at up to 2000 fpm, levelling at 3000 ft; the commanded climb rate changes smoothly
       // (from the go-around's climb), so the nose comes down gently at the acceleration height
-      const vsWant = clamp((GO_AROUND.missedAltFt * FT - st.alt) * 0.04, -5, 10);
+      let vsWant = clamp((GO_AROUND.missedAltFt * FT - st.alt) * 0.04, -5, 10);
+      // on one engine it climbs with the speed it has to spare
+      if (this.engineOutRudder()) vsWant = Math.min(vsWant, clamp((this.speedFilter(0) - (GO_AROUND.circuitKts - 8)) * 0.4, 0, 6));
       this.vsCmd += clamp(vsWant - this.vsCmd, -0.6 * dt, 0.6 * dt);
       this.pitchForVs(this.vsCmd, dt);
       const T = RUNWAY.thresholdX, M = MISSED;
@@ -346,6 +356,14 @@ export class Autopilot {
     this.note(`go-around: ${reason}`);
   }
 
+  /** After a take-off: the climb goes on into the circuit, as the missed approach's does. */
+  joinCircuit() {
+    const st = this.ac.state, inp = this.target();
+    this.phase = 'missed'; this.leg = 'climb'; this.vsCmd = st.vs; this.iPitch = clamp(inp.pitch, -0.4, 0.4);
+    this.note('joining the circuit after take-off');
+    return this;
+  }
+
   /** Back on the localizer after the circuit: the approach again, with its laws' memories cleared. */
   resumeApproach() {
     const st = this.ac.state;
@@ -360,11 +378,22 @@ export class Autopilot {
   holdHeading(hdgDeg, dt, bankLimitDeg) {
     const st = this.ac.state, inp = this.target();
     const err = ((hdgDeg - st.heading / DEG) + 540) % 360 - 180;     // + = turn right
-    const rollErr = clamp(err * 1.2, -bankLimitDeg, bankLimitDeg) * DEG - st.roll;
+    const rollErr = (clamp(err * 1.2, -bankLimitDeg, bankLimitDeg) + this.engineOutBank()) * DEG - st.roll;
     this.iRoll = clamp(this.iRoll + rollErr * dt * 0.5, -0.3, 0.3);
     inp.roll = clamp(rollErr * 2.2 - st.p * 0.6 + this.iRoll, -1, 1);
-    inp.yaw = 0;
+    inp.yaw = this.engineOutRudder();
   }
+
+  /** The rudder that balances the live engine after a failure: with its thrust, less of it at a higher speed. */
+  engineOutRudder() {
+    const st = this.ac.state, F = st.engineFailed;
+    if (!F || F[0] === F[1]) return 0;
+    const v = 145 / Math.max(st.ias, 100);
+    return (F[0] ? 1 : -1) * clamp(0.6 * n1ThrustFraction(st.n1[F[0] ? 1 : 0]) * v * v, 0, 0.8);
+  }
+
+  /** The bank (deg) towards the live engine that flies straight with that rudder held. */
+  engineOutBank() { return this.engineOutRudder() * 7; }
 
   /** Hold a pitch attitude with a proportional-integral law (the go-around: thrust, flaps and speed all change). */
   pitchHold(pitchTarget, dt) {
