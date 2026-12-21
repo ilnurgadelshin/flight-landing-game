@@ -1,8 +1,8 @@
 // The one owner of the aircraft's control inputs (aircraft.input).
 //
 // Exactly one pilot has command at a time: the player, through their devices (keyboard, mouse,
-// touch, tilt, controller: InputManager), or the demo autoland (Autopilot). The player grabbing a
-// control takes command back from the autoland. Discrete actions (gear, flaps, speedbrakes,
+// touch, tilt, controller: InputManager), or a demo: the autoland (Autopilot) or a departure's
+// pilot (DeparturePilot). The player grabbing a control takes command back from it. Discrete actions (gear, flaps, speedbrakes,
 // autobrake, TO/GA) are applied here, whoever asks for them. The Flight School flight director
 // flies the same autopilot law on a copy of the controls, so its guidance never moves the aircraft.
 //
@@ -21,7 +21,7 @@ export class FlightControls {
   constructor(aircraft, player = null) {
     this.ac = aircraft;
     this.player = player;
-    this.autopilot = null;      // the demo autoland, while it has command
+    this.autopilot = null;      // the demo's pilot (the autoland, or a departure's), while it has command
     this.director = null;       // the flight director: an autopilot flying `shadow`
     this.shadow = null;
     this.autothrottle = new Autothrottle();   // the player's, for a manual landing
@@ -33,14 +33,18 @@ export class FlightControls {
   grabbing() { return !!(this.player && this.player.grabbing()); }
 
   /** The autoland flies its own autothrottle: the player's disengages without a word. */
-  engageAutopilot(opts = {}) { this.autothrottle.disengage(); this.autopilot = new Autopilot(this.ac, opts); return this.autopilot; }
+  engageAutopilot(opts = {}) { return this.engagePilot(new Autopilot(this.ac, opts)); }
+  /** Give command to a demo's pilot: the autoland, or a departure's (js/departure-pilot.js). */
+  engagePilot(pilot) { this.autothrottle.disengage(); this.autopilot = pilot; return pilot; }
   /** Hand command back to the player. Returns whether the autoland had it. */
   disengageAutopilot() { const had = !!this.autopilot; this.autopilot = null; return had; }
 
-  enableDirector() {
+  /** The flight director flies the approach's law, or the law it is given (a departure's climb), on a copy of the controls. */
+  enableDirector(law = null) {
     this.shadow = Object.assign({}, this.ac.input);
-    this.director = new Autopilot(this.ac, { goAround: false });   // the pilot decides when to go around
+    this.director = law || new Autopilot(this.ac, { goAround: false });   // the pilot decides when to go around
     this.director.inputTarget = this.shadow;
+    return this.director;
   }
 
   /**
