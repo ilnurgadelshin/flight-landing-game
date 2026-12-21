@@ -414,6 +414,8 @@ export class Game {
     return { positions: Object.fromEntries(Object.keys(sys.sw).map((id) => [id, sys.position(id)])), lights: Object.fromEntries(Object.keys(sys.sw).map((id) => [id, sys.light(id)])), gauges: sys.gauges(), lists, current, power: sys.limits };
   }
 
+  /** A take-off is ahead or under way: from the gate until it is complete, or has become a landing. */
+  get departing() { return !!this.takeoff && !this.takeoff.done && !this.sim.aircraft.touchdown; }
   /** The take-off speeds and trim for the displays, while a take-off is ahead or under way. */
   takeoffInfo() {
     const t = this.takeoff;
@@ -429,7 +431,7 @@ export class Game {
   speedTarget() {
     const t = this.takeoff, ac = this.sim.aircraft, st = ac.state, c = this.ctx.circuit;
     if (c && !c.done && c.leg !== 'intercept') return { kt: c.speedKts, select: c.speedKts, text: `${c.speedKts} KT`, lo: c.speedKts - 10, hi: 250 };
-    if (!t || t.done || ac.touchdown) return null;
+    if (!this.departing) return null;
     const V = t.speeds;
     if (st.onGround) return st.surface === 'runway' ? { kt: V.v2, select: V.v2, text: `VR ${V.vr}`, lo: 0, hi: Infinity } : null;
     if (st.engineFailed.some(Boolean)) return { kt: V.v2 + 10, select: V.v2, text: `V2+10 ${V.v2 + 10}`, lo: V.v2, hi: V.v2 + 20 };
@@ -786,7 +788,7 @@ export class Game {
     const st = this.sim.state, inp = this.sim.aircraft.input, c = this.ctx;
     if (this.departureDemo) { this.emit('instructor', { html: this.departureCommentary() }); return; }
     if (this.demoAp) { this.emit('instructor', { html: 'Watch the demo: notice the small, smooth control inputs and how thrust is used to hold the speed.' }); return; }
-    if (this.takeoff && !this.takeoff.done && !this.sim.aircraft.touchdown) { this.emit('instructor', { html: this.departureHints().slice(0, 2).join('<br>') }); return; }
+    if (this.departing) { this.emit('instructor', { html: this.departureHints().slice(0, 2).join('<br>') }); return; }
     if (c.circuit && c.circuit.leg) { this.emit('instructor', { html: `Fly heading <b>${String(c.circuit.hdg).padStart(3, '0')}</b>, <b>${c.circuit.altFt} ft</b>, about ${c.circuit.speedKts} kt with flaps 5. The navigation display shows the circuit ([[ndView]]).` }); return; }
     const aglFt = st.agl / FT, dNm = st.distToThreshold / NM;
     const target = st.vref + 5, atOn = this.controls.autothrottle.engaged;
@@ -861,7 +863,7 @@ export class Game {
   checklist() {
     const st = this.sim.state, inp = this.sim.aircraft.input, t = this.takeoff, d = this.ctx.departure, c = this.ctx.circuit;
     if (this.mode !== 'training') return null;
-    if (t && !t.done && !this.sim.aircraft.touchdown) {
+    if (this.departing) {
       if (st.onGround) {
         if (t.started || !['ready', 'taxi', 'lineup', 'cleared'].includes(d.phase)) return null;
         const bad = configProblems(st, inp, t.trim);

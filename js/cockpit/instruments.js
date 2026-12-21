@@ -337,14 +337,14 @@ export class LowerDU {
   constructor() { Object.assign(this, mkCanvas()); }
   draw(st, extra = {}) {
     const g = this.ctx;
-    const to = extra.takeoff;            // the take-off's speeds and trim, until it is climbing away
+    const to = extra.departing;          // the take-off's speeds, until it is complete
     this.title = to ? 'TAKE-OFF CONFIG' : 'LANDING CONFIG';
     g.fillStyle = '#000'; g.fillRect(0, 0, S, S);
     g.font = FONT; g.textAlign = 'left'; g.textBaseline = 'middle';
     const row = (y, label, val, col = '#fff') => { g.fillStyle = CYAN; g.font = FONT_S; g.fillText(label, 20, y); g.fillStyle = col; g.font = FONT; g.textAlign = 'right'; g.fillText(val, 300, y); g.textAlign = 'left'; };
     g.fillStyle = '#fff'; g.font = FONT; g.fillText(this.title, 20, 24);
     row(60, 'GEAR', st.gearDown ? 'DOWN' : (st.gearInTransit ? 'TRANSIT' : 'UP'), st.gearDown ? GREEN : to ? '#fff' : (st.agl / FT < 1500 ? RED : AMBER));
-    row(90, 'FLAPS', `${st.flapDeg.toFixed(0)}`, (to ? st.flapIndex >= 1 && st.flapIndex <= 3 : st.flapIndex >= 4) ? GREEN : AMBER);
+    row(90, 'FLAPS', `${st.flapDeg.toFixed(0)}`, (to ? st.flapIndex <= 3 && (st.flapIndex > 0 || !st.onGround) : st.flapIndex >= 4) ? GREEN : AMBER);
     row(120, 'SPEEDBRAKE', st.speedbrake > 0.05 ? `${Math.round(st.speedbrake * 100)}%` : (st.speedbrakeArmed ? 'ARMED' : 'DOWN'), st.speedbrakeArmed || st.speedbrake > 0.05 ? GREEN : '#fff');
     row(150, 'AUTOBRAKE', ['OFF', '1', '2', '3', 'MAX', 'RTO'][st.autobrake], st.autobrake ? GREEN : '#fff');
     row(180, 'REVERSERS', st.reverser > 0.9 ? 'DEPLOYED' : (st.reverser > 0.05 ? 'IN TRANSIT' : 'STOWED'), st.reverser > 0.05 ? AMBER : '#fff');

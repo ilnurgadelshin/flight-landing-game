@@ -171,7 +171,7 @@ export class GameView {
     this.world.drawCockpit = !hud;
     this.cockpit.update(st, inp, frameDt, {
       // the selected speed: the demo's on its MCP, the player's autothrottle's, a take-off's, otherwise the approach's Vref + 5
-      look, takeoff: g.takeoffInfo(), power: g.systems ? g.systems.limits : null, fd: g.fdCommand(), targetSpeed: demo ? (st.onGround && !target ? null : mcp.spd) : atSpd || (target ? target.kt : st.onGround ? null : st.vref + 5), papi: this.world.lights.papiWhites(this.eye), checklist: g.checklist(),
+      look, takeoff: g.takeoffInfo(), departing: g.departing ? g.takeoff.speeds : null, power: g.systems ? g.systems.limits : null, fd: g.fdCommand(), targetSpeed: demo ? (st.onGround && !target ? null : mcp.spd) : atSpd || (target ? target.kt : st.onGround ? null : st.vref + 5), papi: this.world.lights.papiWhites(this.eye), checklist: g.checklist(),
       gaMode: g.ctx.gaMode, rain: this.raining, daylight:this.world.daylight, autothrottle: fma ? fma.at : at.mode,
       rollMode: fma ? fma.roll : (g.mode === 'training' ? 'FD' : ''), pitchMode: fma ? fma.pitch : (g.mode === 'training' ? 'FD' : ''),
       mcp, efis: g.efis, nd: g.ndOpts(),

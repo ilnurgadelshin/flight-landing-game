@@ -1192,7 +1192,7 @@ is no threat (this also applies to go-arounds).
 
 ### The whole flight
 
-With **Flight: take off, circuit and land** chosen in the menu (a departure's option), the flight
+With **After take-off: circuit and landing** chosen in the menu (a departure's option), the flight
 does not end at 3,000 ft. The take-off is scored there and kept, and a controller's vectors
 lead round the left-hand circuit the chart draws for the missed approach (`js/circuit.js`):
 heading 180 climbing to 3,000 ft, heading 090 on the downwind 4 nm south of the runway, heading

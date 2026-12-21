@@ -308,7 +308,7 @@ if (want('depart')) {
   section('E5d', 'Departure: the take-off start and the gate start in the page');
   const menu = await page.evaluate(() => {
     const s = window.__sim; if (s.game.state !== 'menu') s.game.quitToMenu();
-    const pick = (id) => { document.querySelector(`[data-start="${id}"]`).click(); return { start: document.getElementById('btn-start').textContent, demo: document.getElementById('btn-demo').textContent }; };
+    const pick = (id) => { document.querySelector(`[data-start="${id}"]`).click(); return { start: document.getElementById('btn-start').textContent, demo: document.getElementById('btn-demo').textContent, weather: [...document.querySelectorAll('#scenario-row .tagline')].map((e) => e.textContent).join(' ') }; };
     const out = { runway: pick('runway'), gate: pick('gate') };
     document.getElementById('opt-flight').value = 'whole'; document.getElementById('opt-failure').value = 'v1'; document.getElementById('opt-weight').value = '70000';
     out.options = { shown: ['opt-flight-label', 'opt-failure-label', 'opt-weight-label'].every((id) => !document.getElementById(id).classList.contains('hidden')), got: (({ wholeFlight, failure, weightKg }) => ({ wholeFlight, failure, weightKg }))(window.__sim.ui ? window.__sim.ui.getOptions() : {}) };
@@ -318,6 +318,7 @@ if (want('depart')) {
   });
   check('the menu offers the take-off and the gate; the start button says which; the demo button offers a departure or an autoland to match',
     menu.runway.start === 'Start take-off' && menu.gate.start === 'Start at the gate' && menu.short.start === 'Start approach' && [menu.runway, menu.gate].every((m) => m.demo === 'Watch a departure demo') && menu.short.demo === 'Watch an autoland demo', JSON.stringify(menu));
+  check('the weather is described for the flight chosen: the roll and the lift-off for a departure, the landing for an approach', /V1/.test(menu.gate.weather) && !/ILS|float|kick/.test(menu.gate.weather) && /ILS/.test(menu.short.weather) && !/V1/.test(menu.short.weather), menu.gate.weather);
   check('a departure\'s options (the whole flight, an engine failure, the weight) show for ground starts only and reach the flight',
     menu.options.shown && menu.hiddenForApproach && (!menu.options.got.failure || (menu.options.got.wholeFlight === true && menu.options.got.failure === 'v1' && menu.options.got.weightKg === 70000)), JSON.stringify(menu.options));
   const flow = await page.evaluate(async () => {
@@ -384,7 +385,7 @@ if (want('depart')) {
   });
   check('the menu\'s demo button starts the departure demo, which says how to take over and offers no steps', demo.start.pilot && !demo.start.step && /^DEPARTURE DEMO — press any flight key to take over/.test(demo.start.msg), JSON.stringify(demo.start));
   check('its displays are a take-off\'s: N1 and TO/GA, TAKE-OFF CONFIG, V2 selected, VR and then V2 + 15 as the target',
-    demo.roll.fma === 'N1//TO/GA' && demo.roll.lower === 'TAKE-OFF CONFIG' && demo.roll.mcp === 153 && demo.roll.target === 'VR 143' && demo.climb.fma === 'THR HLD/HDG SEL/TO/GA' && demo.climb.target === 'V2+15 168' && demo.clean.fma === 'N1/HDG SEL/MCP SPD' && demo.clean.target === 'CLB 220', JSON.stringify([demo.roll, demo.climb, demo.clean]));
+    demo.roll.fma === 'N1//TO/GA' && demo.roll.lower === 'TAKE-OFF CONFIG' && demo.roll.mcp === 153 && demo.roll.target === 'VR 143' && demo.climb.fma === 'THR HLD/HDG SEL/TO/GA' && demo.climb.target === 'V2+15 168' && demo.clean.fma === 'N1/HDG SEL/MCP SPD' && demo.clean.target === 'CLB 220' && demo.clean.lower === 'TAKE-OFF CONFIG', JSON.stringify([demo.roll, demo.climb, demo.clean]));
   check('it ends with a graded take-off and its replay, without an error', demo.end.state === 'finished' && demo.end.score >= 90 && demo.end.replay === 'Watch the take-off' && !demo.errors.length, JSON.stringify(demo.end) + demo.errors.join());
   // Flight School before a departure: its own pages, each pointing at a part of the flight deck
   const school = await page.evaluate(async () => {
@@ -776,7 +777,8 @@ if (!quick && want('keyboard')) {
 // events sent through the DevTools protocol, which (unlike Playwright's tap) can hold several
 // fingers at once.
 async function phonePage() {
-  const ctx = await browser.newContext({ viewport: { width: 852, height: 393 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  // (motion access granted, as a player's phone does after its prompt: recent Chromium asks for it as Safari does)
+  const ctx = await browser.newContext({ viewport: { width: 852, height: 393 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, permissions: ['accelerometer', 'gyroscope', 'magnetometer'] });
   const mp = await ctx.newPage();await functionalScene(mp);
   const bootLog = [];
   mp.on('console', (m) => { bootLog.push(`[${m.type()}] ${m.text()}`); if (m.type() === 'error' || m.type() === 'warning') consoleErrors.push(`[phone ${m.type()}] ${m.text()}`); });

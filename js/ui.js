@@ -120,7 +120,7 @@ export class UI {
       const b = document.createElement('button');
       b.className = 'choice' + (s.id === this.selection.scenario ? ' selected' : '');
       b.dataset.scenario = s.id;
-      b.innerHTML = `<b><span class="icon">${s.icon}</span>${s.name}</b><small>${s.tagline}<br>Wind ${s.windDirDeg}° / ${s.windKts} kt${s.gustKts ? ` gusting ${s.windKts + s.gustKts}` : ''} · Visibility ${s.visibility >= 10000 ? (s.visibility / 1000) + ' km' : s.visibility + ' m'}${s.wet ? ' · Wet runway' : ''}</small>`;
+      b.innerHTML = `<b><span class="icon">${s.icon}</span>${s.name}</b><small><span class="tagline">${s.tagline}</span><br>Wind ${s.windDirDeg}° / ${s.windKts} kt${s.gustKts ? ` gusting ${s.windKts + s.gustKts}` : ''} · Visibility ${s.visibility >= 10000 ? (s.visibility / 1000) + ' km' : s.visibility + ' m'}${s.wet ? ' · Wet runway' : ''}</small>`;
       b.addEventListener('click', () => { this.selection.scenario = s.id; this.refreshMenu(); });
       sc.appendChild(b);
     }
@@ -151,6 +151,8 @@ export class UI {
     document.querySelectorAll('#start-row .choice').forEach((b) => b.classList.toggle('selected', b.dataset.start === this.selection.start));
     $('scenario-section').style.opacity = this.selection.mode === 'training' ? 0.45 : 1;
     const ground = !!APPROACH_STARTS[this.selection.start].ground;
+    // what the weather means for the flight chosen: a take-off or a landing
+    document.querySelectorAll('#scenario-row .choice').forEach((b) => { const s = SCENARIOS[b.dataset.scenario]; b.querySelector('.tagline').textContent = ground ? s.departure : s.tagline; });
     $('opt-weight-label').classList.toggle('hidden', !ground); $('opt-failure-label').classList.toggle('hidden', !ground); $('opt-flight-label').classList.toggle('hidden', !ground);   // a departure's own choice
     $('opt-proc-label').classList.toggle('hidden', !APPROACH_STARTS[this.selection.start].stand);   // from the gate only
     $('depart-opts').classList.toggle('hidden', !ground);
