@@ -9,7 +9,7 @@
 //
 // debriefModel() is pure (the path in, shapes in a 960 × 380 canvas out; test/nav.test.mjs);
 // drawDebrief() paints them.
-import { RUNWAY, NM } from './config.js';
+import { RUNWAY, NM, useRunway } from './config.js';
 import { ILS, glidepathFt, glidepathDistNm } from './nav.js';
 
 export const DW = 960, DH = 380;
@@ -19,6 +19,13 @@ export const BOX = {
   runway: { x: 8, y: 290, w: 944, h: 82 },
 };
 const TDZ = [150, 900];                 // m past the threshold: the touchdown zone the grading uses
+
+/** Metres past the threshold of the runway in use. */
+const along = (x) => RUNWAY.dir * (RUNWAY.thresholdX - x);
+const STRIP = { before: 600, after: 300, halfM: 60 };   // m the runway view shows before the threshold, past the end, and either side
+/** Which of the views a sample is in besides the plan: near the centreline (the profile's), over the runway (its own). */
+export const inProfile = (s) => Math.abs(s.z) < 1 * NM;
+export const inRunwayView = (s) => along(s.x) > -STRIP.before && along(s.x) < RUNWAY.length + STRIP.after && Math.abs(s.z) < STRIP.halfM * 1.5 && s.aglFt < 200;
 
 /** Split samples into polylines of one kind (and one segment), each joined to the previous one. */
 function runs(samples, keep, project) {
@@ -67,7 +74,7 @@ export function debriefModel(path, { takeoff = false } = {}) {
   };
   // ---- profile: the samples near the centreline (within 1 nm of it), height against distance
   const R = BOX.profile;
-  const near = (s) => Math.abs(s.z) < 1 * NM && out(s.x) > -L / NM - (takeoff ? 12 : 4);
+  const near = (s) => inProfile(s) && out(s.x) > -L / NM - (takeoff ? 12 : 4);
   let far = takeoff ? 1 : 3, past = -2;
   for (const s of S) if (near(s)) { far = Math.max(far, out(s.x)); past = Math.min(past, out(s.x)); }
   far = Math.min(Math.ceil(far), 15);
@@ -93,17 +100,15 @@ export function debriefModel(path, { takeoff = false } = {}) {
   };
   // ---- runway: along the runway horizontally (the approach from the side it is on the plan), the
   // width stretched: ±60 m over the strip's height
-  const U = BOX.runway, before = 600, after = 300, halfM = 60;
-  const along = (x) => D * (thrX - x);                          // m past the threshold
+  const U = BOX.runway, { before, after, halfM } = STRIP;
   const toRunway = (x, z) => ({ x: U.x + U.w / 2 + D * (U.w / 2 - (along(x) + before) / (L + before + after) * U.w), y: U.y + U.h / 2 + z / halfM * (U.h / 2) });
-  const onStrip = (s) => along(s.x) > -before && along(s.x) < L + after && Math.abs(s.z) < halfM * 1.5 && s.aglFt < 200;
   const runway = {
     toRunway,
     outline: [[thrX, -W / 2], [farEnd, -W / 2], [farEnd, W / 2], [thrX, W / 2]].map(([x, z]) => toRunway(x, z)),
     centreline: [toRunway(thrX, 0), toRunway(farEnd, 0)],
     tdz: TDZ.map((m) => toRunway(thrX - D * m, 0).x).sort((a, b) => b - a),
     ticks: [0, 500, 1000, 1500, 2000, 2500, 3000].filter((m) => m <= L).map((m) => ({ m, x: toRunway(thrX - D * m, 0).x })),
-    runs: runs(S, onStrip, (s) => toRunway(s.x, Math.max(-halfM, Math.min(halfM, s.z)))),
+    runs: runs(S, inRunwayView, (s) => toRunway(s.x, Math.max(-halfM, Math.min(halfM, s.z)))),
     // (not the taxiway's and the gate's, far to the side)
     marks: marks.filter((m) => m.type !== 'goaround' && Math.abs(m.z) < halfM * 1.5 && along(m.x) > -before && along(m.x) < L + after).map((m) => Object.assign(toRunway(m.x, Math.max(-halfM, Math.min(halfM, m.z))), { type: m.type, text: m.text, alongM: thrX - m.x, lateralM: -m.z })),
   };
@@ -141,6 +146,13 @@ function frame(g, b, title) {
   g.fillStyle = PANEL; g.fillRect(b.x, b.y, b.w, b.h);
   g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 1; g.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
   g.fillStyle = DIM; g.font = font(12, true); g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(title, b.x + 8, b.y + 6);
+}
+
+/** The map of a flight flown earlier (js/logbook.js readDebrief), on the runway that was in use then. */
+export function drawPastDebrief(g, { runway, path, result }) {
+  const now = RUNWAY.ident;
+  useRunway(runway);
+  try { const m = debriefModel(path, { takeoff: result.takeoff }); drawDebrief(g, m); return m; } finally { useRunway(now); }
 }
 
 /** Paint a debrief model on a 960 × 380 canvas context. */

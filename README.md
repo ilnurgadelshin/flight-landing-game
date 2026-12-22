@@ -172,7 +172,8 @@ position and attitude (ten samples a second) flown by the apron's 737 model. The
 the roll and the touchdown are heard from the camera, quieter with distance, and the main
 wheels leave a puff of tyre smoke. Any
 key, click or tap returns to the results. It needs the scenery's airliner model, so
-the button is hidden if that has not loaded.
+the button is hidden if that has not loaded. The flight is also written down in
+[the logbook](#the-logbook), where its debrief can be opened again.
 
 The head-up display's symbols are conformal: each is drawn where it lies in
 the world.
@@ -1412,6 +1413,40 @@ behind one that has stopped on the runway.
 Simplifications: they do not react to the wind, they always use the same stands and exit (A2), and
 one that goes around flies away and does not come back.
 
+### The logbook
+
+Every flight you finish is written down (`js/logbook.js`), and **Logbook** in the menu and on the results
+screen opens it (`Y` on a controller; `Escape`, `B` or ✕ goes back).
+
+- **The results screen** says what the flight means for it: your best landing or take-off in that
+  weather and what it was before, your smoothest touchdown, or the score that is still to beat.
+- **The page** has your flight time, how many landings were safe, the best in each weather, the scores
+  one flight after another with the average of the last five, and the list of flights: when, what was
+  flown, the weather and the runway, the touchdown, the score.
+- **A flight in the list opens its debrief again,** with its table and its map. So does a best score.
+- **Best scores are the check rides'.** Flight School's flights are logged and count for the time and the
+  landings, but its instructor and flight director help. A demo is not logged, nor is one you took over.
+  A rejected take-off is logged, and is no best take-off.
+- **Going back to the menu early** keeps what was scored by then: the take-off if you leave on the circuit,
+  the landing if you leave on the way to the gate. Before that nothing is written down.
+
+It is kept on the device, in that browser's storage for the site; nothing is sent anywhere. The
+flights take about 300 bytes each and all stay. The debriefs of the last 100 are kept too, and those of
+the best scores: up to 8 KB each, because the path keeps only the points that bend it (the map stays
+within a pixel or two of the recorded one). When the storage is full the oldest debriefs make room.
+A browser that keeps nothing (some private windows) has the logbook until the page closes, and says so.
+
+**Save a copy** writes the whole book to a file, and **Load a copy** adds a file's flights to the book, each
+once: that moves it to another browser or phone. It matters on an iPhone. Safari may clear a site's storage
+after a week without a visit, and the game on the Home Screen has a storage, and so a logbook, of its own.
+**Erase** asks first.
+
+`test/logbook.test.mjs` (in `npm test`) writes down real flights: a landing, gate to gate on 09, an engine
+failure, a crash, flights left early. It checks the totals and bests, the kept maps against the recorded
+ones, two tabs at once, storage that is full or refuses, and copies, hostile ones included. E18 of the
+browser suite uses the page with the mouse, the keys, a controller's buttons and touch, at five phone and
+tablet sizes.
+
 ### The departure demo
 
 **Watch a departure demo** in the menu flies the departure that is selected there, with its
@@ -1583,6 +1618,7 @@ a module to what it uses; nothing points back up.
 | `js/input.js`, `js/audio.js`, `js/gpws.js` | Keyboard, mouse yoke and touch input, synthesised sound and the recorded voice, warning system |
 | `audio/voice/`, `audio/radio/`, `tools/make-voice.py`, `tools/radio-phrases.mjs` | The voice callouts and warnings, and the radio (MP3 clips and their phrase lists), and the scripts that record them |
 | `js/atc.js` | Air traffic control: the phrases, who says what when, the clearances |
+| `js/logbook.js`, `js/logbook-view.js` | The logbook: the flights, the best scores, the kept debriefs, copies; its page |
 | `js/traffic.js`, `js/world/traffic-view.js` | The other aircraft: where they are and what they leave free; how they are drawn, lit and heard |
 | `js/touch.js`, `js/platform.js`, `js/controls.js` | On-screen touch controls; phone support (orientation, full screen, pausing, wake lock, adaptive resolution); the control glossary that words hints for keys, touch or tilt |
 | `js/tilt.js`, `js/haptics.js`, `js/gamepad.js` | Tilt steering from the motion sensor; vibration and controller rumble; game controllers |
@@ -1921,6 +1957,7 @@ Over 80 more storm approaches (seeds 11–50):
   - Flight School switches to the cockpit and back;
   - the choice survives a reload.
 
+- **E18** checks the logbook (see [The logbook](#the-logbook)).
 - **E17** checks the maps in the page:
   - the flight deck's ND and its knobs with `,` `.` and `K`;
   - that the cockpit view shows only the flight deck's ND, and the ND view with `J`. Once leaning

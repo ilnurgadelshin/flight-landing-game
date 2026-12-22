@@ -1664,6 +1664,101 @@ if (!quick && want('padland')) {
   await ctx.close();
 }
 
+// --------------------------------------------------------------------------- the logbook
+if (want('logbook')) {
+  section('E18', 'The logbook: flights written down, the page, a debrief opened again, copies, the keys and the controller');
+  await page.setViewportSize({ width: VW, height: VH });
+  await page.evaluate(() => { localStorage.clear(); window.__sim.game.quitToMenu(); });
+  const seen = (p, id) => p.evaluate((id) => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0; }, id);
+  // a flight by the autoland as if the player had flown it, as fast as the computer goes
+  const flyOn = (p, opts, until = 'finished') => p.evaluate(([opts, until]) => {
+    const s = window.__sim, g = s.game; s.start({ startId: 'short', seed: 7, ...opts }); if (!opts.demo) s.autopilot();
+    for (let t = 0; t < 1500 && g.state !== 'finished' && !(until === 'taxi' && g.ctx.arrival && g.ctx.arrival.phase === 'taxi'); t += 1 / 30) g.update(1 / 30);
+    return { state: g.state, score: g.result && g.result.score, headline: g.result && g.result.headline };
+  }, [opts, until]);
+  const resLog = () => page.evaluate(() => [...document.querySelectorAll('#res-log div')].map((d) => (d.className === 'best' ? '★ ' : '') + d.textContent).join(' | '));
+
+  await page.click('#btn-logbook');
+  check('the menu\'s Logbook button: empty, and it says what will be in it', await seen(page, 'logbook') && /No flights yet/.test(await page.textContent('#log-body')) && !(await seen(page, 'log-erase')));
+  await page.keyboard.press('Escape'); check('Escape goes back to the menu', !(await seen(page, 'logbook')) && await seen(page, 'menu') && (await S()).gameState === 'menu');
+
+  const a = await flyOn(page, {});
+  check('after a landing the results say it is written down and what there is to beat', (await resLog()) === `★ Your first landing in Clear Weather: ${a.score} to beat | Flight 1 in your logbook`, await resLog());
+  await flyOn(page, { mode: 'game', scenarioId: 'crosswind', taxiIn: true, runway: '09', night: true }, 'taxi');
+  await page.evaluate(() => window.__sim.game.togglePause()); await page.click('#btn-quit');
+  const early = await page.evaluate(() => window.__sim.presentation.logbook.flights.at(-1));
+  check('back to the menu on the way to the gate: the landing is in the book', early.early && early.ldOk && early.wx === 'crosswind' && early.rwy === '09' && early.tx === undefined, JSON.stringify(early));
+  await flyOn(page, { demo: true }); check('a demo is not logged, and the results say so', /demo is not logged/.test(await resLog()) && await page.evaluate(() => window.__sim.presentation.logbook.flights.length === 2), await resLog());
+  const b = await flyOn(page, { scenarioId: 'storm' });
+  await shot('e2e-logbook-results');
+  // from the results, with the storm's debrief under it
+  await page.click('#btn-res-logbook');
+  const rows = await page.evaluate(() => [...document.querySelectorAll('.log-flight')].map((r) => [...r.querySelectorAll('b,small')].map((x) => x.textContent).filter(Boolean).join('; ')));
+  check('the page lists the flights, the latest first', rows.length === 3 && /^3; .*; Short final; .*Runway 27/.test(rows[0]) && /Runway 09/.test(rows[1]) && /Left early/.test(rows[1]) && /^1;/.test(rows[2]), rows.join(' || '));
+  const page1 = await page.evaluate(() => ({ tiles: [...document.querySelectorAll('.log-tile')].map((t) => t.textContent), dots: document.querySelectorAll('.log-chart .dot').length, best: [...document.querySelectorAll('.log-best tr')].slice(1).map((r) => [...r.cells].map((c) => c.textContent).join(' ')), pick: document.querySelectorAll('.log-pick').length }));
+  check('the totals, the chart and the best scores', page1.dots === 3 && page1.pick === 0 && /3 of 3/.test(page1.tiles[1]) && page1.best[0].includes(`Clear Weather ${a.score} –`) && page1.best[3].includes(`Severe Storm ${b.score} –`) && page1.best[1].endsWith('– –'), JSON.stringify(page1));
+  const box = await page.locator('.log-chart svg').boundingBox(); await page.mouse.move(box.x + 40, box.y + 60);
+  check('pointing at the chart names the flight', await page.evaluate((s) => { const t = document.querySelector('.log-tip'); return !t.hidden && t.textContent.startsWith(`${s} Short final`); }, a.score));
+  await shot('e2e-logbook');
+  // the keys are the page's: Enter opens the flight in focus and starts nothing; the arrows scroll
+  await page.focus('.log-flight:nth-of-type(2)'); await page.keyboard.press('Enter'); await frames(2);
+  const past = await page.evaluate(() => { const s = window.__sim, c = document.getElementById('res-map'), px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let blue = 0; for (let i = 0; i < px.length; i += 4) if (px[i] < 120 && px[i + 1] > 130 && px[i + 2] > 220) blue++;
+    return { state: s.game.state, line: document.getElementById('res-log').textContent, rows: document.getElementById('res-table').rows.length, blue, nine: s.presentation.pastModel.runway.outline[0].x < s.presentation.pastModel.runway.outline[1].x, shown: ['btn-again', 'btn-replay', 'btn-menu', 'btn-past-back', 'past-close'].filter((id) => document.getElementById(id).getClientRects().length).join() }; });
+  check('a flight in the list opens its debrief: which it was, its table, its map on runway 09, and only the way back', past.state === 'finished' && /^Flight 2 · .*Heavy Crosswind · runway 09 · night · left early$/.test(past.line) && past.rows > 7 && past.blue > 300 && past.nine && past.shown === 'btn-past-back,past-close', JSON.stringify(past));
+  await shot('e2e-logbook-debrief');
+  await page.keyboard.press('Escape'); await frames(2); const back = await seen(page, 'logbook');
+  await page.keyboard.press('Escape'); await frames(2);
+  check('Escape: to the book, then to the results of the flight just flown', back && !(await seen(page, 'logbook')) && await page.evaluate((h) => document.getElementById('res-headline').textContent === h && document.getElementById('btn-again').getClientRects().length > 0 && document.getElementById('btn-past-back').getClientRects().length === 0, b.headline) && /Flight 3 in your logbook/.test(await resLog()), await resLog());
+  // the controller: Y opens it, the D-pad scrolls, A starts nothing, B goes back a step
+  const pad = await page.evaluate(() => { const P = window.__sim.presentation, on = () => P.book.open, out = [], press = (b) => P.onAction('padButton', b); press('Y'); out.push(on()); press('A'); press('Menu'); out.push(on() && window.__sim.game.state === 'finished'); const e = document.getElementById('log-scroll'); press('Down'); out.push(e.scrollTop > 0); press('Up'); out.push(e.scrollTop === 0); press('B'); out.push(!on() && window.__sim.game.state === 'finished'); press('B'); out.push(window.__sim.game.state === 'menu'); press('Y'); out.push(on()); press('Y'); out.push(!on() && window.__sim.game.state === 'menu'); return out; });
+  check('a controller: Y opens it, the D-pad scrolls it, A starts nothing, B or Y goes back', pad.every(Boolean), JSON.stringify(pad));
+  // a copy, out as a file and into another browser; then this one's book is erased
+  await page.click('#btn-logbook');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('#log-save')]);
+  const copy = path.join(out, 'e2e-logbook-copy.json'); await file.saveAs(copy);
+  await page.click('#log-erase'); await page.click('#log-erase-no'); const kept = await page.locator('.log-flight').count();
+  await page.click('#log-erase'); await page.click('#log-erase-yes');
+  check('Save a copy gives a file; Erase asks first, then leaves nothing behind', /^737-logbook-\d{4}-\d\d-\d\d\.json$/.test(file.suggestedFilename()) && kept === 3 && await page.evaluate(() => document.querySelectorAll('.log-flight').length === 0 && !Object.keys(localStorage).some((k) => k.startsWith('737.'))), file.suggestedFilename());
+  await page.setInputFiles('#log-file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') }); await page.waitForFunction(() => document.getElementById('log-msg').textContent.includes('not a logbook'));
+  await page.setInputFiles('#log-file', copy); await page.waitForFunction(() => document.querySelectorAll('.log-flight').length === 3);
+  const books = await page.evaluate(() => localStorage.getItem('737.logbook'));
+  await page.reload(); await page.waitForFunction(() => window.__sim); await drawOff(page); await page.click('#btn-logbook');
+  check('Load a copy brings the flights back, and they are still there when the page is opened again', await page.locator('.log-flight').count() === 3 && await page.evaluate((b) => localStorage.getItem('737.logbook') === b, books));
+  await page.click('#log-close');
+  // words from a file are words, not page
+  await page.evaluate(() => { const L = window.__sim.presentation.logbook, c = JSON.parse(L.copy()), id = c.flights[0].id + 7, bad = '<img src=x onerror="window.__owned=1">'; c.flights = [{ ...c.flights[0], id, head: bad }]; c.debriefs = { [id]: { ...c.debriefs[id - 7], result: { ...c.debriefs[id - 7].result, headline: bad, notes: [bad], items: [{ label: bad, value: bad, note: bad, points: 1, max: 2, ok: true }] } } }; L.takeIn(JSON.stringify(c)); });
+  await page.click('#btn-logbook'); await page.locator('.log-flight', { hasText: 'onerror' }).click(); await page.waitForTimeout(300);
+  check('a copy\'s words are shown as words', await page.evaluate(() => !window.__owned && document.querySelectorAll('#results img, #logbook img').length === 0 && document.getElementById('res-headline').textContent.startsWith('<img')));
+  await page.click('#past-close'); await page.click('#log-close');
+
+  // on phones and a tablet: everything inside the screen, readable and big enough to touch
+  const { ctx, mp } = await phonePage(), text = fs.readFileSync(copy, 'utf8'), fits = [];
+  await mp.evaluate((t) => { const L = window.__sim.presentation.logbook; localStorage.clear(); L.load(); L.takeIn(t); const c = JSON.parse(t); for (let k = 1; k < 14; k++) { L.takeIn(JSON.stringify({ ...c, flights: c.flights.map((e) => ({ ...e, id: e.id + k * 86400000, start: 'gate', whole: true, to: 88, toOk: true, tx: 90, ap: true })), debriefs: Object.fromEntries(Object.entries(c.debriefs).map(([id, d]) => [Number(id) + k * 86400000, d])) })); } }, text);
+  for (const [width, height, side, bottom] of [[852, 393, 59, 21], [812, 375, 50, 21], [667, 375, 0, 0], [852, 283, 59, 21], [1180, 820, 0, 20]]) {
+    await mp.setViewportSize({ width, height });
+    await mp.evaluate(([l, b]) => { const st = document.documentElement.style; st.setProperty('--sal', l + 'px'); st.setProperty('--sar', l + 'px'); st.setProperty('--sab', b + 'px'); }, [side, bottom]);
+    await mp.waitForTimeout(250); await mp.tap('#btn-logbook'); await mp.waitForTimeout(150);
+    fits.push(await mp.evaluate(([W, H, side, bottom]) => {
+      const box = (e) => e.getBoundingClientRect(), p = box(document.querySelector('.log-panel')), sc = document.getElementById('log-scroll'), bad = [];
+      if (p.left < side || p.right > W - side || p.top < 0 || p.bottom > H - bottom) bad.push(`panel ${[p.left, p.top, p.right, p.bottom].map(Math.round)}`);
+      if (sc.scrollWidth > sc.clientWidth + 1) bad.push(`wider than the page by ${sc.scrollWidth - sc.clientWidth}`);
+      for (const b of document.querySelectorAll('#logbook button')) { const r = box(b); if (r.height < 32 || r.width < 40) bad.push(`${b.id || b.className || b.textContent} ${Math.round(r.width)}x${Math.round(r.height)}`); if (r.right > p.right || r.left < p.left) bad.push(`${b.className} outside`); }
+      for (const e of document.querySelectorAll('.log-tile b, .log-tile small, .wx small, .when small, .down b, .down small, .score b, .log-title h3')) if (e.scrollWidth > e.clientWidth + 1) bad.push(`cut: ${e.textContent}`);
+      const h1 = box(document.querySelector('#menu h1 span')), lb = box(document.getElementById('btn-logbook')); if (h1.right > lb.left && h1.bottom > lb.top) bad.push('the menu\'s button on the title');
+      return { size: `${W}x${H}`, bad };
+    }, [width, height, side, bottom]));
+    if (width === 852 && height === 393) await snap(mp, 'e2e-phone-logbook');
+    await mp.evaluate(() => { document.getElementById('log-scroll').scrollTop = 200; }); await mp.locator('.log-flight').nth(4).tap(); await mp.waitForTimeout(100);
+    const ok = await mp.evaluate(() => { const r = document.getElementById('past-close').getBoundingClientRect(); return r.width >= 40 && r.top >= 0 && r.right <= innerWidth && window.__sim.presentation.past; });
+    await mp.tap('#past-close'); await mp.waitForTimeout(100);
+    const at = await mp.evaluate(() => ({ open: window.__sim.presentation.book.open, top: document.getElementById('log-scroll').scrollTop })); if (!ok || !at.open || at.top < 150) fits.at(-1).bad.push(`the debrief and back: ${ok} ${JSON.stringify(at)}`);
+    await mp.tap('#log-close'); await mp.waitForTimeout(60);
+  }
+  check('on phones and a tablet: inside the screen, nothing cut, a flight opens at a tap and closes to where the list was', fits.every((f) => !f.bad.length), JSON.stringify(fits));
+  await ctx.close(); await page.setViewportSize({ width: VW, height: VH });
+  await page.evaluate(() => localStorage.clear());
+}
+
 // --------------------------------------------------------------------------- graphics
 // The 'high' tier a computer gets (shadows, sky lighting, bloom, MSAA), checked on pixels read back
 // from the canvas straight after a frame, and the 'low' tier phones and the other groups use.
