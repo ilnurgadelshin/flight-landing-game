@@ -11,7 +11,7 @@ import { chartModel, drawChart } from './chart.js';
 import { debriefModel, drawDebrief } from './debrief.js';
 import * as THREE from 'three';
 import { getScheme } from './controls.js';
-import { DEPARTURE_STEPS, DEPARTURE_FROM_RUNWAY, TAXI_IN_STEP } from './ui.js';
+import { SCHOOL_STEPS, DEPARTURE_STEPS, DEPARTURE_FROM_RUNWAY, TAXI_IN_STEP } from './ui.js';
 import { PANEL } from './systems.js';
 
 const CONTROL_SOUNDS = { systemSwitch: 'click', departure: 'click', parkingBrake: 'click', gear: 'gear', flapsDown: 'flaps', flapsUp: 'flaps', speedbrake: 'click', armSpeedbrake: 'click', autobrake: 'click', autothrottle: 'click', toga: 'chime', ndRange: 'click', ndMode: 'click' };
@@ -61,10 +61,10 @@ export class Presentation {
       ui.show('hud', true);
       ui.setRain(this.raining);
       ui.setStep('');
-      // a departure leaves its stand free of the parked airliner that otherwise stands there
-      world.freeStand = game.sim.start.stand ? game.sim.start.stand.index : null;
+      // a flight's own stand, left or taxied to, is free of the parked airliner that otherwise stands there
+      world.freeStand = game.ownStand;
       world.parkedAircraft?.children.forEach((stand, i) => { stand.visible = i !== world.freeStand; });
-      world.taxiGuidance?.reset();
+      world.taxiGuidance?.reset(world.freeStand === null || !!game.sim.start.stand);
     });
     on('state', ({ state: s, prev }) => {
       if (prev === 'flying' && s !== 'flying') this.yokeWasOn = input.mouseEngaged;
@@ -85,7 +85,7 @@ export class Presentation {
       if (s === 'menu' || s === 'finished') ui.setStep('');
     });
     on('school', () => {
-      const start = game.sim.start, steps = !start.ground ? undefined : start.stand ? DEPARTURE_STEPS.concat(game.opts.wholeFlight ? TAXI_IN_STEP : []) : DEPARTURE_STEPS.slice(DEPARTURE_FROM_RUNWAY);
+      const start = game.sim.start, steps = !start.ground ? (game.taxiesIn ? [...SCHOOL_STEPS.slice(0, -1), TAXI_IN_STEP, SCHOOL_STEPS.at(-1)] : undefined) : start.stand ? DEPARTURE_STEPS.concat(game.opts.wholeFlight ? TAXI_IN_STEP : []) : DEPARTURE_STEPS.slice(DEPARTURE_FROM_RUNWAY);
       ui.showSchool((name) => view.anchorFor(name), (look) => { view.schoolLook = look; }, steps);
       ui.onSchoolDone = (skipped) => game.schoolDone(skipped);
     });
@@ -108,7 +108,7 @@ export class Presentation {
       if (haptics) haptics.touchdown(sink, hard);
       view.shake(Math.min(0.06, 0.01 + sink * 0.012));
     });
-    // a whole flight's landing, judged as the taxi in begins: the word on it belongs here, not at the gate
+    // a landing judged as the taxi in begins: the word on it belongs here, not at the gate
     on('landed', ({ result }) => audio.say(result.score >= 78 ? 'Nice landing, Captain' : 'We are down', { priority: 1 }));
     on('spoilers', () => audio.play('click'));
     on('damage', () => { audio.play('crash'); ui.flash(0.9); if (haptics) haptics.crash(); view.shake(0.12); });
@@ -116,7 +116,7 @@ export class Presentation {
       audio.setConfigHorn(false); audio.stopStickShaker();
       this.lastDebrief = debriefModel(game.path, { takeoff: !!result.takeoff });
       ui.showResults(result, (ctx) => drawDebrief(ctx, this.lastDebrief));
-      if (result.takeoff || (result.wholeFlight && result.wholeFlight.taxi)) audio.play(result.success ? 'chime' : 'caution');
+      if (result.takeoff || result.taxiIn) audio.play(result.success ? 'chime' : 'caution');
       else if (result.success) audio.say(result.score >= 78 ? 'Nice landing, Captain' : 'We are down', { priority: 1 }); else audio.play('caution');
     });
     // lightning: a flash on the screen, thunder a moment later

@@ -408,6 +408,28 @@ if (want('depart')) {
   check('the jet bridge is at the aircraft on the stand, pulls back for the pushback and returns once the engines have stopped', home.gate.bridge > -0.01 && home.push.bridge < -1.9 && home.dock.bridge < -1.9 && home.off.bridge > -0.4, [home.gate, home.push, home.dock, home.off].map((x) => x.bridge.toFixed(1)).join(' → '));
   check('after the landing the line drawn is the way to the gate, and the display counts down on the stand', home.exit.line && home.exit.points !== home.push.points && /vacate left at A\d/.test(home.exit.msg) && /^1\d$/.test(home.dock.face.main) && home.dock.face.top === '737-800' && home.off.face.main === 'OK' && !home.off.line, `${home.exit.msg} | ${home.dock.face.main} | ${home.off.face.main}`);
   check('it ends at the gate with one debrief for the three parts, the landing\'s replay and the word on the landing', home.end.state === 'finished' && home.end.outcome === 'AT THE GATE' && home.end.rows.join() === 'Take-off,Landing,Taxi to the gate' && /gate/.test(home.end.legend) && home.end.replay === 'Watch the landing' && !home.errors.length, JSON.stringify(home.end) + home.errors.join());
+  // an arrival that taxies to the gate, by the menu's choice
+  const arrival = await page.evaluate(async () => {
+    const s = window.__sim, g = s.game, w = s.world, el = (id) => document.getElementById(id), pick = (id) => document.querySelector(`[data-start="${id}"]`).click(), out = {};
+    const shown = () => [...document.querySelectorAll('#flight-opts label')].filter((l) => !l.classList.contains('hidden')).map((l) => l.id);
+    pick('gate'); out.gate = shown(); pick('runway'); out.runway = shown(); pick('short'); out.short = shown();
+    out.pages = (await import('./js/ui.js')).SCHOOL_STEPS.length;
+    out.stop = s.ui.getOptions().taxiIn; el('opt-after').value = 'gate'; const opts = s.ui.getOptions(); out.gateChosen = opts.taxiIn;
+    const settle = () => { for (let i = 0; i < 6; i++) { s.presentation.frame(1 / 60, 1 / 60); s.view.update(1 / 60); } };
+    s.start({ mode: 'game', scenarioId: 'clear', startId: 'short', seed: 7, sound: false }); settle(); out.plain = { free: w.freeStand, bridge: w.jetBridge.position.x };
+    s.start({ ...opts, mode: 'game', scenarioId: 'clear', demo: true, seed: 7, sound: false }); settle(); out.own = { free: w.freeStand, bridge: w.jetBridge.position.x };
+    for (let i = 0; i < 30 * 900 && g.state === 'flying'; i++) { g.update(1 / 30); if (i % 15 === 0) s.presentation.frame(1 / 30, 0.5); if (g.ctx.arrival && g.ctx.arrival.phase === 'taxi') out.line = w.taxiGuidance.line.visible; }
+    settle(); out.end = { state: g.state, outcome: el('res-outcome').textContent, headline: el('res-headline').textContent, legend: el('lg-marks').textContent, rows: [...el('res-table').rows].slice(0, 2).map((r) => r.cells[0].querySelector('b').textContent), bridge: w.jetBridge.position.x };
+    // Flight School for it: the approach's pages and the taxi in's, before the last
+    s.start({ mode: 'training', scenarioId: 'clear', startId: 'short', taxiIn: true, seed: 5, sound: false }); out.school = { count: el('school-step').textContent, titles: [] };
+    for (let k = 0; k < 14 && g.state === 'school'; k++) { out.school.titles.push(el('school-title').textContent); el('school-next').click(); }
+    out.errors = s.errors.slice(); g.quitToMenu(); el('opt-after').value = 'stop'; pick('short');
+    return out;
+  });
+  check('the menu shows each flight its own choices: After landing for an arrival, stop on the runway unless chosen', arrival.short.join() === 'opt-after-label' && !arrival.gate.includes('opt-after-label') && arrival.gate.length === 4 && arrival.runway.length === 3 && arrival.stop === false && arrival.gateChosen === true, JSON.stringify([arrival.gate, arrival.runway, arrival.short]));
+  check('stand 4 is free, its jet bridge back, for an arrival that comes to it; otherwise the parked airliner keeps it', arrival.plain.free === null && arrival.plain.bridge > -0.01 && arrival.own.free === 3 && arrival.own.bridge < -1.9, JSON.stringify([arrival.plain, arrival.own]));
+  check('it follows the line to the gate and ends there with one debrief', arrival.line && arrival.end.state === 'finished' && arrival.end.outcome === 'AT THE GATE' && /^Arrived — landing \d+, taxi in \d+$/.test(arrival.end.headline) && arrival.end.rows.join() === 'Landing,Taxi to the gate' && /■ gate/.test(arrival.end.legend) && arrival.end.bridge > -0.4 && !arrival.errors.length, JSON.stringify(arrival.end) + arrival.errors.join());
+  check('Flight School has a page for it, before the last one', arrival.school.count === `1 / ${arrival.pages + 1}` && arrival.school.titles.at(-2) === 'To the gate' && arrival.school.titles.at(-1) === 'Landing criteria', `${arrival.school.count}: ${arrival.school.titles.slice(-3).join(', ')}`);
   // Flight School before a departure: its own pages, each pointing at a part of the flight deck
   const school = await page.evaluate(async () => {
     const s = window.__sim, g = s.game, el = (id) => document.getElementById(id), ui = await import('./js/ui.js'), out = {};

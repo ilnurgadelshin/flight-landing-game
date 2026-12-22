@@ -11,12 +11,13 @@ the rigid-body physics engine. No build step, no server-side code.
 You sit in the captain's seat at a fictional airport, Westhaven International.
 A departure starts at the gate (pushback, engine start, taxi) or lined up on
 runway 27, and the take-off is graded; it can carry on round the circuit to a
-landing, and from the gate back to the gate. An arrival starts on final approach to runway 27: you fly the ILS
-down a 3° glideslope, flare, touch down in the touchdown zone and stop the
-aircraft, and the landing is graded. Both are flown in clear weather, a strong
-tailwind, a heavy crosswind or a severe storm with 900 m visibility, and
-mistakes have consequences: tail strikes, hard landings, gear collapse, belly
-landings, runway excursions and overruns are all simulated.
+landing, and from the gate back to the gate. An arrival starts on final
+approach to runway 27: you fly the ILS down a 3° glideslope, flare, touch down
+in the touchdown zone and stop the aircraft, and the landing is graded; you can
+go on and taxi to the gate. Both are flown in clear weather, a strong tailwind,
+a heavy crosswind or a severe storm with 900 m visibility, and mistakes have
+consequences: tail strikes, hard landings, gear collapse, belly landings,
+runway excursions and overruns are all simulated.
 
 ## Project goal
 
@@ -97,7 +98,7 @@ deployment" in the Actions tab).
    or an arrival (4 nm short final fully configured, 10 nm standard final, or
    a 26 nm full approach). A departure has its own choices beside it: the
    procedures, whether to fly the circuit and land, the weight and an engine
-   failure.
+   failure. An arrival has one: stop on the runway, or taxi to the gate.
 2. Pick the **weather**, and how to fly it: a **check ride** (no hints,
    graded) or **Flight School** (guided onboarding, instructor hints and a
    flight director, clear weather). Or watch it flown first: **Watch a
@@ -1220,10 +1221,11 @@ the taxi speed, the rotation, the gear, the climb speed, the flaps and climb thr
 On one engine the approach is flown and landed with flaps 15, as a 737 does (less drag, and a
 go-around still possible); the debrief takes that as the right setting.
 
-### Back to the gate
+### To the gate after landing
 
-A whole flight that started at the gate ends there (`js/taxi-in.js`). One from the runway still ends
-on the runway.
+A whole flight that started at the gate ends there (`js/taxi-in.js`), and so does an arrival with
+**After landing: taxi to the gate** chosen in the menu. Otherwise an arrival ends where it stops on the
+runway, and so does a whole flight from the runway.
 
 - **The landing is scored at 30 kt**, as the roll-out ends; the replay stops there too. From here
   the rudder control works the tiller, as on the way out. A landing that failed ends where it stops.
@@ -1242,13 +1244,14 @@ on the runway.
   the beacon, the pumps and the window heat. The flight ends when you say so.
 - **Graded out of 100:** the exit made 10, taxi speed 25 (about 15 kt, 8 in the turns), every wheel
   on the pavement 20, the after-landing items 10, the parking 25 (full marks within 0.6 m of the mark
-  and the line, none from 3 m), the shutdown 10. It counts a fifth of the flight's score, the take-off
-  and the landing two fifths each. Overrunning the stand into the terminal fails the flight. Ended
+  and the line, none from 3 m), the shutdown 10. It counts a fifth of the flight's score; the rest is
+  the landing's, or the take-off's and the landing's in equal parts. Overrunning the stand into the terminal fails the flight. Ended
   before the stand, it is not counted at all.
 
 The demo flies it too (`js/arrival-pilot.js`). In 25 flights over the four weathers, light and heavy,
-on two engines and one, with both sets of procedures, it parked within 0.3 m of the mark every time.
-From gate to gate takes about 27 minutes, four to eight of them taxiing in.
+on two engines and one, with both sets of procedures, it parked within 0.3 m of the mark every time,
+and so did the autoland demo in 24 arrivals from the three finals. From gate to gate takes about 27
+minutes, four to eight of them taxiing in.
 
 ### The departure demo
 

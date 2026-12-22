@@ -85,8 +85,8 @@ export function addTaxiGuidance(world) {
       if (!s.towed && !s.pushed) { tug.visible = false; leaving = -1; }
       beacon.visible = tug.visible && Math.floor(performance.now() / 350) % 2 === 0;
     },
-    /** A new flight: the bridge is out at the aircraft on the stand, the player's or the parked one. */
-    reset() { bridge = 1; },
+    /** A new flight: the bridge is out if an aircraft is on the stand, the player's or the parked one. */
+    reset(occupied = true) { bridge = occupied ? 1 : 0; },
   };
   return world.taxiGuidance;
 }

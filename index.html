@@ -94,8 +94,9 @@
       <div class="menu-section" id="start-section">
         <h2>What to fly</h2>
         <div id="start-row"></div>
-        <!-- a departure's own choices: shown for the gate and the take-off only -->
-        <div class="options" id="depart-opts">
+        <!-- the chosen flight's own choices: a departure's (the procedures from the gate only), or an arrival's -->
+        <div class="options" id="flight-opts">
+          <label id="opt-after-label">After landing <select id="opt-after"><option value="stop">stop on the runway</option><option value="gate">taxi to the gate</option></select></label>
           <label id="opt-proc-label" class="hidden">Procedures <select id="opt-procedures"><option value="simple">simplified</option><option value="full">full (cold and dark)</option></select></label>
           <label id="opt-flight-label" class="hidden">After take-off <select id="opt-flight"><option value="takeoff">end at 3000 ft</option><option value="whole">circuit and landing</option></select></label>
           <label id="opt-weight-label" class="hidden">Weight <select id="opt-weight"><option value="62000">62 t (light)</option><option value="70000">70 t</option><option value="78000">78 t (heavy)</option></select></label>

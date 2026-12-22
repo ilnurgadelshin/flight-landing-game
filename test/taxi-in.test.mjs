@@ -1,4 +1,4 @@
-// The taxi back to the gate after a whole flight (js/taxi-in.js, js/arrival-pilot.js), in Node.
+// The taxi to the gate after a landing, a whole flight's or an arrival's (js/taxi-in.js, js/arrival-pilot.js), in Node.
 //   node test/taxi-in.test.mjs
 import { Game } from '../js/game.js';
 import { KTS, DEG } from '../js/config.js';
@@ -155,6 +155,32 @@ console.log('\n[T4] Taking over, Flight School, the full procedures');
   R.fly(10); g.action('departure');
   const s = item(g.result.wholeFlight.taxi, 'Shutdown');
   check('ended with items left: the shutdown is marked by how many were done', g.state === 'finished' && s.points > 5 && s.points < 10 && !s.ok, s.value);
+}
+
+console.log('\n[T5] After an arrival, when it is chosen');
+{
+  const arrive = (o = {}, stop = null) => { const R = rig({ startId: 'short', wholeFlight: false, taxiIn: true, ...o }); if (o.demo !== undefined) R.fly(1500, stop); return R; };
+  const R = arrive({ demo: true }), g = R.g, r = g.result, X = r && r.taxiIn;
+  check('the autoland demo goes on to the gate and shuts down there', g.state === 'finished' && r.success && r.outcome === 'parked' && Math.hypot(g.sim.state.x - 160, g.sim.state.z - 380) < 1 && !g.sim.aircraft.engines.some((e) => e.running), r && r.headline);
+  check('one debrief: the landing counts four fifths, the taxi in one', r && r.items.slice(0, 2).map((i) => i.label).join() === 'Landing,Taxi to the gate' && r.score === Math.round(0.8 * r.landing.score + 0.2 * X.score) && !r.wholeFlight && r.items.length === 2 + r.landing.items.length + X.items.length, r && `${r.landing.score} and ${X.score}: ${r.score}`);
+  check('the stand is kept free for it, and only when it taxies in', g.ownStand === 3 && rig({ startId: 'short', wholeFlight: false }).g.ownStand === null && rig({ startId: 'runway', wholeFlight: true }).g.ownStand === null);
+  const N = arrive({ demo: true, taxiIn: false });
+  check('not chosen, an arrival ends on the runway as before', N.g.state === 'finished' && N.g.result.outcome === 'success' && !N.g.result.taxiIn && Math.abs(N.g.sim.state.z) < 20 && !N.g.ctx.arrival);
+  check('a whole flight from the runway still ends there whatever the arrivals\' choice', !rig({ startId: 'runway', wholeFlight: true, taxiIn: true }).g.taxiesIn);
+
+  // by hand from the landing on: the autoland hands over at the exit
+  const H = arrive({ demo: true }, (x) => !!x.ctx.arrival), hg = H.g, inp = hg.sim.aircraft.input;
+  H.player.grab = true; H.fly(0.1); H.player.grab = false; inp.throttle = 0; inp.yaw = 0; inp.brake = 1; H.fly(15);
+  check('stopped on the runway: the step control offers to end it there', H.steps.at(-1) === 'END THE FLIGHT HERE' && hg.state === 'flying', H.steps.at(-1));
+  hg.action('departure'); const e = hg.result, landing = hg.ctx.landing;
+  check('ended there it is the landing\'s own debrief and score, with a line that says so', hg.state === 'finished' && e.score === landing.score && e.headline === landing.headline && e.outcome === 'success' && e.items.length === landing.items.length + 1 && /Not flown: ended on the runway/.test(e.items.at(-1).value), `${e.score}, ${e.items.at(-1).value}`);
+
+  // back to final from the taxiway: nothing of the first landing is left for the second
+  const B = arrive({ demo: true }, (x) => x.ctx.arrival && x.ctx.arrival.phase === 'taxi'), bg = B.g, had = { ...bg.ctx };
+  bg.ctx.excursion = true; bg.ctx.maxReverseSlow = true; bg.action('reposition');
+  check('repositioned from the taxiway: on final again, no step left on the screen, the last landing forgotten', had.usedReversers && !bg.sim.state.onGround && !bg.ctx.arrival && !bg.ctx.landing && !B.steps.at(-1) && !bg.ctx.usedReversers && !bg.ctx.excursion && !bg.ctx.maxReverseSlow && !bg.sim.aircraft.tillerAssist && bg.demoAp && bg.demoAp.goArounds === 0);
+  B.fly(1500);
+  check('and the second landing is judged on its own, and taxies in too', bg.state === 'finished' && bg.result.outcome === 'parked' && bg.result.landing.success && bg.result.score >= 80, bg.result && bg.result.headline);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

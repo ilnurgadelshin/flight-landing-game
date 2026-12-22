@@ -18,7 +18,7 @@
 //   reposition   { distanceNm }
 //   demo         { engaged }                          a demo handed over to the player
 //   touchdown    { sink, hard, distFromThreshold }
-//   landed       { result }                           a whole flight's landing judged, the taxi in begins
+//   landed       { result }                           the landing judged, the taxi to the gate begins
 //   spoilers     {}
 //   damage       { type, reason }                     strikes, gear collapse, destruction
 //   finish       { result }
@@ -27,7 +27,7 @@ import { Pushback } from './pushback.js';
 import { TakeoffMonitor, evaluateTakeoff, wholeFlightResult, takeoffTrim, cleanSpeed, configProblems, TAKEOFF } from './takeoff.js';
 import { DeparturePilot } from './departure-pilot.js';
 import { ArrivalPilot } from './arrival-pilot.js';
-import { TaxiIn, evaluateTaxiIn, TAXI_IN } from './taxi-in.js';
+import { TaxiIn, evaluateTaxiIn, arrivalResult, TAXI_IN, TAXI_IN_STAND } from './taxi-in.js';
 import { Autopilot } from './autopilot.js';
 import { pastHoldingPoint } from './taxi-route.js';
 import { CircuitGuide } from './circuit.js';
@@ -370,23 +370,32 @@ export class Game {
       this.ctx.gaMode = false; this.ctx.wasLow = false;
       if (this.gpws) this.gpws.reset();
       this.path.seg++; this.path.wait = 0;
-      this.ctx.circuit = null; this.ctx.arrival = null; this.ctx.landing = null; this.ctx.slowT = 0;
+      this.ctx.circuit = null; this.forgetLanding();
       if (demo) this.engageDeparturePilot();
       if (this.controls.director) this.controls.enableDirector(new DeparturePilot(this.sim.aircraft, this.crew(), { guidance: true }));
       this.emit('reposition', { distanceNm: 0 }); this.log('reposition', this.sim.start.lineUp ? 'lined up again' : 'back at the gate');
       this.departurePrompt();
       return;
     }
-    this.ctx.gaMode = false; this.ctx.wasLow = false; this.ctx.gaTimer = 0; this.ctx.touchAndGo = false; this.ctx.sixtyCalled = false;
+    this.ctx.gaMode = false; this.ctx.wasLow = false; this.ctx.gaTimer = 0; this.ctx.touchAndGo = false;
+    this.forgetLanding();
     // the autoland flies the new approach from the start (it keeps count of its go-arounds)
     const ap = this.controls.autopilot;
-    if (ap) this.controls.engageAutopilot(Object.assign({}, ap.opts, { goAroundsFlown: ap.goArounds }));
+    if (ap) this.controls.engageAutopilot(Object.assign({}, ap.opts, { goAroundsFlown: ap.goArounds || 0 }));
     this.controls.autothrottle.repositioned(this.sim.state);
     if (this.gpws) this.gpws.reset();
     this.path.seg++; this.path.wait = 0;
     this.message(`REPOSITIONED — ${this.sim.start.distanceNm} nm final`, 'ga', 2.5);
     this.emit('reposition', { distanceNm: this.sim.start.distanceNm });
     this.log('reposition', 'back on final');
+  }
+
+  /** Repositioned from the ground: what the last landing and its taxi in left behind is not the next one's. */
+  forgetLanding() {
+    const c = this.ctx, taxied = !!c.arrival;
+    Object.assign(c, { arrival: null, landing: null, noTaxi: false, slowT: 0, sixtyCalled: false, touchdownSeen: false, atTouchdown: undefined, finishTimer: 0,
+      usedReversers: false, usedSpeedbrake: false, maxBrake: 0, maxReverseSlow: false, excursion: false, overrun: false, overrunSpeedKts: 0 });
+    if (taxied) this.emit('departure', { phase: 'arrival', step: '' });
   }
 
   // ------------------------------------------------------------------ departure
@@ -492,8 +501,10 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ the taxi in
-  /** A whole flight from the gate goes back to it after the landing. */
-  get returnsToGate() { return !!(this.takeoffResult && this.sim.start.stand && this.opts.wholeFlight); }
+  /** This flight goes on to the gate after its landing: a whole flight from the gate, or an arrival that chose to (the menu). */
+  get taxiesIn() { const s = this.sim.start; return s.ground ? !!(s.stand && this.opts.wholeFlight) : !!this.opts.taxiIn; }
+  /** The stand this flight leaves or comes to (its index), which is kept free of the parked airliner; null: neither. */
+  get ownStand() { return this.sim.start.stand ? this.sim.start.stand.index : this.taxiesIn ? TAXI_IN_STAND.index : null; }
 
   /** The roll-out has slowed to taxi speed: the landing is judged here, and unless it failed the taxi in begins. */
   landingComplete() {
@@ -586,8 +597,8 @@ export class Game {
    */
   departureStep() {
     const d = this.ctx.departure, ac = this.sim.aircraft;
+    if (this.ctx.arrival) { this.arrivalAction(); return; }              // (an arrival has no departure)
     if (!d) return;
-    if (this.ctx.arrival) { this.arrivalAction(); return; }
     if (d.phase === 'gate') {
       const sys = this.systems, missing = sys ? sys.pushbackProblems() : [];
       if (missing.length) { this.message(`PUSHBACK NOT READY — first: ${missing.join('; ')}`, 'warn', 6); return; }
@@ -854,8 +865,8 @@ export class Game {
       if (st.surface === 'grass' && !st.beyondRunwayEnd && Math.abs(st.z) > RUNWAY.width / 2 && !c.excursion) { c.excursion = true; this.log('excursion', 'left the runway side'); }
       if (st.beyondRunwayEnd && !c.overrun) { c.overrun = true; c.overrunSpeedKts = st.groundSpeed / KTS; this.log('overrun', `${c.overrunSpeedKts.toFixed(0)} kts`); }
     }
-    // a whole flight from the gate: at taxi speed the landing is judged, and the taxi in begins
-    if (this.returnsToGate && !c.arrival && !c.noTaxi && this.state === 'flying') {
+    // on to the gate: at taxi speed the landing is judged, and the taxi in begins
+    if (this.taxiesIn && (this.takeoffResult || !this.takeoff) && !c.arrival && !c.noTaxi && this.state === 'flying') {
       c.slowT = ac.touchdown && st.onGround && st.mainsOnGround && st.groundSpeed < TAXI_IN.startKt * KTS && !c.gaMode ? (c.slowT || 0) + dt : 0;
       if (c.slowT > 0.5) this.landingComplete();
     } else if (c.arrival && this.state === 'flying') this.taxiInStep(dt);
@@ -880,7 +891,8 @@ export class Game {
     let res = T && T.started && !this.takeoffResult && (!this.sim.aircraft.touchdown || flewAway) ? evaluateTakeoff(this.takeoff, this.sim.aircraft) : evaluateLanding(this.sim.aircraft, c);
     if (c.arrival) {
       const lists = this.systems ? this.arrivalLists().flatMap((l) => l.items) : null;
-      res = wholeFlightResult(this.takeoffResult, c.landing, evaluateTaxiIn(c.arrival, this.sim.aircraft, { shutdown: lists && { done: lists.filter((i) => i.done).length, of: lists.length } }));
+      const taxi = evaluateTaxiIn(c.arrival, this.sim.aircraft, { shutdown: lists && { done: lists.filter((i) => i.done).length, of: lists.length } });
+      res = this.takeoffResult ? wholeFlightResult(this.takeoffResult, c.landing, taxi) : arrivalResult(c.landing, taxi);
     } else if (this.takeoffResult) res = wholeFlightResult(this.takeoffResult, res);
     this.result = res;
     this.path.wait = 0; this.recordPath(0);
