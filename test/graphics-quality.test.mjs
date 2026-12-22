@@ -9,7 +9,7 @@ globalThis.location={search:''};globalThis.window={matchMedia:()=>({matches:fals
 const {ResolutionScaler}=await import('../js/platform.js');
 const world=()=>({autoQuality:true,quality:'high',ratio:1,setPixelRatio(r){this.ratio=r;},reduceQuality(){this.quality='low';}});
 const w=world(),scaler=new ResolutionScaler(w,{enabled:true,start:1});
-for(let i=0;i<500;i++)scaler.frame(33.3,true);
+for(let i=0;i<500;i++)scaler.frame(60*w.ratio*w.ratio,true);
 assert.equal(w.quality,'low','Sustained slow flight reduces effects after resolution reaches its floor');
 assert.equal(w.ratio,.7);
 const stalled=world(),s=new ResolutionScaler(stalled,{enabled:true,start:1});
@@ -20,11 +20,11 @@ const explicit=world();explicit.autoQuality=false;const fixed=new ResolutionScal
 for(let i=0;i<500;i++)fixed.frame(33.3,true);
 assert.equal(explicit.quality,'high');assert.equal(explicit.ratio,1,'Explicit quality/DRS overrides are respected');
 
-for(const [enabled,frameMs,active,shouldDrop]of [[true,33.3,true,true],[true,400,true,true],[true,16.7,true,false],[true,33.3,false,false],[false,33.3,true,false]]){
+for(const [enabled,frameMs,active,shouldDrop]of [[true,r=>33.3*r*r,true,true],[true,33.3,true,false],[true,400,true,true],[true,16.7,true,false],[true,33.3,false,false],[false,33.3,true,false]]){
  const phone={autoQuality:false,quality:'low',edgeFilter:{enabled:true},setPixelRatio(r){this.ratio=r;},reduceQuality(){this.edgeFilter=null;}};
  const s=new ResolutionScaler(phone,{enabled,start:1.5});
- for(let i=0;i<900;i++)s.frame(frameMs,active);
- assert.equal(!phone.edgeFilter,shouldDrop,'Phone edge filtering drops only after sustained slow active frames at the resolution floor');
+ for(let i=0;i<900;i++)s.frame(typeof frameMs==='number'?frameMs:frameMs(s.ratio),active);
+ assert.equal(!phone.edgeFilter,shouldDrop,'Phone edge filtering drops only when the pixels keep the frames slow at the resolution floor, or after stalls');
  if(shouldDrop)assert.equal(phone.ratio,1,'A phone is never drawn with fewer pixels than its layout has');
 }
 
@@ -106,14 +106,19 @@ try{
 }finally{Object.assign(globalThis,saved);}
 console.log('Automatic graphics: frame budgets, Retina recovery, backoff and background calibration passed');
 
-// Fewer pixels help only where pixels take the time. An iPhone's report: 28 ms of each frame went on asking
-// for things to be drawn, and the resolution went down to 0.7× for nothing.
-const phoneRun=(cost,frames=6000)=>{   // cost(ratio): [ms of our own thread, ms of the graphics chip]
-  const w={autoQuality:false,quality:'low',ratio:1.5,lowest:1.5,setPixelRatio(r){this.ratio=r;this.lowest=Math.min(this.lowest,r);},reduceQuality(){}},s=new ResolutionScaler(w,{enabled:true,start:1.5,maxRatio:2});let low=0;
-  for(let i=0;i<frames;i++){const [work,gpu]=cost(w.ratio),ms=Math.max(1000/60,work,gpu);s.frame(ms,true,work);if(i>1000&&w.ratio<1.45)low++;}
-  return {w,s,low:low/(frames-1000)};
+// Fewer pixels help only where pixels take the time. An iPhone's reports: 28 ms of each frame in the game's own
+// work, later 25 ms in what the browser does after it, and both times a resolution taken down for nothing.
+const phoneRun=(cost,frames=6000)=>{   // cost(ratio, frame): ms
+  const w={autoQuality:false,quality:'low',edgeFilter:{enabled:true},ratio:1.5,lowest:1.5,setPixelRatio(r){this.ratio=r;this.lowest=Math.min(this.lowest,r);},reduceQuality(){this.edgeFilter=null;}};
+  const s=new ResolutionScaler(w,{enabled:true,start:1.5,maxRatio:2});let low=0,sum=0;
+  for(let i=0;i<frames;i++){const ms=Math.max(1000/60,cost(w.ratio,i));s.frame(ms,true);if(i>1000){sum+=w.ratio;if(w.ratio<1.45)low++;}}
+  return {w,s,low:low/(frames-1000),mean:sum/(frames-1000)};
 };
-{ const {w,low}=phoneRun(()=>[28,4]);assert.ok(w.ratio>=1.5&&low<.1&&w.lowest>1.2,'Slow for its own work: the resolution stays, but for a short try now and then'); }
-{ const {w}=phoneRun(r=>[6,16*r*r]);assert.ok(w.ratio<1.3&&w.ratio>=1,'Slow for its pixels: the resolution goes down'); }
-{ const {w}=phoneRun(r=>[5+16*r*r,16*r*r]);assert.ok(w.ratio<1.3,'A browser that waits for the chip inside our own time: still the pixels'); }
-{ const {w}=phoneRun(r=>[6,3*r*r]);assert.equal(w.ratio,2,'Time to spare: a sharper picture than it started with'); }
+const noise=i=>1+.04*Math.sin(i*.0131)+.03*Math.sin(i*.41);   // the view changes, frames differ
+{ const {w,low}=phoneRun((r,i)=>25.6*noise(i),20000);assert.ok(w.ratio>1.85&&low<.05&&w.edgeFilter,`Slow for something else: as sharp as it gets, but for a short try now and then (${w.ratio}, ${low.toFixed(3)})`); }
+{ const {w,low}=phoneRun((r,i)=>28*noise(i)+1.5*r*r);assert.ok(w.ratio>=1.7&&low<.1,`Mostly something else: sharper too (${w.ratio})`); }
+{ const {w}=phoneRun((r,i)=>Math.max(6,16*r*r)*noise(i));assert.ok(w.ratio<1.3&&w.ratio>=1,'Slow for its pixels: the resolution goes down'); }
+{ const {w}=phoneRun(r=>5+16*r*r);assert.ok(w.ratio<1.3,'Mostly its pixels: down as well'); }
+{ const wait=r=>1000/60*Math.ceil(15*r*r/(1000/60)),{w}=phoneRun(wait);assert.ok(w.ratio<=1.06&&wait(w.ratio)<17,'Its pixels, on a display that hides the first step (every frame waits for a refresh)'); }
+{ const {w}=phoneRun(r=>3*r*r);assert.equal(w.ratio,2,'Time to spare: a sharper picture than it started with'); }
+{ const {w}=phoneRun((r,i)=>i<3000?26:20*r*r);assert.ok(w.ratio<1.35,'First something else, then the pixels (a storm): it looks again'); }

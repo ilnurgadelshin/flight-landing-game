@@ -131,7 +131,7 @@ export class World {
     // 'high': shadows, floating-point frame with MSAA and bloom. Compact low
     // uses the display framebuffer plus a bounded edge filter, without HDR.
     this.quality = opts.quality || (this.lowDetail ? 'low' : 'high');
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.lowDetail, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.antialias ?? !this.lowDetail, logarithmicDepthBuffer: opts.logDepth ?? true, powerPreference: 'high-performance' });
     // the high tier needs floating-point render targets
     if (this.quality === 'high' && !renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) this.quality = 'low';
     const high = this.quality === 'high';
@@ -144,7 +144,7 @@ export class World {
     renderer.shadowMap.enabled = high;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer = renderer;
-    this.edgeFilter=this.lowDetail&&!high?new EdgeFilter():null;
+    this.edgeFilter=this.lowDetail?new EdgeFilter():null;   // (on high too: the flight deck is drawn without MSAA there)
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
     this.atmo = new Atmosphere();

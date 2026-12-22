@@ -43,6 +43,11 @@ copying the flight deck's displays to the graphics chip, two or three in every f
 | The game's own work in a frame | 25.6 ms | 4.5 ms |
 | The same with the phone's usual graphics | 12.1 ms | 4.3 ms |
 
+**The same iPhone after that:** 5 to 7 ms of its own work, and still only 38 to 42 frames a second, with the good
+graphics as with the usual ones. So neither the game's own work nor the pixels set its pace; the resolution was at its
+lowest (926 × 318 on a screen of 2,778) for nothing once more, and now goes up instead. What does take the time is
+hidden in the browser's drawing: `?selftest` measures it on the phone by leaving out one part at a time.
+
 On a computer the draw calls went from 1,246 to under 900; most of the rest are the woods, which milestone 4 redoes.
 
 ## Why it looks dated

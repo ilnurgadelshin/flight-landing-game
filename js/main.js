@@ -32,14 +32,17 @@ const params = new URLSearchParams(location.search);
 const lowDetail = params.has('lowdetail') || phone;
 // Desktop auto mode measures rendered frames; explicit ?quality= overrides it.
 const quality = ['high', 'low'].includes(params.get('quality')) ? params.get('quality') : undefined;
-const autoQuality=!quality&&!lowDetail&&!touchFirst;
+// ?selftest: what each part of the picture costs on this device (js/self-test.js)
+const selfTest = params.has('selftest');
+const autoQuality=!selfTest&&!quality&&!lowDetail&&!touchFirst;
 
 async function boot() {
   const ui = new UI();
   ui.hideLoading('Building the world…');
   await new Promise((r) => setTimeout(r, 30));
   const canvas = document.getElementById('gl');
-  const world = new World(canvas, { lowDetail, quality, pixelRatio: autoQuality?1:touchFirst ? Math.min(window.devicePixelRatio || 1, 1.5) : undefined });
+  const world = new World(canvas, { lowDetail, quality, pixelRatio: selfTest?1:autoQuality?1:touchFirst ? Math.min(window.devicePixelRatio || 1, 1.5) : undefined,
+    logDepth: params.get('depth')!=='plain', antialias: params.has('msaa')||undefined });   // (both only for the self-test to compare)
   world.autoQuality=autoQuality;
   ui.hideLoading('Loading flight deck…');
   await new Promise((r) => setTimeout(r, 10));
@@ -140,7 +143,7 @@ async function boot() {
   };
   for (const ev of ['keydown', 'pointerdown']) window.addEventListener(ev, () => pad.otherDeviceUsed(), true);
   const scaler = new ResolutionScaler(world, {
-    enabled: params.has('drs') ? params.get('drs') !== '0' : touchFirst||autoQuality,
+    enabled: selfTest ? false : params.has('drs') ? params.get('drs') !== '0' : touchFirst||autoQuality,
     start: world.pixelRatio,
     maxRatio: autoQuality?Math.min(window.devicePixelRatio||1,1.5):touchFirst?Math.min(window.devicePixelRatio||1,2):world.pixelRatio,   // sharper where there is time for it
     targetMs: autoQuality?1000/60:undefined,   // a computer holds a steady 60 fps (see ResolutionScaler)
@@ -211,7 +214,7 @@ async function boot() {
     stats.wallTime += dt;
     if (dt > 1.0) dt = 1.0;                 // tab was hidden etc. — never integrate a huge step
     if (game.state === 'flying') stats.frameTime += dt;
-    scaler.frame(dt * 1000, game.state === 'flying', stats.frameMs);
+    scaler.frame(dt * 1000, game.state === 'flying');
     // touch devices draw a still screen (menu, pause, results) at ~15 fps to spare the battery
     const still = touchFirst && (game.state === 'menu' || game.state === 'paused' || game.state === 'finished');
     const draw = !still || now - lastDraw > 66;
@@ -234,6 +237,7 @@ async function boot() {
     }
     stats.frameMs = performance.now() - t0;
     if (readout) readout.frame(dt * 1000, stats.frameMs, view.displayMs || 0);
+    stats.onFrame?.(dt * 1000, stats.frameMs);
     stats.frames++;
     frames++; fpsT += dt; if (fpsT >= 1) { stats.fps = frames / fpsT; frames = 0; fpsT = 0; }
     requestAnimationFrame(frame);
@@ -267,6 +271,7 @@ async function boot() {
   window.dispatchEvent(new Event('sim-ready'));
   // after the menu's first frame (tests may replace the scenery loader on sim-ready)
   requestAnimationFrame(() => setTimeout(prepareScenery, 0));
+  if (selfTest) import('./self-test.js').then((m) => m.selfTest({ world, view, cockpit, game, stats, params, ready: () => world.prepareScenery() }));
 }
 
 boot().catch((err) => { console.error(err); document.getElementById('loading-msg').textContent = 'Failed to start: ' + err.message; });
