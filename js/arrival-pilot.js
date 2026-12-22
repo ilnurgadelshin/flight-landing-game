@@ -1,4 +1,4 @@
-// The demo's crew after a whole flight's landing: it takes over from the autoland at taxi speed,
+// The demo's crew after a landing that goes on to the gate: it takes over from the autoland at taxi speed,
 // leaves the runway by the exit it is given, does the after-landing items, follows the line to
 // stand 4, stops on the mark, and shuts the aircraft down (js/taxi-in.js has the rules it is graded
 // by). With the full procedures it works the after-landing and shutdown checklists on the panel.

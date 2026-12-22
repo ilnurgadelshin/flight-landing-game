@@ -1,5 +1,5 @@
-// The taxi back to the gate after a whole flight's landing: which exit to take, the route from it to
-// stand 4, what is watched on the way, the docking on the stand, and the grading. Pure rules (no
+// The taxi to the gate after a landing (a whole flight from the gate, or an arrival that chose it):
+// which exit to take, the route from it to stand 4, what is watched on the way, the docking on the stand, and the grading. Pure rules (no
 // DOM, no Three.js, no sound): js/game.js feeds it the aircraft's state each step and passes on what
 // it returns; js/world/taxi-guidance.js draws the route and js/world/docking-display.js the docking.
 //
@@ -203,6 +203,24 @@ export function evaluateTaxiIn(taxi, ac, { shutdown = null } = {}) {
   const outcome = r.struck ? 'collision' : dmg.destroyed ? 'crash' : dmg.gearCollapsed ? 'collapse' : 'parked';
   const headline = r.struck ? 'Did not stop on the stand: the nose struck the terminal' : failed ? 'The aircraft was damaged on the taxi in' : score >= 90 ? `Parked on the mark at gate ${gate}` : score >= 62 ? `At gate ${gate}` : `At gate ${gate}, but it was untidy`;
   return { outcome, success: !failed, score, grade: failed ? 'F' : grade(score), headline, items, notes };
+}
+
+/** The debrief's line for the taxi in, above the items of each part. */
+export function taxiLine(taxi) {
+  const flown = taxi.score !== null;
+  return { label: 'Taxi to the gate', value: flown ? `${taxi.headline}: ${taxi.score} / 100 (grade ${taxi.grade})` : `Not flown: ${taxi.headline}`, points: flown ? taxi.score : 0, max: flown ? 100 : 0, note: flown ? 'Its items come last.' : 'Not counted.', ok: taxi.success };
+}
+
+/**
+ * The debrief of an arrival that taxied to the gate: the landing's, which counts four fifths, and the
+ * taxi in's. Ended before the stand, it is the landing's own with a line that says so.
+ */
+export function arrivalResult(landing, taxi) {
+  if (taxi.score === null) return Object.assign({}, landing, { items: [...landing.items, taxiLine(taxi)], taxiIn: taxi });
+  const score = taxi.success ? Math.round(0.8 * landing.score + 0.2 * taxi.score) : taxi.score;
+  const first = { label: 'Landing', value: `${landing.headline}: ${landing.score} / 100 (grade ${landing.grade})`, points: landing.score, max: 100, note: 'Its items follow.', ok: landing.success };
+  return Object.assign({}, landing, { score, grade: taxi.success ? grade(score) : 'F', success: taxi.success, outcome: taxi.outcome, items: [first, taxiLine(taxi), ...landing.items, ...taxi.items],
+    notes: [...landing.notes, ...taxi.notes], headline: taxi.success ? `Arrived — landing ${landing.score}, taxi in ${taxi.score}` : taxi.headline, landing, taxiIn: taxi });
 }
 
 export { STAND as TAXI_IN_STAND, LANE_Z };

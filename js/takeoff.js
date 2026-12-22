@@ -10,6 +10,7 @@
 import { AIRCRAFT as AC, RUNWAY, KTS, FT, DEG, G, RHO0 } from './config.js';
 import { flapValue } from './physics/aero.js';
 import { n1ThrustFraction } from './physics/engines.js';
+import { taxiLine } from './taxi-in.js';
 
 export const TAKEOFF = {
   flaps: [1, 2, 3],          // flap lever positions allowed for take-off: 1, 5, 15
@@ -312,10 +313,10 @@ export function wholeFlightResult(takeoff, landing, taxi = null) {
   const first = { label: 'Take-off', value: `${takeoff.headline}: ${takeoff.score} / 100 (grade ${takeoff.grade})`, points: takeoff.score, max: 100,
     note: takeoff.items.filter((i) => !i.ok).map((i) => i.label).join(', ') || 'Every item to the book.', ok: takeoff.success && takeoff.score >= 62 };
   const second = { label: 'Landing', value: `${landing.headline}: ${landing.score} / 100 (grade ${landing.grade})`, points: landing.score, max: 100, note: 'Its items follow.', ok: landing.success };
-  const third = taxi ? [{ label: 'Taxi to the gate', value: taxied ? `${taxi.headline}: ${taxi.score} / 100 (grade ${taxi.grade})` : `Not flown: ${taxi.headline}`, points: taxied ? taxi.score : 0, max: taxied ? 100 : 0, note: taxied ? 'Its items come last.' : 'Not counted.', ok: taxi.success }] : [];
+  const third = taxi ? [taxiLine(taxi)] : [];
   return Object.assign({}, landing, { score, grade: ok ? grade(score) : 'F', success: ok, items: [first, second, ...third, ...landing.items, ...(taxied ? taxi.items : [])],
     outcome: taxied && landing.success ? taxi.outcome : landing.outcome, notes: [...landing.notes, ...(taxi ? taxi.notes : [])],
-    headline: !landing.success ? landing.headline : !ok ? taxi.headline : `Flight complete — take-off ${takeoff.score}, landing ${landing.score}${taxied ? `, taxi in ${taxi.score}` : ''}`, wholeFlight: { takeoff, landing, taxi } });
+    headline: !landing.success ? landing.headline : !ok ? taxi.headline : `Flight complete — take-off ${takeoff.score}, landing ${landing.score}${taxied ? `, taxi in ${taxi.score}` : ''}`, wholeFlight: { takeoff, landing, taxi }, taxiIn: taxi });
 }
 
 export { RUNWAY };
