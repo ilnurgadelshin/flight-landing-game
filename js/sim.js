@@ -22,6 +22,8 @@ export class Simulation {
     this.preStep = null;
     this.postStep = null;
     this.stepCount = 0;
+    // where the aircraft was one step ago, and where it is shown (see shown())
+    this.before = { x: 0, y: 0, z: 0, quat: [0, 0, 0, 1] }; this.pose = { x: 0, y: 0, z: 0, quat: [0, 0, 0, 1] };
     this.reposition();
   }
 
@@ -73,12 +75,32 @@ export class Simulation {
     let steps = 0;
     const maxSteps = Math.ceil(this.maxSubSteps * Math.max(1, this.timeScale));
     while (this.accumulator >= this.fixedDt && steps < maxSteps) {
+      const st = this.aircraft.state, b = this.before; b.x = st.x; b.y = st.y; b.z = st.z; for (let i = 0; i < 4; i++) b.quat[i] = st.quat[i];
       this.stepOnce();
       this.accumulator -= this.fixedDt;
       steps++;
     }
     if (steps === maxSteps) this.accumulator = 0; // avoid a spiral of death
     return steps;
+  }
+
+  /** The time (s) the picture is behind the last step: what is left until the next one is due. */
+  get behind() { return Math.max(0, this.fixedDt - this.accumulator); }
+
+  /**
+   * The aircraft's place and attitude for the picture, between the last two steps, by the time that has
+   * passed since. A frame seldom holds a whole number of steps: shown at its last step the aircraft moves
+   * two steps in one frame, one or three in the next, which is seen as a jerk (Safari's clock ticks in
+   * whole milliseconds: 40 times a second). Placed somewhere else, it is shown there at once.
+   */
+  shown() {
+    const st = this.aircraft.state, b = this.before, p = this.pose, q = st.quat, w = b.quat, a = 1 - this.behind / this.fixedDt;
+    const dot = q[0] * w[0] + q[1] * w[1] + q[2] * w[2] + q[3] * w[3], moved = Math.abs(st.x - b.x) + Math.abs(st.y - b.y) + Math.abs(st.z - b.z);
+    const f = moved > 4 || Math.abs(dot) < 0.9995 ? 1 : a, s = dot < 0 ? -1 : 1;   // (4 m, 3.6°: no step of a flight is so long)
+    p.x = b.x + (st.x - b.x) * f; p.y = b.y + (st.y - b.y) * f; p.z = b.z + (st.z - b.z) * f;
+    let n = 0; for (let i = 0; i < 4; i++) { p.quat[i] = w[i] * s + (q[i] - w[i] * s) * f; n += p.quat[i] * p.quat[i]; }
+    n = Math.sqrt(n) || 1; for (let i = 0; i < 4; i++) p.quat[i] /= n;
+    return p;
   }
 
   stepOnce() {

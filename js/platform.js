@@ -174,3 +174,46 @@ export class ResolutionScaler {
   }
   set(r) { this.ratio = r; this.world.setPixelRatio(r); }
 }
+
+/**
+ * Even frames on a fast display. The game is made for a steady 60 frames a second; on a 120 Hz screen a
+ * frame that takes 10 ms is shown now for one refresh and now for two, which judders although the average
+ * is above 60. So such a screen gets every second refresh (a 144 Hz one too: 72), and the time in between
+ * goes to a sharper picture. skip(now): leave this animation frame out.
+ */
+export class FramePacer {
+  constructor() { this.raw = []; this.last = null; this.drawn = null; this.every = 1; this.period = null; }
+  skip(now) {
+    if (this.last !== null && now > this.last && now - this.last < 100) {
+      this.raw.push(now - this.last);
+      if (this.raw.length >= 120) {
+        // the refresh: what the quickest frames keep to (a slow scene misses some of them)
+        const s = this.raw.sort((a, b) => a - b); this.period = s[12]; this.raw = [];
+        this.every = this.period < 11 ? Math.max(1, Math.floor(1000 / 60 / this.period + 0.15)) : 1;
+      }
+    }
+    this.last = now;
+    // (half a refresh of tolerance: the clocks are not exact)
+    if (this.every > 1 && this.drawn !== null && now - this.drawn < (this.every - 0.5) * this.period) return true;
+    this.drawn = now;
+    return false;
+  }
+}
+
+/** The numbers behind the picture, in a corner (`?stats` in the address): for finding out what a device can do. */
+export class FrameStats {
+  constructor(world, pacer) {
+    this.world = world; this.pacer = pacer; this.t = 0; this.ms = []; this.code = [];
+    this.el = document.createElement('div'); this.el.id = 'frame-stats'; document.body.append(this.el);
+  }
+  /** @param ms the frame's length; @param code what the game's own work took of it (ms) */
+  frame(ms, code) {
+    this.ms.push(ms); this.code.push(code); this.t += ms;
+    if (this.t < 2000) return;
+    const s = [...this.ms].sort((a, b) => a - b), mid = s[s.length >> 1], c = [...this.code].sort((a, b) => a - b), w = this.world;
+    const late = this.ms.filter((x) => x > mid * 1.4).length / this.ms.length;
+    this.el.textContent = `${Math.round(1000 * this.ms.length / this.t)} fps · uneven ${(100 * late).toFixed(0)} % · longest ${Math.round(s[s.length - 1])} ms · work ${c[c.length >> 1].toFixed(1)} ms · `
+      + `${w.quality} · ${w.renderer.domElement.width}×${w.renderer.domElement.height} (${w.pixelRatio.toFixed(2)}×) · screen ${this.pacer.period ? Math.round(1000 / this.pacer.period) : '–'} Hz`;
+    this.t = 0; this.ms = []; this.code = [];
+  }
+}
