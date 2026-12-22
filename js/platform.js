@@ -126,7 +126,9 @@ export class Platform {
 export class ResolutionScaler {
   constructor(world, { enabled, start, maxRatio = start, targetMs }) {
     this.world = world; this.enabled = enabled;
-    this.ratio = start; this.ceiling = this.maxCeiling = Math.max(start, maxRatio); this.min = Math.min(start, 0.7);
+    this.ratio = start; this.ceiling = this.maxCeiling = Math.max(start, maxRatio);
+    // (a phone's screen has three pixels to each of these: below 1 the picture falls apart)
+    this.min = start > 1 ? 1 : Math.min(start, 0.7);
     // 2 s averages: 1.05 × 16.7 ms is about three dropped frames a second
     this.downMs = targetMs ? targetMs * 1.05 : 25;          // phones: below ~40 fps
     this.upMs = targetMs ? targetMs * 1.02 : 18;            // phones: a solid 55+ fps
@@ -134,12 +136,16 @@ export class ResolutionScaler {
     this.effectsFloor = targetMs ? Math.min(start, 1) : this.min;
     this.paced = !!targetMs; this.probe = null;
     this.acc = 0; this.n = 0; this.good = 0; this.windows = 0;this.slow=0;this.stalls=0;
+    this.work = 0;            // ms of each frame that our own thread takes, over this window
+    this.trial = null;        // the last step down, until the next window tells whether it helped
+    this.hold = 0;            // windows without another step down: fewer pixels did not help
   }
   reduceEffects() {
     this.world.reduceQuality();
     this.slow = 0; this.probe = null; this.ceiling = this.maxCeiling;   // a cheaper scene may afford more pixels
   }
-  frame(dtMs, active) {
+  /** @param workMs the time our own thread took for the last frame, asking for it to be drawn included */
+  frame(dtMs, active, workMs = 0) {
     if (!this.enabled || !active) {this.stalls=0;return;}
     if(dtMs>250){
       // Ignore an isolated loading hitch, but don't stay stuck at <4 FPS.
@@ -147,22 +153,31 @@ export class ResolutionScaler {
       return;
     }
     this.stalls=0;
-    this.acc += dtMs; this.n++;
+    this.acc += dtMs; this.n++; this.work += workMs;
     if (this.acc < 2000) return;
-    const avg = this.acc / this.n; this.acc = 0; this.n = 0;
+    const avg = this.acc / this.n, work = this.work / this.n; this.acc = 0; this.n = 0; this.work = 0;
     if (++this.windows < 2) return;                         // the first seconds compile shaders
     if (this.probe !== null) {                              // the window after a step up decides it
       const before = this.probe; this.probe = null;
       if (avg >= this.upMs) { this.ceiling = Math.min(this.ceiling, before); this.set(before); this.good = 0; return; }
     }
+    if (this.hold > 0) this.hold--;
+    // Did the last step down help? With our own thread as busy as before and most of the frame gone on it,
+    // the pixels are not what takes the time: give them back, and leave them for a minute.
+    if (this.trial) {
+      const t = this.trial; this.trial = null;
+      if (avg > this.downMs && work > 0.7 * this.downMs && work > 0.85 * t.work) { this.ceiling = Math.max(this.ceiling, t.ratio); this.set(t.ratio); this.hold = 30; }
+    }
     const highEffects = this.world.autoQuality && this.world.quality === 'high';
     const effects = highEffects || !!this.world.edgeFilter?.enabled;
     const floor = highEffects ? this.effectsFloor : this.min;
     if (effects) {
-      this.slow = avg > this.slowMs && this.ratio <= floor + .01 ? this.slow + 1 : 0;
+      this.slow = avg > this.slowMs && (this.ratio <= floor + .01 || this.hold > 0) ? this.slow + 1 : 0;
       if (this.slow >= 3) { this.reduceEffects(); return; }
     }
     if (avg > this.downMs && this.ratio > floor) {          // missing the target: step down
+      if (this.hold > 0) { this.good = 0; return; }
+      this.trial = { ratio: this.ratio, work };
       this.ceiling = Math.min(this.ceiling, this.ratio * 0.95);
       this.set(Math.max(floor, this.ratio * 0.85)); this.good = 0;
     } else if (avg < this.upMs && this.ratio < this.ceiling) {   // fast for 10 s: step back up
@@ -203,17 +218,20 @@ export class FramePacer {
 /** The numbers behind the picture, in a corner (`?stats` in the address): for finding out what a device can do. */
 export class FrameStats {
   constructor(world, pacer) {
-    this.world = world; this.pacer = pacer; this.t = 0; this.ms = []; this.code = [];
+    this.world = world; this.pacer = pacer; this.t = 0; this.ms = []; this.code = []; this.shown = 0; this.draws = 0;
+    world.renderer.info.autoReset = false;      // (a frame is several renderings: they are counted together)
     this.el = document.createElement('div'); this.el.id = 'frame-stats'; document.body.append(this.el);
   }
-  /** @param ms the frame's length; @param code what the game's own work took of it (ms) */
-  frame(ms, code) {
-    this.ms.push(ms); this.code.push(code); this.t += ms;
+  /** @param ms the frame's length; @param code what the game's own work took of it (ms); @param displays copying the flight deck's displays, of that */
+  frame(ms, code, displays) {
+    this.ms.push(ms); this.code.push(code); this.t += ms; this.shown += displays;
+    const info = this.world.renderer.info; this.draws += info.render.calls; info.reset();
     if (this.t < 2000) return;
     const s = [...this.ms].sort((a, b) => a - b), mid = s[s.length >> 1], c = [...this.code].sort((a, b) => a - b), w = this.world;
     const late = this.ms.filter((x) => x > mid * 1.4).length / this.ms.length;
-    this.el.textContent = `${Math.round(1000 * this.ms.length / this.t)} fps · uneven ${(100 * late).toFixed(0)} % · longest ${Math.round(s[s.length - 1])} ms · work ${c[c.length >> 1].toFixed(1)} ms · `
-      + `${w.quality} · ${w.renderer.domElement.width}×${w.renderer.domElement.height} (${w.pixelRatio.toFixed(2)}×) · screen ${this.pacer.period ? Math.round(1000 / this.pacer.period) : '–'} Hz`;
-    this.t = 0; this.ms = []; this.code = [];
+    const screen = this.pacer.period && this.pacer.period < 20 ? Math.round(1000 / this.pacer.period) : '?';   // (a slow picture hides it)
+    this.el.textContent = `${Math.round(1000 * this.ms.length / this.t)} fps · uneven ${(100 * late).toFixed(0)} % · longest ${Math.round(s[s.length - 1])} ms · work ${c[c.length >> 1].toFixed(1)} ms (displays ${(this.shown / this.ms.length).toFixed(1)}) · ${Math.round(this.draws / this.ms.length)} draws · `
+      + `${w.quality} · ${w.renderer.domElement.width}×${w.renderer.domElement.height} (${w.pixelRatio.toFixed(2)}×) · screen ${screen} Hz`;
+    this.t = 0; this.ms = []; this.code = []; this.shown = 0; this.draws = 0;
   }
 }

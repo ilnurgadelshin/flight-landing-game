@@ -13,10 +13,35 @@ import { commandSpeed } from '../autothrottle.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
+/**
+ * How often (Hz) each display is drawn again. Every redraw is copied from the page to the graphics chip, which is
+ * slow in Safari: all of them in every frame took most of a phone's frame. The aircraft's own displays do not
+ * refresh faster. A phone shows only their upper edge; its PANEL and MAP views draw on the page itself.
+ */
+const DISPLAY_HZ = { computer: { pfd: 30, nd: 12, upper: 8, lower: 4, standby: 5 }, phone: { pfd: 12, nd: 5, upper: 4, lower: 2, standby: 3 } };
+
+/** Whose turn it is to be drawn: one display in a frame at most, the one that has waited longest for its rate. */
+export class DisplayTurns {
+  constructor(hz) { this.hz = hz; this.age = {}; this.all(); }
+  /** All of them are out of date (power came on, the view came back to the flight deck). */
+  all() { for (const k of Object.keys(this.hz)) this.age[k] = 1e3; }
+  now(name) { this.age[name] = 1e3; }
+  /** @param only the displays that have power */
+  next(dt, only = null) {
+    let best = null, due = 0.95;           // (a frame is seldom exactly a sixtieth)
+    for (const k of Object.keys(this.hz)) { this.age[k] += dt; if (only && !only.includes(k)) continue; const w = this.age[k] * this.hz[k]; if (w >= due) { due = w; best = k; } }
+    if (best) this.age[best] = 0;
+    return best;
+  }
+}
+
 export class Cockpit {
-  constructor(camera, { lowDetail = false } = {}) {
+  /** @param phone its displays are seen on a phone: fewer redraws */
+  constructor(camera, { lowDetail = false, phone = false } = {}) {
     this.lowDetail = lowDetail;
     this.camera = camera;
+    this.turns = new DisplayTurns(DISPLAY_HZ[phone ? 'phone' : 'computer']);
+    this.fresh = [];                      // the textures drawn in this frame (js/view.js copies them)
     this.group = new THREE.Group();       // attached to the aircraft group
     const eye = AC.pilotEye;
     // cockpit frame centred on the aircraft centreline at eye height
@@ -381,6 +406,16 @@ export class Cockpit {
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
 
+  /** Where the moving parts that cast a shadow stand (rad, m), as a list of numbers: js/world/static-batch.js CabinShadow. */
+  movingParts() {
+    const p = this._parts = this._parts || []; let n = 0;
+    for (const t of this.throttles) { p[n++] = t.piv.rotation.x; p[n++] = t.rev.rotation.x; }
+    for (const y of this.yokes) { p[n++] = y.col.rotation.x; p[n++] = y.hub.rotation.z * 0.4; }
+    p[n++] = this.sbLever.rotation.x; p[n++] = this.flapLever.rotation.x; p[n++] = this.flapLever.position.z; p[n++] = this.gearHandle.position.y;
+    p.length = n;
+    return p;
+  }
+
   /**
    * Per frame: the camera, then the levers, yokes and displays.
    * @param st aircraft state
@@ -396,7 +431,8 @@ export class Cockpit {
       this.windshield.viewVisible=!extra.hidden&&this.focus<1;
       this.windshield.update(dt,!!extra.rain,st.groundSpeed,extra.daylight??1);
     }
-    if (extra.hidden) return;
+    this.fresh.length = 0;
+    if (extra.hidden) { this.turns.all(); return; }
     // levers
     this.throttles.forEach((t) => {
       t.piv.rotation.x = 0.55 - input.throttle * 1.1;
@@ -426,23 +462,29 @@ export class Cockpit {
     }
     // without AC power the displays are dark (the full procedures, js/systems.js); the standby
     // instruments run from the battery
-    this.frame = (this.frame || 0);
     if (extra.power && !extra.power.displays) {
       if (!this._dark) {
         this._dark = true;
         for (const d of [this.pfd, this.nd, this.upper, this.lower]) { d.ctx.fillStyle = '#020304'; d.ctx.fillRect(0, 0, d.canvas.width, d.canvas.height); d.tex.needsUpdate = true; }
       }
-      this.frame++;
-      if (extra.power.standby) { this._deadStandby = false; if (this.frame % 3 === 0) this.standby.draw(st); }
+      if (extra.power.standby) { this._deadStandby = false; if (this.turns.next(dt, ['standby'])) this.standby.draw(st); }
       else if (!this._deadStandby) { this._deadStandby = true; this.standby.blank(); }
       if (this._mcpKey !== 'dark') { this._mcpKey = 'dark'; this.mcpTex.userData.draw({ ias: '', hdg: '', alt: '', vs: '' }); }   // the windows need AC power
       return;
     }
-    this._dark = false;
-    // displays
+    if (this._dark) { this._dark = false; this.turns.all(); }
+    // displays, in turn
     this.pfd.fdEnabled = !!extra.fd;
     if (extra.fd) this.pfd.fd = extra.fd;
-    this.pfd.draw(st, extra);
+    const efisKey = extra.efis ? `${extra.efis.mode}|${extra.efis.range}|${extra.efis.auto}` : '';
+    if (efisKey !== this._efisKey) { this._efisKey = efisKey; this.turns.now('nd'); }   // turned by the pilot: shown at once
+    const turn = this.turns.next(dt);
+    if (turn === 'pfd') this.pfd.draw(st, extra);
+    else if (turn === 'nd') this.nd.draw(st, extra.efis, extra.nd);
+    else if (turn === 'upper') this.upper.draw(st, extra);
+    else if (turn === 'lower') this.lower.draw(st, extra);
+    else if (turn === 'standby') this.standby.draw(st);
+    if (turn) { const t = this[turn].tex; if (Array.isArray(t)) this.fresh.push(...t); else this.fresh.push(t); }
     // Native-resolution vector redraw only while the phone's PANEL view is open.
     // Reuse exactly the same state, FD and annunciations as the fitted 3D display.
     if (this.pfdTarget) {
@@ -450,14 +492,11 @@ export class Cockpit {
       g.setTransform(scale,0,0,scale,0,0);
       this.pfd.draw(st,extra,g);
     }
-    this.frame = (this.frame || 0) + 1;
-    if (this.frame % 3 === 0) this.standby.draw(st);
     // MCP windows: what the autoland has selected; flown by hand, the speed for the flap setting,
     // the runway heading and the missed-approach altitude
     const mcp = extra.mcp || { spd: commandSpeed(input, st), hdg: RUNWAY.headingDeg, alt: 3000 };
     const mcpKey = `${mcp.spd}|${mcp.hdg}|${mcp.alt}`;
     if (mcpKey !== this._mcpKey) { this._mcpKey = mcpKey; this.mcp = mcp; this.mcpTex.userData.draw({ ias: String(mcp.spd), hdg: String(mcp.hdg % 360).padStart(3, '0'), alt: String(mcp.alt), vs: '' }); }
-    if (this.frame % 2 === 0) this.nd.draw(st, extra.efis, extra.nd);
     // the EFIS panels' mode selector and range knob turn to what is selected
     if (this.efisKnobs && extra.efis) {
       const e = extra.efis, range = e.auto ? this.nd.last && this.nd.last.range : e.range;
@@ -465,8 +504,6 @@ export class Cockpit {
       for (const k of this.efisKnobs.mode) k.rotation.z = -modeA;
       for (const k of this.efisKnobs.range) k.rotation.z = -rangeA;
     }
-    if (this.frame % 2 === 1) this.upper.draw(st, extra);
-    if (this.frame % 4 === 2) this.lower.draw(st, extra);
   }
 
   /** World-space position of the pilot's eye. */

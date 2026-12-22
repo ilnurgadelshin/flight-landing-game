@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeStill } from './static-batch.js';
 
 export async function loadParkedAircraft(world) {
   const loader=new GLTFLoader();
@@ -20,12 +21,16 @@ export async function loadParkedAircraft(world) {
   const strut=new THREE.MeshStandardMaterial({color:0x929d9f,metalness:.7,roughness:.36});
   // An airliner on its wheels, the nose along -z. The air-traffic models omit the undercarriage:
   // add tyres/struts at real ground contact.
-  const build=type=>{
-    const plane=new THREE.Group(),gear=new THREE.Group();gear.name='Undercarriage';plane.add(models[type].clone(true),gear);
+  // (one mesh of struts and one of tyres, shared by all of them)
+  const wheels=new THREE.Group();{
     for(const [x,z] of [[-3.5,2],[3.5,2],[0,-13]]){
-      const leg=new THREE.Mesh(new THREE.CylinderGeometry(.10,.10,1.4,6),strut);leg.position.set(x,1.1,z);gear.add(leg);
-      for(const dx of [-.22,.22]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.44,.44,.28,12),tyre);wheel.rotation.z=Math.PI/2;wheel.position.set(x+dx,.44,z);gear.add(wheel);}
+      const leg=new THREE.Mesh(new THREE.CylinderGeometry(.10,.10,1.4,6),strut);leg.position.set(x,1.1,z);wheels.add(leg);
+      for(const dx of [-.22,.22]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.44,.44,.28,12),tyre);wheel.rotation.z=Math.PI/2;wheel.position.set(x+dx,.44,z);wheels.add(wheel);}
     }
+    mergeStill(wheels,[...wheels.children],'Wheels');
+  }
+  const build=type=>{
+    const plane=new THREE.Group(),gear=wheels.clone(true);gear.name='Undercarriage';plane.add(models[type].clone(true),gear);plane.userData.gear=gear;
     return plane;
   };
   for(let i=0;i<5;i++){

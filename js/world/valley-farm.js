@@ -4,10 +4,12 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {largeTriangles} from './static-batch.js';
 import {sceneryGroundHeight} from './scenery-ground.js';
-import {buildValleySite} from './valley-site.js';
-import {buildingDetailLOD} from './building-detail.js';
+import {buildValleySite,siteMaterials} from './valley-site.js';
 import {farmFoundation} from './farm-foundation.js';
+
+const FARM_NEAR=900,FARM_FACE=.35;   // m from a site to its full buildings; m² of the smallest face seen from further away
 
 const YARD=[[2474,283],[2498,278],[2507,284],[2513,302],[2508,320],[2500,345],[2480,348],[2472,330],[2458,318],[2457,300],[2468,291]];
 const DRIVE=[[2492,288],[2497,273],[2495,266],[2489,260],[2495,256],[2503,269],[2505,283],[2503,291]];
@@ -129,8 +131,25 @@ export async function loadValleyFarm(world,buildings){
     const mesh=new THREE.Mesh(geometry,material);mesh.castShadow=mesh.receiveShadow=true;mesh.userData.sceneryPart='authored-farm';
     mesh.name=cluster+' '+material.name;triangles+=geometry.index.count/3;buildingsGroup.add(mesh);batchCount++;
    }
-   const detail=buildingDetailLOD(buildingsGroup);group.add(detail.object);farTriangles+=detail.farTriangles;
+   // Near: every part. From further away the far meshes below stand for all the sites.
+   const near=new THREE.LOD(),sphere=new THREE.Box3().setFromObject(buildingsGroup).getBoundingSphere(new THREE.Sphere());
+   near.name=buildingsGroup.name+' detail levels';near.position.copy(sphere.center);buildingsGroup.position.copy(sphere.center).negate();
+   near.addLevel(buildingsGroup,0);near.addLevel(new THREE.Object3D(),sphere.radius+FARM_NEAR,.08);group.add(near);
   }
+  // Far: the larger faces of all the sites, one draw for each material. They are the near meshes' own
+  // triangles, so both may be drawn at once.
+  const farParts=new Map();
+  for(const near of group.children)for(const mesh of near.children[0].children){
+   if(!farParts.has(mesh.material))farParts.set(mesh.material,[]);
+   const g=largeTriangles(mesh.geometry,FARM_FACE);if(g.index.count)farParts.get(mesh.material).push(g);else g.dispose();
+  }
+  const farGroup=new THREE.Group();farGroup.name='Distant farms';
+  for(const [material,parts] of farParts)if(parts.length){
+   const geometry=mergeGeometries(parts);parts.forEach(g=>g.dispose());geometry.computeBoundingSphere();
+   const mesh=new THREE.Mesh(geometry,material);mesh.name='Distant '+material.name;mesh.receiveShadow=true;mesh.userData.sceneryPart='authored-farm-far';
+   farTriangles+=geometry.index.count/3;farGroup.add(mesh);
+  }
+  group.add(farGroup);
   const yardMaterial=new THREE.MeshStandardMaterial({map:maps[0].value,normalMap:maps[1].value,roughnessMap:maps[2].value,
    normalScale:new THREE.Vector2(.55,.55),roughness:1,vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   yardMaterial.onBeforeCompile=shader=>{
@@ -141,7 +160,7 @@ export async function loadValleyFarm(world,buildings){
   yardMaterial.customProgramCacheKey=()=> 'valley-yard-v1';
   const yard=new THREE.Mesh(yardGeometry(ground,replaces),yardMaterial);yard.name='Valley farm gravel yard';yard.receiveShadow=true;yard.renderOrder=-1;yard.userData.sceneryPart='farm-yard';group.add(yard);
   const wood=[...batches.values()].flatMap(batch=>[...batch.keys()]).find(m=>m.name.startsWith('Weathered timber'));
-  const sites=[siteData,...extension.sites].map(data=>buildValleySite(world,data,yardMaterial,wood));
+  const surfaces=siteMaterials(world,yardMaterial),sites=[siteData,...extension.sites].map(data=>buildValleySite(world,data,surfaces,wood));
   for(const site of sites)group.add(site.group);
   const site={roadMaterial:sites[0].roadMaterial,trees:sites.flatMap(s=>s.trees),
    excludes:(x,z)=>sites.some(s=>s.excludes(x,z)),roadExcludes:(x,z)=>sites.some(s=>s.roadExcludes(x,z))};

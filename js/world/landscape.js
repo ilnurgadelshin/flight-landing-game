@@ -140,6 +140,8 @@ export function buildLandscape(world) {
   // height query as the wheels. Patches allow countryside behind the aircraft to be culled.
   const terrain = world.ground = new THREE.Group();
   terrain.name = 'Photographic landscape';
+  // Far patches are drawn four at a time, and on the low tier the near ones too: few triangles each, and a draw call costs as much.
+  const lots = new Map();
   for (let x = -60000; x < 100000; x += 10000) for (let z = -55000; z < 55000; z += 10000) {
     const nearby=x>=-10000&&x<20000&&z>=-15000&&z<5000;
     const segments=nearby?(low?64:160):(low?16:40);
@@ -156,7 +158,6 @@ export function buildLandscape(world) {
       const nz=TERRAIN.heightAt(px,pz-probe)-TERRAIN.heightAt(px,pz+probe);
       const length=Math.hypot(nx,2*probe,nz);normals.setXYZ(i,nx/length,2*probe/length,nz/length);
     }
-    const mesh = new THREE.Mesh(geometry,material); mesh.receiveShadow=true; terrain.add(mesh);
     // Neighbouring patches use different resolutions. Hide their T-junction
     // gaps with buried skirts; no extra ground layer covers the sampled surface.
     const edge=[];
@@ -175,7 +176,13 @@ export function buildLandscape(world) {
     skirtGeo.setAttribute('normal',new THREE.Float32BufferAttribute(skirtN,3));
     skirtGeo.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(edge.length*4),2));
     skirtGeo.setIndex(indices);
-    mesh.geometry=mergeGeometries([geometry,skirtGeo]);geometry.dispose();skirtGeo.dispose();
+    const patch=mergeGeometries([geometry,skirtGeo]);geometry.dispose();skirtGeo.dispose();
+    const lot=nearby&&!low?`${x}:${z}`:`${nearby}:${Math.floor(x/20000)}:${Math.floor((z+5000)/20000)}`;
+    if(!lots.has(lot))lots.set(lot,[]);lots.get(lot).push(patch);
+  }
+  for(const patches of lots.values()){
+    const geometry=patches.length>1?mergeGeometries(patches):patches[0];if(patches.length>1)patches.forEach(g=>g.dispose());
+    const mesh=new THREE.Mesh(geometry,material);mesh.receiveShadow=true;terrain.add(mesh);
   }
   world.scene.add(terrain);
   const loader = new THREE.TextureLoader();

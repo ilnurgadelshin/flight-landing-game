@@ -23,7 +23,7 @@ function offsetHull(hull,distance){
 export function buildShadowMeshes(buildings,sun,ground,material){
   const batches=new Map();
   for(const b of buildings){
-    const key=`${Math.floor(b.x/1000)}:${Math.floor(b.z/1000)}`;
+    const key=`${Math.floor(b.x/4000)}:${Math.floor(b.z/4000)}`;   // (a few triangles each: large tiles)
     if(!batches.has(key))batches.set(key,{positions:[],colors:[]});
     const batch=batches.get(key),dx=-sun.x/Math.max(.25,sun.y)*b.height,dz=-sun.z/Math.max(.25,sun.y)*b.height;
     const hull=convexHull((b.shadowOutline||b.outline).flatMap(([x,z])=>[[b.x+x,b.z+z],[b.x+x+dx,b.z+z+dz]]));

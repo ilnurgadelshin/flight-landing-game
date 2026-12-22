@@ -349,11 +349,13 @@ export class UI {
 
   /** The flight deck's primary and navigation displays, docked along the bottom of the outside view. */
   setDock(on, pfd, nd) {
-    if (on !== this._dockOn) { this._dockOn = on; document.body.classList.toggle('dock', on); }
+    if (on !== this._dockOn) { this._dockOn = on; this._dock = {}; document.body.classList.toggle('dock', on); }
     if (!on) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    for (const [id, source] of [['dock-pfd', pfd], ['dock-nd', nd]]) {
-      const c = $(id), size = Math.round(c.clientWidth * dpr);
+    for (const [id, display] of [['dock-pfd', pfd], ['dock-nd', nd]]) {
+      // (only when it has been drawn again, or the window has another size)
+      const key = `${display.tex.version} ${window.innerWidth} ${window.innerHeight} ${dpr}`; if (this._dock[id] === key) continue; this._dock[id] = key;
+      const source = display.canvas, c = $(id), size = Math.round(c.clientWidth * dpr);
       if (!size) continue;
       if (c.width !== size) c.width = c.height = size;
       const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';

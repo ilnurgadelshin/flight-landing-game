@@ -1,5 +1,6 @@
 // Static airport fittings. Repeated pieces are instanced to keep the cost small.
 import * as THREE from 'three';
+import { mergeStill } from './static-batch.js';
 import { makeRng } from '../physics/atmosphere.js';
 import { TAXI_IN_STAND } from '../taxi-in.js';
 
@@ -12,8 +13,10 @@ export function addAirportDetail(scene, lowDetail) {
     batches.get(key).transforms.push(m);
   };
   const jetBridge=new THREE.Group();jetBridge.name='Stand 4 jet bridge';
+  const paints=new Map();
   const moving=(color,x,y,z,w,h,d,yaw=0,metallic=false)=>{
-    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color,roughness:metallic?.68:.92,metalness:metallic?.22:0}));
+    if(!paints.has(color))paints.set(color,new THREE.MeshStandardMaterial({color,roughness:metallic?.68:.92,metalness:metallic?.22:0}));
+    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),paints.get(color));
     m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;jetBridge.add(m);
   };
   // Jet bridges, yellow stand guidance and ramp service vehicles.
@@ -55,14 +58,19 @@ export function addAirportDetail(scene, lowDetail) {
     const colors=[0xc9cbc7,0x6c7c83,0x303938,0x8a4840];
     add(colors[Math.floor(rng()*colors.length)],x+3,0.8,z,1.8,1.5,4.1);
   }
-  const geometry=new THREE.BoxGeometry(1,1,1);
+  // one draw for each finish, the colours per instance
+  const geometry=new THREE.BoxGeometry(1,1,1), finishes={ glass:[], metal:[], plain:[] };
   for (const batch of batches.values()) {
-    const glass=batch.color===0x354f58||batch.color===0x485b61;
-    const material=new THREE.MeshStandardMaterial({color:batch.color,roughness:glass?.22:batch.metallic?.68:.92,metalness:glass?.48:batch.metallic?.22:0});
-    const mesh=new THREE.InstancedMesh(geometry,material,batch.transforms.length);
-    batch.transforms.forEach((m,i)=>mesh.setMatrixAt(i,m));
+    const glass=batch.color===0x354f58||batch.color===0x485b61, color=new THREE.Color(batch.color);
+    for (const m of batch.transforms) finishes[glass?'glass':batch.metallic?'metal':'plain'].push([m,color]);
+  }
+  for (const [finish,list] of Object.entries(finishes)) if (list.length) {
+    const material=new THREE.MeshStandardMaterial({roughness:{glass:.22,metal:.68,plain:.92}[finish],metalness:{glass:.48,metal:.22,plain:0}[finish]});
+    const mesh=new THREE.InstancedMesh(geometry,material,list.length); mesh.name='Airport fittings, '+finish;
+    list.forEach(([m,color],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,color);});
     mesh.castShadow=true; mesh.receiveShadow=true; scene.add(mesh);
   }
+  mergeStill(jetBridge,[...jetBridge.children],'Stand 4 jet bridge parts');
   scene.add(jetBridge);
   return { jetBridge };
 }

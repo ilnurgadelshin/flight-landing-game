@@ -8,6 +8,7 @@
 // (window-frame shadows sweeping over the panel). On the 'high' quality tier (desktops) the world
 // is drawn into a floating-point buffer with 4× MSAA and goes through a bloom pass (the sun, the
 // runway lights at night) before tone mapping; compact low uses a display-space edge filter.
+import { mergeStill, CabinShadow } from './static-batch.js';
 import * as THREE from 'three';
 import { DETAIL_AHEAD } from './ground-detail.js';
 import { addTaxiGuidance } from './taxi-guidance.js';
@@ -280,7 +281,7 @@ export class World {
     for(const light of [this.sun,this.cockpitSun]){
       light.castShadow=false;light.shadow.map?.dispose();light.shadow.map=null;
     }
-    this.cockpitSunScale=.12;
+    this.cockpitSunScale=.12;this.cabinShadow=null;
     if(this.composer){for(const pass of this.composer.passes)pass.dispose?.();this.composer.dispose();this.composer=null;this.bloom=null;}
     if(this.cumulus){
       this.cumulus.dispose();this.cumulus=null;
@@ -339,6 +340,7 @@ export class World {
       this.cockpitSun.castShadow = true;
       const s = this.cockpitSun.shadow;
       s.mapSize.set(2048, 2048);
+      this.cabinShadow = new CabinShadow(this.cockpitSun);   // drawn again only when it would look different
       Object.assign(s.camera, { left: -2.2, right: 2.2, top: 2.2, bottom: -2.2, near: 0.5, far: 30 });
       s.camera.updateProjectionMatrix();
       // The source liner is double-sided. Offsetting along its unflipped vertex
@@ -353,7 +355,7 @@ export class World {
 
   /** Let the flight deck cast and receive the sun's shadow (called once the cockpit is built). */
   setupCockpit(root,eyeLocal,windshield) {
-    this.windshield=windshield;
+    this.windshield=windshield;this.cockpitRoot=root;
     this.edgeFilter?.protectDisplays(root);
     this.cabinEnvironment=new CabinEnvironment(this,root,eyeLocal);
     if (this.quality !== 'high') return;
@@ -452,18 +454,19 @@ export class World {
     this.traffic = new TrafficView(this);
     // each ILS's localizer antenna array beyond the far end and glideslope mast near the touchdown zone, on the side
     // away from the taxiway
-    const antMat = std({ color: 0xdddddd, roughness: 0.6 });
+    const antMat = std({ color: 0xdddddd, roughness: 0.6 }), still = [];
     for (const end of [-1, 1]) {
-      for (let i = -7; i <= 7; i++) { const a = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3, 2.5), antMat); a.position.set(end * (halfL + 300), 1.5, i * 3.2); add(a); }
-      const gsMast = new THREE.Mesh(new THREE.BoxGeometry(1, 12, 1), antMat); gsMast.position.set(end * (halfL - 320), 6, -120); add(gsMast);
+      for (let i = -7; i <= 7; i++) { const a = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3, 2.5), antMat); a.position.set(end * (halfL + 300), 1.5, i * 3.2); still.push(add(a)); }
+      const gsMast = new THREE.Mesh(new THREE.BoxGeometry(1, 12, 1), antMat); gsMast.position.set(end * (halfL - 320), 6, -120); still.push(add(gsMast));
     }
     // wind sock
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 8), antMat); pole.position.set(halfL - 500, 4, -90); add(pole);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 8), antMat); pole.position.set(halfL - 500, 4, -90); still.push(add(pole));
     this.sock = new THREE.Mesh(new THREE.ConeGeometry(0.7, 4, 8, 1, true), std({ color: 0xff6a00, side: THREE.DoubleSide }));
     this.sock.position.set(halfL - 500, 8, -90); add(this.sock);
     // approach light towers (the ALS is on frangible masts over the grass) — thin posts
     const postMat = std({ color: 0x999999, roughness: 0.6 });
-    for (const end of [-1, 1]) for (let d = 30; d <= 900; d += 30) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.7, 4.4), postMat); p.position.set(end * (halfL + d), 0.35, 0); add(p); }
+    for (const end of [-1, 1]) for (let d = 30; d <= 900; d += 30) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.7, 4.4), postMat); p.position.set(end * (halfL + d), 0.35, 0); still.push(add(p)); }
+    mergeStill(this.scene, still, 'Airfield masts');
     // perimeter road
     const road = new THREE.Mesh(new THREE.PlaneGeometry(3500, 8), std({ color: 0x555555, roughness: 1 }));
     road.rotation.x = -Math.PI / 2; road.position.set(0, 0.01, 620); add(road, false);
@@ -757,6 +760,8 @@ export class World {
       this.overcastTop.position.x = eye.x; this.overcastTop.position.z = eye.z;
     }
     this.precipitation.update(dt,state,eye,this.renderer);
+    // the wheels of the parked airliners are not seen from further away
+    this.parkedAircraft.children.forEach((stand) => { const gear = stand.userData.gear; if (gear) gear.visible = stand.position.distanceToSquared(eye) < 1500 * 1500; });
     // wind sock points downwind
     if (this.sock) {
       const wdir = (state.windDirDeg + 180) * DEG;
@@ -781,7 +786,10 @@ export class World {
     r.autoClear = false;
     r.clearDepth();
     r.toneMappingExposure = this.cabinExposure || 1;
+    const shadow = this.cockpitRoot ? this.cabinShadow : null;
+    if (shadow) shadow.before(this.cockpitRoot, this.lightDir, this.cockpitSunTarget.position, this.cabinParts || []);
     r.render(this.cockpitScene, this.camera);
+    if (shadow) shadow.after(this.cockpitRoot);
     r.autoClear = true;
     if(!this.displayFocused)this.edgeFilter?.render(r,this.camera);
   }
