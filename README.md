@@ -1470,7 +1470,7 @@ a module to what it uses; nothing points back up.
 | `js/taxi-in.js` | The taxi back to the gate: exits, routes, docking and grading |
 | `js/departure-pilot.js`, `js/arrival-pilot.js`, `js/demo-crew.js` | The demos' crews on a departure (also Flight School's flight director in the climb) and on the taxi in, and what they share |
 | `js/autopilot.js`, `js/autothrottle.js` | Test pilot used by the tests and the autoland demo; the autothrottle it flies, and the player's optional one |
-| `vendor/` | Three.js, its post-processing add-ons (`vendor/addons/`) and cannon-es (no install needed to play) |
+| `vendor/`, `tools/minify-vendor.mjs` | Three.js, its post-processing add-ons (`vendor/addons/`) and cannon-es (no install needed to play); the tool writes the first and the last from their npm packages, minified |
 | `test/` | Test suites, playtest harness and findings (below) |
 
 ## Testing

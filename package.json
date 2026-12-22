@@ -46,6 +46,7 @@
     "@gltf-transform/core": "^4.5.0",
     "@gltf-transform/extensions": "^4.5.0",
     "@gltf-transform/functions": "^4.5.0",
+    "esbuild": "0.25.10",
     "meshoptimizer": "^1.2.0",
     "playwright": "1.56.1",
     "sharp": "0.35.4",
