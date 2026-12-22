@@ -757,9 +757,17 @@ for. Shown at the last whole step it moved two steps in most frames and one or t
 far again, 40 times a second in Safari, whose clock ticks in whole milliseconds. The other aircraft move the same
 way. On a **fast display** (120 Hz and up) the game draws every second refresh (`FramePacer`): an even 60 frames a
 second, instead of one refresh for one frame and two for the next. Add `?stats` to the address for the frame rate,
-the share of late frames, the longest one, the time the game's own work takes, the graphics tier, the resolution
-and the display's rate. A fixed tier (`?quality=high`) also switches the adaptive resolution off, so it is no
+the share of late frames, the longest one, the time the game's own work takes (copying the flight deck's displays, of
+that), the draw calls, the graphics tier, the resolution and the display's rate. A fixed tier (`?quality=high`) also switches the adaptive resolution off, so it is no
 measure of how the game normally runs.
+**What a frame costs.** On a phone the limit is the game's own thread: preparing the drawing, not the pixels. So
+the flight deck's displays are drawn in turn, one in a frame at most, each at its own rate (12 to 2 Hz on a phone, 30
+to 4 Hz on a computer; `DisplayTurns` in `js/cockpit/cockpit.js`): every redraw is copied to the graphics chip, and
+all of them in every frame took most of it. Meshes that never move are drawn as one for each material
+(`js/world/static-batch.js`), the farms' small parts only within 900 m, and the flight deck's shadow map only when the
+sun has moved in the cabin or a control has (`CabinShadow`; about 3 % of the frames, 14 % in the storm's gusts). The
+resolution goes down only where that helps: a step that leaves the game's own work as it was is taken back. A phone
+never gets fewer pixels than its layout has, and up to twice as many when there is time.
 Calibration waits while the tab is hidden and restarts its sample after an interruption.
 The **high** graphics tier uses sun shadows, and the outside view
 drawn into a floating-point frame with 4× multisampling and a bloom pass (the

@@ -95,8 +95,8 @@ function surfaceGeometry(data,kind,ground){
  }
  geometry.computeVertexNormals();geometry.computeBoundingSphere();return geometry;
 }
-export function buildValleySite(world,data,gravelMaterial,woodMaterial){
- const ground=(x,z)=>sceneryGroundHeight(x,z,world.groundLowDetail),group=new THREE.Group();group.name=data.name||'Valley roadside grounds';let triangles=0;
+/** The surfaces' materials, one set for all the sites. */
+export function siteMaterials(world,gravelMaterial){
  const lawn=new THREE.MeshStandardMaterial({roughness:1,vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
  lawn.onBeforeCompile=shader=>{
   // The shared hook binds the atmosphere's uniforms, which every fogged material's haze reads;
@@ -112,8 +112,13 @@ export function buildValleySite(world,data,gravelMaterial,woodMaterial){
    .replace('#include <alphamap_fragment>','diffuseColor.a*=vSiteAlpha;if(diffuseColor.a<.005)discard;');
  };
  lawn.customProgramCacheKey=()=> 'valley-lawn-v2';
- const roadMaterial=data.roadSurface==='gravel'?gravelMaterial:new THREE.MeshStandardMaterial({roughness:.97,vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
- if(roadMaterial!==gravelMaterial){roadMaterial.onBeforeCompile=gravelMaterial.onBeforeCompile;roadMaterial.customProgramCacheKey=()=> 'valley-road-v1';}
+ const asphalt=new THREE.MeshStandardMaterial({roughness:.97,vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+ asphalt.onBeforeCompile=gravelMaterial.onBeforeCompile;asphalt.customProgramCacheKey=()=> 'valley-road-v1';
+ return {lawn,asphalt,gravel:gravelMaterial};
+}
+export function buildValleySite(world,data,{lawn,asphalt,gravel:gravelMaterial},woodMaterial){
+ const ground=(x,z)=>sceneryGroundHeight(x,z,world.groundLowDetail),group=new THREE.Group();group.name=data.name||'Valley roadside grounds';let triangles=0;
+ const roadMaterial=data.roadSurface==='gravel'?gravelMaterial:asphalt;
  for(const kind of ['lawns','gravel','roads']){
   const geometry=surfaceGeometry(data,kind,ground),mesh=new THREE.Mesh(geometry,kind==='lawns'?lawn:kind==='roads'?roadMaterial:gravelMaterial);
   mesh.name='Roadside '+kind;mesh.receiveShadow=true;mesh.renderOrder=kind==='lawns'?-2:kind==='roads'?0:-1;mesh.userData.sceneryPart='site-ground';group.add(mesh);triangles+=geometry.index.count/3;

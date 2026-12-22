@@ -25,7 +25,7 @@ for(const [enabled,frameMs,active,shouldDrop]of [[true,33.3,true,true],[true,400
  const s=new ResolutionScaler(phone,{enabled,start:1.5});
  for(let i=0;i<900;i++)s.frame(frameMs,active);
  assert.equal(!phone.edgeFilter,shouldDrop,'Phone edge filtering drops only after sustained slow active frames at the resolution floor');
- if(shouldDrop)assert.equal(phone.ratio,.7);
+ if(shouldDrop)assert.equal(phone.ratio,1,'A phone is never drawn with fewer pixels than its layout has');
 }
 
 const retina=world(),adaptive=new ResolutionScaler(retina,{enabled:true,start:1,maxRatio:1.5});
@@ -105,3 +105,15 @@ try{
   }
 }finally{Object.assign(globalThis,saved);}
 console.log('Automatic graphics: frame budgets, Retina recovery, backoff and background calibration passed');
+
+// Fewer pixels help only where pixels take the time. An iPhone's report: 28 ms of each frame went on asking
+// for things to be drawn, and the resolution went down to 0.7× for nothing.
+const phoneRun=(cost,frames=6000)=>{   // cost(ratio): [ms of our own thread, ms of the graphics chip]
+  const w={autoQuality:false,quality:'low',ratio:1.5,lowest:1.5,setPixelRatio(r){this.ratio=r;this.lowest=Math.min(this.lowest,r);},reduceQuality(){}},s=new ResolutionScaler(w,{enabled:true,start:1.5,maxRatio:2});let low=0;
+  for(let i=0;i<frames;i++){const [work,gpu]=cost(w.ratio),ms=Math.max(1000/60,work,gpu);s.frame(ms,true,work);if(i>1000&&w.ratio<1.45)low++;}
+  return {w,s,low:low/(frames-1000)};
+};
+{ const {w,low}=phoneRun(()=>[28,4]);assert.ok(w.ratio>=1.5&&low<.1&&w.lowest>1.2,'Slow for its own work: the resolution stays, but for a short try now and then'); }
+{ const {w}=phoneRun(r=>[6,16*r*r]);assert.ok(w.ratio<1.3&&w.ratio>=1,'Slow for its pixels: the resolution goes down'); }
+{ const {w}=phoneRun(r=>[5+16*r*r,16*r*r]);assert.ok(w.ratio<1.3,'A browser that waits for the chip inside our own time: still the pixels'); }
+{ const {w}=phoneRun(r=>[6,3*r*r]);assert.equal(w.ratio,2,'Time to spare: a sharper picture than it started with'); }

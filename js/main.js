@@ -43,7 +43,7 @@ async function boot() {
   world.autoQuality=autoQuality;
   ui.hideLoading('Loading flight deck…');
   await new Promise((r) => setTimeout(r, 10));
-  const cockpit = new Cockpit(world.camera, { lowDetail: world.lowDetail || world.quality === 'low' });
+  const cockpit = new Cockpit(world.camera, { lowDetail: world.lowDetail || world.quality === 'low', phone });
   await Promise.all([world.assetsReady, cockpit.assetsReady]);
   world.setupCockpit(cockpit.root,cockpit.eyeLocal,cockpit.windshield);
   // the cockpit's part-fitted finish arrives with the scenery, behind the menu
@@ -142,7 +142,7 @@ async function boot() {
   const scaler = new ResolutionScaler(world, {
     enabled: params.has('drs') ? params.get('drs') !== '0' : touchFirst||autoQuality,
     start: world.pixelRatio,
-    maxRatio: autoQuality?Math.min(window.devicePixelRatio||1,1.5):world.pixelRatio,
+    maxRatio: autoQuality?Math.min(window.devicePixelRatio||1,1.5):touchFirst?Math.min(window.devicePixelRatio||1,2):world.pixelRatio,   // sharper where there is time for it
     targetMs: autoQuality?1000/60:undefined,   // a computer holds a steady 60 fps (see ResolutionScaler)
   });
   world.applyScenario(SCENARIOS.clear, false);
@@ -211,7 +211,7 @@ async function boot() {
     stats.wallTime += dt;
     if (dt > 1.0) dt = 1.0;                 // tab was hidden etc. — never integrate a huge step
     if (game.state === 'flying') stats.frameTime += dt;
-    scaler.frame(dt * 1000, game.state === 'flying');
+    scaler.frame(dt * 1000, game.state === 'flying', stats.frameMs);
     // touch devices draw a still screen (menu, pause, results) at ~15 fps to spare the battery
     const still = touchFirst && (game.state === 'menu' || game.state === 'paused' || game.state === 'finished');
     const draw = !still || now - lastDraw > 66;
@@ -233,7 +233,7 @@ async function boot() {
       view.draw();
     }
     stats.frameMs = performance.now() - t0;
-    if (readout) readout.frame(dt * 1000, stats.frameMs);
+    if (readout) readout.frame(dt * 1000, stats.frameMs, view.displayMs || 0);
     stats.frames++;
     frames++; fpsT += dt; if (fpsT >= 1) { stats.fps = frames / fpsT; frames = 0; fpsT = 0; }
     requestAnimationFrame(frame);

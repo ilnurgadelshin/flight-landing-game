@@ -58,12 +58,13 @@ export class GameView {
       cockpit.setNight(night || scenario.timeOfDay !== 'day');
       this.raining = scenario.rain > 0;
       cockpit.windshield?.reset();
+      cockpit.turns.all();                 // another flight: every display is out of date
       this.schoolLook = 0;
       this.ndView = false;
       this.sync();
     });
     game.on('state', ({ state, prev }) => { if (prev === 'school') this.schoolLook = 0; if (state === 'school' || state === 'menu') this.ndView = false; });
-    game.on('reposition', () => this.sync());
+    game.on('reposition', () => { this.sync(); cockpit.turns.all(); });
     this.sync();
   }
 
@@ -178,6 +179,11 @@ export class GameView {
       panelTilt: (compact && !headUp ? 0 : 40) * DEG + (out && !headUp ? deckPitch - COCKPIT_PITCH : 0),
       focus: !!focusDisplay, focusFov: ND_FOV, focusFrame: this.pfdView ? this.pfdFrame : this.ndFrame,
     });
+    this.world.cabinParts = this.cockpit.movingParts();
+    // the display drawn in this frame, copied to the graphics chip here, where the time it takes can be told (?stats)
+    const t0 = performance.now();
+    for (const tex of this.cockpit.fresh) this.world.renderer.initTexture(tex);
+    this.displayMs = performance.now() - t0;
     // The focused PANEL/MAP view prioritizes its existing native display sampling.
     this.world.displayFocused=this.cockpit.focus>0;
     // the speed trend for the display's acceleration caret (kt per simulated second, smoothed)

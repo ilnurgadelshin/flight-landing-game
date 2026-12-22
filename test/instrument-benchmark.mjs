@@ -32,7 +32,7 @@ try {
        pfdUpdates:s.cockpit.pfd.tex.version-firstVersion,pixelRatio:s.world.renderer.getPixelRatio(),errors:s.world.assetErrors});}}
     requestAnimationFrame(frame);
    }));
-   assert.ok(sample.pfdUpdates>=sample.frames-2,'Every sampled frame includes live PFD work');assert.equal(sample.pixelRatio,ratio);assert.deepEqual(sample.errors,[]);
+   assert.ok(sample.pfdUpdates>=16*.2*sample.frames/sample.fps,'The sample includes live PFD work, at the display\'s own rate');assert.equal(sample.pixelRatio,ratio);assert.deepEqual(sample.errors,[]);
    report.results.push({tier,mode,viewport,devicePixelRatio:phone?2:1,...sample});console.log(report.results.at(-1));
   }
   assert.deepEqual(errors,[]);await page.close();

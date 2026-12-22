@@ -1782,6 +1782,10 @@ if (want('graphics')) {
   });
   check('explicit high tier: 4× MSAA floating-point frame, bloom, sun shadows outside and in the flight deck', hi.q === 'high' && hi.composer && hi.samples === 4 && hi.bloom && hi.shadows && hi.sun && hi.cockpitSun && hi.casters > 40, JSON.stringify(hi));
   check('the sky lights every surface (environment map)', hi.env);
+  // a phone spends its frame asking for things to be drawn: this many times at most on short final, everything loaded
+  const cost = await gp.evaluate(() => { const s = window.__sim, w = s.world, R = w.renderer, out = {}; for (const mode of ['cockpit', 'hud']) { s.start({ scenarioId: 'clear', startId: 'short', mode: 'game', sound: false, seed: 5, traffic: true }); s.setTimeScale(0); s.view.setMode(mode); s.view.update(0.05); s.view.draw(); s.view.update(0.05); R.info.autoReset = false; R.info.reset(); s.view.draw(); out[mode] = R.info.render.calls; } R.info.autoReset = true; s.view.setMode('cockpit'); for (let i = 0; i < 2; i++) { s.view.update(0.016); s.view.draw(); } out.shadow = w.cabinShadow.draws; for (let i = 0; i < 3; i++) { s.view.update(0.016); s.view.draw(); } out.shadow = w.cabinShadow.draws - out.shadow; return out; });
+  check('the good graphics ask for fewer than 900 draws a frame, with the flight deck and without', cost.cockpit < 900 && cost.hud < 850 && cost.cockpit > 200, JSON.stringify(cost));
+  check('the flight deck\'s shadow is not drawn again while nothing in it moves', cost.shadow === 0);
   const pavement = await gp.evaluate(async()=>{
     const T=await import('/vendor/three.module.js'),{TERRAIN}=await import('/js/physics/terrain.js'),w=window.__sim.world;
     w.scene.updateMatrixWorld(true);const ray=new T.Raycaster();let matched=0;

@@ -13,8 +13,8 @@ the tint of the trees differ.*
 
 | Milestone | What it brings | Rough working time | State |
 | --- | --- | --- | --- |
-| 0. Smooth first | Even motion on every screen, a readout of the frame rate (`?stats`) | 1 hour | done, to be confirmed on a laptop and a phone |
-| 1. One flight that looks right | Graphics for fast phones, light, runway and grass, the aircraft's shadow, the phone button | 2 to 3 hours | not started |
+| 0. Smooth first | Even motion on every screen, a readout of the frame rate (`?stats`), a frame's own work cut to a quarter | 3 hours | built, to be confirmed on a laptop and a phone |
+| 1. One flight that looks right | Graphics for fast phones, light, runway and grass, the aircraft's shadow, the phone button | 2 to 3 hours | next |
 | 2. Night and sunset | Lights on houses, roads and towns; a sunset to choose | 1 to 2 hours | not started |
 | 3. An airport that is in use | Gate and terminal, vehicles, ground crew, airliners | 2 to 3 hours | not started |
 | 4. The land and the sky | Woods, runway 09's villages, cars, clouds, sharper ground | 2 to 3 hours | not started |
@@ -29,8 +29,21 @@ final*, and the line of numbers at the bottom of the screen.
 
 **From the first report** (a MacBook Pro M2, "a tiny bit choppy", December 2026): the aircraft was drawn at whole
 physics steps, which made the motion uneven at any frame rate, worst in Safari (40 jerks a second). Fixed. The
-picture itself takes about 1,200 draw calls and 3 million triangles on short final with the flight deck. That is
-steady, but much of it is small static boxes and building parts drawn one by one.
+picture itself took about 1,200 draw calls and 3 million triangles on short final with the flight deck.
+
+**From an iPhone** (good graphics, adaptive resolution): 25 frames a second, 28 ms of each frame in the game's own
+work, and the resolution driven down to 648 × 222 for nothing. In a simulated phone four fifths of that work was
+copying the flight deck's displays to the graphics chip, two or three in every frame. Now, in the same simulation:
+
+| Good graphics on a phone, short final, flight deck | Before | After |
+| --- | --- | --- |
+| Draw calls in a frame | 952 | 433 |
+| Triangles | 1.74 M | 1.25 M |
+| Displays copied in a second | over 150 | 26 |
+| The game's own work in a frame | 25.6 ms | 4.5 ms |
+| The same with the phone's usual graphics | 12.1 ms | 4.3 ms |
+
+On a computer the draw calls went from 1,246 to under 900; most of the rest are the woods, which milestone 4 redoes.
 
 ## Why it looks dated
 
@@ -65,13 +78,12 @@ the sky model, everything about the flying.
 
 - Even motion: the aircraft and the others drawn between physics steps; an even 60 on 120 Hz screens.
 - A readout of the frame rate, for real numbers from real devices.
+- Room for more: static scenery that shares a material drawn together, the displays drawn in turn.
 
 ### Milestone 1: one flight that looks right
 
 From lined up to lift-off, and the last mile to a stop.
 
-0. **Room for it.** Static scenery that shares a material drawn together: the target is under 500 draw calls on
-   short final, from 1,200, before anything is added.
 1. **Better graphics for fast phones.** A *Graphics* choice in the menu (automatic, high, low) that says
    which is in use. A phone tier between today's two: shadows, grading, 3D clouds and more trees, each
    measured on a real phone and dropped in order when frames get slow.

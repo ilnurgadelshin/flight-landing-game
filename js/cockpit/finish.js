@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { makeRng } from '../physics/atmosphere.js';
+import { mergeStill } from '../world/static-batch.js';
 
 export function surfaceGrain() {
   const c = document.createElement('canvas'); c.width = c.height = 256;
@@ -110,6 +111,9 @@ export function detailFlightDeck(cockpit) {
     }
     label(root, 'WESTHAVEN  /  737-800', side * 0.88, -0.28, -0.667, 0.24, 0.016);
   }
+  // grips, seams and vents: one mesh in each part that holds them (a part that turns takes its own along)
+  const holders = new Set(); root.traverse((o) => { if (o.isMesh && o.material === rubber && !o.isInstancedMesh && !o.children.length) holders.add(o.parent); });
+  for (const holder of holders) mergeStill(holder, holder.children.filter((o) => o.isMesh && o.material === rubber && !o.isInstancedMesh && !o.children.length), 'Rubber fittings');
   const screws = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.004, 0.004, 0.002, 12), metal, fasteners.length);
   const slits = new THREE.InstancedMesh(new THREE.BoxGeometry(0.005, 0.001, 0.0008), rubber, slots.length);
   fasteners.forEach((m, i) => screws.setMatrixAt(i, m)); slots.forEach((m, i) => slits.setMatrixAt(i, m));

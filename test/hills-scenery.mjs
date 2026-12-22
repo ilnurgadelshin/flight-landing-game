@@ -35,17 +35,26 @@ try{
      if(p.x>2350&&p.x<2520&&p.z>1100&&p.z<1310)clearingTrees++;
     }
    }
-   const lods=[];w.approachBuildings.group.updateMatrixWorld(true);w.approachBuildings.group.traverse(o=>{
-    if(!o.userData.buildingDetail)return;
-    const near=o.levels[0].object,far=o.levels[1].object,detail=o.userData.buildingDetail;
-    for(const mesh of near.children)if(!/^(Aged cream paint|Recess and door ironwork)$/.test(mesh.material.name)){
-     const distant=far.getObjectByName(mesh.name);
-     if(!distant||distant.geometry!==mesh.geometry||distant.material!==mesh.material)throw Error('Distant detail changed a structural surface: '+mesh.name);
+   // Each group of complete buildings near; from further away one far mesh for each material stands for all of them,
+   // made of the near ones' own larger faces, in the same places.
+   const lods=[];w.approachBuildings.group.updateMatrixWorld(true);
+   const farm=w.approachBuildings.group.getObjectByName('Authored valley farm'),distant=farm.getObjectByName('Distant farms');
+   if(!distant||distant.children.length>16)throw Error('The distant farms are one mesh for each material');
+   const corner=(m,i)=>{const p=m.geometry.attributes.position;return new T.Vector3().fromBufferAttribute(p,m.geometry.index.getX(i)).applyMatrix4(m.matrixWorld)};
+   farm.children.filter(o=>o.isLOD&&/^Complete buildings/.test(o.name)).forEach(o=>{
+    const near=o.levels[0].object,distance=o.levels[1].distance;
+    for(const mesh of near.children){
+     const far=distant.children.find(m=>m.material===mesh.material);if(!far)continue;
+     // (the first large face of a near mesh is among the far one's)
+     const q=mesh.geometry.index.count;let found=null;
+     for(let i=0;i<q&&!found;i+=3){const a=corner(mesh,i),b=corner(mesh,i+1),c=corner(mesh,i+2);if(b.clone().sub(a).cross(c.clone().sub(a)).length()/2>1)found=a;}
+     if(!found)continue;const p=far.geometry.attributes.position;let best=1e9;for(let i=0;i<p.count;i++)best=Math.min(best,Math.hypot(p.getX(i)-found.x,p.getY(i)-found.y,p.getZ(i)-found.z));
+     if(best>.02)throw Error(`A large face is missing from the distance: ${mesh.name}, ${best.toFixed(2)} m`);
     }
     const c=new T.PerspectiveCamera(),center=o.getWorldPosition(new T.Vector3());
-    const check=(distance,level)=>{c.position.copy(center).add(new T.Vector3(distance,0,0));c.updateMatrixWorld();o.update(c);if(o.getCurrentLevel()!==level)throw Error('Incorrect building detail transition')};
-    check(detail.distance*.5,0);check(detail.distance*1.2,1);check(detail.distance*.95,1);check(detail.distance*.5,0);
-    lods.push({...detail,name:o.name,structuralSurfacesRetained:true,hysteresis:true});
+    const check=(d,level)=>{c.position.copy(center).add(new T.Vector3(d,0,0));c.updateMatrixWorld();o.update(c);if(o.getCurrentLevel()!==level)throw Error('Incorrect building detail transition')};
+    check(distance*.5,0);check(distance*1.2,1);check(distance*.95,1);check(distance*.5,0);
+    lods.push({distance,name:o.name,largeFacesRetained:true,hysteresis:true});
    });
    // Check the CPU planting samples against the actual uploaded image. A shader-
    // only or placement-only fade would leave the terrain and trees disagreeing.
@@ -116,7 +125,7 @@ try{
     const center=lod.getWorldPosition(new T.Vector3()),c=new T.PerspectiveCamera(50,1440/900,.1,60000);
     // An elevated view keeps the crossing roofs in sight instead of allowing the
     // foreground ridge to hide the geometry whose transition we are measuring.
-    c.position.copy(center).add(new T.Vector3(1,.65,.18).normalize().multiplyScalar(lod.userData.buildingDetail.distance));c.lookAt(center);c.updateMatrixWorld();
+    c.position.copy(center).add(new T.Vector3(1,.65,.18).normalize().multiplyScalar(lod.levels[1].distance));c.lookAt(center);c.updateMatrixWorld();
     w.camera=c;if(w.composer)w.composer.passes[0].camera=c;w.drawCockpit=false;
     w.update(0,{...s.state(),alt:c.position.y},c.position);await w.groundDetail.settle(c.position);w.nearWoodland?.settle(c.position);w.groundCover?.settle(c.position);
     w.approachBuildings.group.traverse(o=>{if(o.isLOD){o.autoUpdate=false;o.levels.forEach((l,i)=>l.object.visible=i===0)}});w.render();w.renderer.getContext().finish();
