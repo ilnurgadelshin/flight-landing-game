@@ -375,7 +375,7 @@ export class Game {
     for (const e of af.events.splice(0)) {
       if (e.type === 'on') {
         this.message(`AUTOPILOT ON — ${af.roll === 'LOC' ? 'it follows the ILS' : `heading ${String(af.hdg).padStart(3, '0')}, ${af.alt} ft`}. To take over: [[steer]]`, '', 4);
-        this.emit('autoflight', { on: true }); this.log('autopilot', `on: ${af.roll}, ${af.pitchMode}`);
+        this.ctx.autopilotUsed = true; this.emit('autoflight', { on: true }); this.log('autopilot', `on: ${af.roll}, ${af.pitchMode}`);
       } else if (e.type === 'off') {
         if (e.reason === 'demo' || e.reason === 'reposition') { this.emit('autoflight', { on: false, warn: false }); continue; }
         const own = !e.reason || e.reason === 'manual', why = { low: 'land by hand', landed: 'the wheels touched', power: 'no electrical power', stall: 'too slow: nose down, thrust' }[e.reason];
@@ -448,7 +448,12 @@ export class Game {
     else if (this.state === 'paused') { this.sim.paused = false; this.setState('flying'); }
   }
 
-  quitToMenu() { this.setState('menu'); this.sim.paused = true; }
+  quitToMenu() {
+    // left before its end: what was scored of it by then (js/logbook.js writes it down)
+    const scored = this.state !== 'menu' && this.scoredSoFar();
+    if (scored) { this.path.wait = 0; this.recordPath(0); this.mark('end'); this.ctx.finished = true; this.emit('left', { result: scored }); }
+    this.setState('menu'); this.sim.paused = true;
+  }
 
   reposition() {
     const demo = !!this.demoAp;
@@ -1081,17 +1086,29 @@ export class Game {
     }
   }
 
+  /** The score of a flight that has landed and taxied: its landing's and the taxi in's, and the take-off's before them. */
+  arrivalScore() {
+    const c = this.ctx, lists = this.systems ? this.arrivalLists().flatMap((l) => l.items) : null;
+    const taxi = evaluateTaxiIn(c.arrival, this.sim.aircraft, { shutdown: lists && { done: lists.filter((i) => i.done).length, of: lists.length } });
+    return this.takeoffResult ? wholeFlightResult(this.takeoffResult, c.landing, taxi) : arrivalResult(c.landing, taxi);
+  }
+  /** What a flight that is not over has been scored for: its landing (and take-off), or its take-off alone. Null: nothing yet. */
+  scoredSoFar() {
+    const c = this.ctx, a = c.arrival;
+    if (c.finished || !this.opts) return null;
+    if (!a) return this.takeoffResult;
+    if (!a.rec.parked && !a.rec.ended) a.rec.ended = 'on the way to the gate';
+    return this.arrivalScore();
+  }
+
   finish() {
     const c = this.ctx;
     c.finished = true;
     // a departure ends with its take-off's debrief, unless the flight went on to a landing
     const T = this.takeoff, flewAway = !!T && T.done && T.rec.liftoff && !this.sim.state.onGround;
     let res = T && T.started && !this.takeoffResult && (!this.sim.aircraft.touchdown || flewAway) ? evaluateTakeoff(this.takeoff, this.sim.aircraft) : evaluateLanding(this.sim.aircraft, c);
-    if (c.arrival) {
-      const lists = this.systems ? this.arrivalLists().flatMap((l) => l.items) : null;
-      const taxi = evaluateTaxiIn(c.arrival, this.sim.aircraft, { shutdown: lists && { done: lists.filter((i) => i.done).length, of: lists.length } });
-      res = this.takeoffResult ? wholeFlightResult(this.takeoffResult, c.landing, taxi) : arrivalResult(c.landing, taxi);
-    } else if (this.takeoffResult) res = wholeFlightResult(this.takeoffResult, res);
+    if (c.arrival) res = this.arrivalScore();
+    else if (this.takeoffResult) res = wholeFlightResult(this.takeoffResult, res);
     const dep = c.departure;
     if (dep && (dep.incursion || dep.uncleared)) res.notes = [...res.notes, dep.uncleared ? 'The take-off roll began without the take-off clearance.' : this.atc ? 'Taxied on to the runway without a clearance.' : 'Taxied on to the runway while it was not free.'];
     if (c.landedOnBusy) res.notes = [...res.notes, 'Landed while another aircraft was on the runway: a go-around was called for.'];

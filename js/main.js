@@ -23,6 +23,7 @@ import { Haptics } from './haptics.js';
 import { GamepadInput, PAD } from './gamepad.js';
 import { setTilt, getScheme, setPad, controlsHtml } from './controls.js';
 import { Replay } from './replay.js';
+import { Logbook } from './logbook.js';
 import { selectGraphicsQuality } from './graphics-quality.js';
 import { recorded } from './atc.js';
 
@@ -57,7 +58,7 @@ async function boot() {
     compactCockpit: () => getScheme() === 'touch' && innerHeight <= 600 && innerWidth / innerHeight >= 1.35,
     outsideFirst: () => getScheme() !== 'touch' });
   const replay = new Replay({ game, world, view, audio });
-  const presentation = new Presentation({ game, view, world, ui, audio, gpws, haptics, touch, input });
+  const presentation = new Presentation({ game, view, world, ui, audio, gpws, haptics, touch, input, logbook: new Logbook() });
   input.onAction((name, arg) => presentation.onAction(name, arg));
   const platform = new Platform({ game, input, world });
   const tilt = new TiltControl(input);
@@ -128,7 +129,7 @@ async function boot() {
     setPad(active ? labels : null);
     if (active) padHint.innerHTML = controlsHtml(PAD_HINT);
     if (connected && !padWas) {
-      padMsg.innerHTML = `🎮 ${labels.name} controller connected: <span class="gp">${labels.Menu}</span> or <span class="gp">${labels.A}</span> starts, the left stick flies.`;
+      padMsg.innerHTML = `🎮 ${labels.name} controller connected: <span class="gp">${labels.Menu}</span> or <span class="gp">${labels.A}</span> starts, <span class="gp">${labels.Y}</span> opens the logbook, the left stick flies.`;
       if (game.state === 'flying') presentation.message('CONTROLLER CONNECTED', '', 2.5);
     } else if (!connected && padWas) {
       padMsg.textContent = '';

@@ -8,7 +8,8 @@
 // come in through onAction(): menu navigation is handled here, everything else goes to the rules.
 import { ndModel, drawND } from './nd.js';
 import { chartModel, drawChart } from './chart.js';
-import { debriefModel, drawDebrief } from './debrief.js';
+import { debriefModel, drawDebrief, drawPastDebrief } from './debrief.js';
+import { LogbookView, flightLine } from './logbook-view.js';
 import * as THREE from 'three';
 import { getScheme } from './controls.js';
 import { SCHOOL_STEPS, DEPARTURE_STEPS, DEPARTURE_FROM_RUNWAY, TAXI_IN_STEP } from './ui.js';
@@ -23,8 +24,8 @@ const ND_PERIOD = 1 / 15;            // s between redraws of the ND view's sharp
 const CHART_PERIOD = 0.25;           // s between redraws of the approach chart (its own-ship)
 
 export class Presentation {
-  constructor({ game, view, world, ui, audio, gpws = null, haptics = null, touch = null, input }) {
-    Object.assign(this, { game, view, world, ui, audio, gpws, haptics, touch, input });
+  constructor({ game, view, world, ui, audio, gpws = null, haptics = null, touch = null, input, logbook }) {
+    Object.assign(this, { game, view, world, ui, audio, gpws, haptics, touch, input, logbook });
     this.yokeWasOn = false;          // the mouse yoke was engaged when the flight was interrupted
     this.raining = false;
     this.msgSeq = 0;
@@ -50,6 +51,15 @@ export class Presentation {
     }, true);
     ui.onSystemSwitch = (id) => { this.onAction('systemSwitch', { id }); ui.updateSystems(game.panelModel()); };
     ui.onChart = (open) => this.setChart(open);
+    this.past = false;                           // a flight of the logbook on the results screen
+    this.book = new LogbookView(logbook, { onOpen: (e, n) => this.openPast(e, n), onClose: () => this.setLogbook(false) });
+    ui.onLogbook = (open) => this.setLogbook(open);
+    // the logbook's keys are the page's own (scrolling, Tab, Enter on a flight), not the flight's; Escape goes back
+    window.addEventListener('keydown', (e) => {
+      if (!this.book.open && !this.past) return;
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); this.setLogbook(false); }
+    }, true);
     const on = (type, fn) => game.on(type, fn);
 
     on('start', ({ opts, scenario }) => {
@@ -63,6 +73,7 @@ export class Presentation {
       if (opts.atc) audio.loadRadio(recorded(RUNWAY.ident));
       audio.log.length = 0;
       this.raining = scenario.rain > 0;
+      this.closeLogbook();
       ui.show('menu', false); ui.show('results', false); ui.show('pause', false);
       this.setChart(false);
       ui.show('hud', true);
@@ -132,10 +143,14 @@ export class Presentation {
     on('finish', ({ result }) => {
       audio.setConfigHorn(false); audio.stopStickShaker();
       this.lastDebrief = debriefModel(game.path, { takeoff: !!result.takeoff });
-      ui.showResults(result, (ctx) => drawDebrief(ctx, this.lastDebrief));
+      const log = logbook.record(game, result);
+      this.showOwnResults = () => ui.showResults(result, (ctx) => drawDebrief(ctx, this.lastDebrief), { log });
+      this.showOwnResults();
       if (result.takeoff || result.taxiIn) audio.play(result.success ? 'chime' : 'caution');
       else if (result.success) audio.say(result.score >= 78 ? 'Nice landing, Captain' : 'We are down', { priority: 1 }); else audio.play('caution');
     });
+    // back to the menu before the end: what had been scored is in the logbook all the same
+    on('left', ({ result }) => logbook.record(game, result, { early: true }));
     // lightning: a flash on the screen, thunder a moment later
     world.onLightning = () => { ui.flash(0.5); setTimeout(() => audio.play('thunder'), 800 + Math.random() * 1500); };
   }
@@ -159,6 +174,7 @@ export class Presentation {
     if (name === 'ndView') { this.setNdView(!this.view.ndView); return; }
     // the range and mode controls where the ND is out of sight (the head-up view) show it first
     if ((name === 'ndRange' || name === 'ndMode') && this.view.shown === 'hud' && this.game.state === 'flying') { this.setNdView(true); return; }
+    if (this.book.open || this.past) return;                              // (the logbook is over the results)
     if (name === 'enter') { if (this.game.state === 'finished' && this.ui.onAgain) this.ui.onAgain(); return; }
     this.game.action(name, arg);
   }
@@ -193,11 +209,41 @@ export class Presentation {
     drawChart(this.chart.canvas.getContext('2d'), this.lastChart);
   }
 
-  /** Controller buttons outside flying: Menu / A confirm, B goes back, Menu pauses in flight. Y: the chart. */
+  /**
+   * The logbook, over the menu or the results. Closing goes one step back: from a flight's debrief to
+   * the book, from the book to where it was opened.
+   */
+  setLogbook(open) {
+    const s = this.game.state, ui = this.ui;
+    if (open) { if (this.book.open || this.past || (s !== 'menu' && s !== 'finished')) return; this.book.show(); }
+    else if (this.past) { this.past = false; ui.show('results', false); this.book.show(true); }
+    else if (this.book.open) { this.book.hide(); if (s === 'finished') this.showOwnResults(); } else return;
+    this.shade(); this.audio.play('click');
+  }
+  /** A flight of the logbook: its debrief on the results screen, with its own map. */
+  openPast(e, n) {
+    const d = this.logbook.debrief(e.id);
+    if (!d) { this.book.tell('This debrief is no longer kept.'); return; }
+    this.book.hide(); this.past = true;
+    this.ui.showResults(d.result, (ctx) => { this.pastModel = drawPastDebrief(ctx, d); }, { past: flightLine(e, n) });
+    document.getElementById('results').scrollTop = 0;
+    this.shade(); this.audio.play('click'); document.getElementById('btn-past-back').focus({ preventScroll: true });
+  }
+  closeLogbook() { if (this.book.open) this.book.hide(); this.past = false; this.shade(); }
+  /** What lies under the logbook takes no clicks and no Tab. */
+  shade() {
+    const over = this.book.open || this.past;
+    document.getElementById('menu').inert = over; document.getElementById('results').inert = this.book.open;
+  }
+
+  /** Controller buttons outside flying: Menu / A confirm, B goes back, Menu pauses in flight. Y: the chart, or in the menu and the results the logbook. */
   padButton(b) {
     const ui = this.ui, game = this.game;
     if (this.chart.open) { if (b === 'A' || b === 'B' || b === 'Y' || b === 'Menu') this.setChart(false); return; }
     if (game.state === 'paused' && b === 'Y') { this.setChart(true); return; }
+    if (b === 'Up' || b === 'Down') { const by = b === 'Up' ? -140 : 140; if (this.book.open) this.book.scroll(by); else if (this.past || game.state === 'finished') document.getElementById('results').scrollBy(0, by); return; }
+    if (this.book.open || this.past) { if (b === 'B' || b === 'Y') this.setLogbook(false); return; }
+    if (b === 'Y' && (game.state === 'menu' || game.state === 'finished')) { this.setLogbook(true); return; }
     switch (game.state) {
       case 'menu': if (b === 'Menu' || b === 'A') { if (ui.onStart) ui.onStart(ui.getOptions()); } break;
       case 'school': if (b === 'A') ui.schoolStep(1); else if (b === 'B') ui.schoolStep(-1); else if (b === 'Menu') ui.hideSchool(true); break;

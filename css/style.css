@@ -491,3 +491,71 @@ h2 .h2-opt { text-transform: none; letter-spacing: 0; font-size: 13px; display: 
   #scenario-row .choice, #mode-row .choice { padding: 4px 9px; }
   .menu-panel .menu-actions { margin-top: 6px; }
 }
+
+/* ---------- the logbook (js/logbook-view.js) ---------- */
+.menu-panel { position: relative; }
+.log-open { position: absolute; top: 22px; right: 26px; padding: 8px 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.28); background: rgba(255,255,255,0.05); color: var(--text); font-size: 14px; cursor: pointer; }
+.log-open::after { content: ''; position: absolute; inset: -9px; }      /* (a thumb's room around it) */
+.log-open:hover { background: rgba(255,255,255,0.12); }
+#res-log { font-size: 13px; line-height: 1.5; color: var(--muted); margin: -4px 0 10px; }
+#res-log .best { color: var(--text); font-weight: 600; } #res-log .best::before { content: '★ '; color: var(--accent); }
+#btn-past-back { display: none; }
+#results.past { background: #05080c; }
+#past-close { display: none; } #results.past .results-panel { position: relative; }
+#results.past #past-close { display: block; position: absolute; top: 14px; right: 16px; } #results.past #res-headline { padding-right: 52px; }
+#results.past #btn-past-back { display: block; }
+#results.past .menu-actions button:not(#btn-past-back) { display: none; }
+#logbook { background: #05080c; overflow: hidden; }
+.log-panel { display: flex; flex-direction: column; max-height: 100%; padding: 0; }
+#log-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px 10px 26px; border-bottom: 1px solid rgba(255,255,255,0.12); }
+#log-head h2 { margin: 0; font-size: 20px; text-transform: none; letter-spacing: 0; color: #fff; }
+#log-count { flex: 1; color: var(--muted); font-size: 13px; }
+#log-close, #past-close { width: 40px; height: 36px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.3); background: none; color: #fff; font-size: 16px; cursor: pointer; }
+#log-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 14px 26px 18px; outline: none; }
+#log-msg:not(:empty) { margin-bottom: 12px; padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,176,32,0.35); background: rgba(255,176,32,0.08); font-size: 13px; }
+.log-empty { max-width: 56ch; margin: 18px 0; line-height: 1.5; color: var(--text); }
+.log-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.log-tile { padding: 9px 12px; border-radius: 10px; background: rgba(255,255,255,0.05); display: flex; flex-direction: column; min-width: 0; }
+.log-tile small, .log-tile span { color: var(--muted); font-size: 12px; } .log-tile b { font-size: 22px; font-weight: 650; margin: 1px 0; white-space: nowrap; }
+.log-middle { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 8px 28px; margin-top: 18px; }
+.log-title { display: flex; align-items: center; gap: 10px; min-height: 30px; margin-bottom: 4px; }
+.log-title h3 { margin: 0; font-size: 14px; font-weight: 650; } .log-title small { color: var(--muted); font-size: 12px; }
+.log-pick { margin-left: auto; display: flex; border: 1px solid rgba(255,255,255,0.22); border-radius: 8px; overflow: hidden; }
+.log-pick button { border: none; background: none; color: var(--muted); font-size: 12.5px; padding: 0 11px; min-height: 34px; cursor: pointer; } .log-pick button.on { background: rgba(255,255,255,0.13); color: var(--text); }
+.log-chart { position: relative; height: 158px; } .log-chart svg { display: block; touch-action: pan-y; }
+.log-chart .grid { stroke: rgba(255,255,255,0.09); } .log-chart text { fill: var(--muted); font-size: 11px; } .log-chart .last { fill: var(--text); font-size: 13px; font-weight: 700; }
+.log-chart .mean { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.log-chart .dot { fill: #4fa3ff; stroke: #0c121a; stroke-width: 2; paint-order: stroke; } .log-chart .fail { fill: none; stroke: #ff6b6b; stroke-width: 2.2; stroke-linecap: round; }
+.log-chart .hair { stroke: rgba(255,255,255,0.35); }
+.log-tip { position: absolute; padding: 6px 10px; border-radius: 8px; background: #1b2530; border: 1px solid rgba(255,255,255,0.2); font-size: 12.5px; white-space: nowrap; pointer-events: none; z-index: 2; } .log-tip small { color: var(--muted); }
+.log-key { display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--muted); font-size: 12px; margin-top: 4px; } .log-key i { display: inline-block; vertical-align: middle; margin-right: 6px; font-style: normal; }
+.k-dot { width: 8px; height: 8px; border-radius: 50%; background: #4fa3ff; } .k-line { width: 16px; height: 2px; background: var(--accent); } .k-fail::before { content: '✕'; color: #ff6b6b; font-weight: 700; }
+.log-best { width: 100%; border-collapse: collapse; font-size: 13.5px; } .log-best th { text-align: left; font-weight: 400; } .log-best tr:first-child th { color: var(--muted); font-size: 12px; padding-bottom: 2px; }
+.log-best tr:first-child th:nth-child(n+2), .log-best td { text-align: right; width: 76px; } .log-best tr:not(:first-child) > * { border-top: 1px solid rgba(255,255,255,0.09); padding: 3px 0; } .log-best .icon { margin-right: 7px; }
+.log-best td button { min-width: 48px; min-height: 32px; padding: 2px 8px; border: none; border-radius: 7px; background: none; color: var(--text); font-size: 16px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; cursor: pointer; } .log-best td button:hover:enabled { background: rgba(255,255,255,0.1); } .log-best td .none { color: var(--muted); padding-right: 8px; line-height: 32px; }
+.log-list { margin-top: 18px; }
+.log-flight { display: grid; grid-template-columns: 96px minmax(0, 1fr) 74px 150px 52px; gap: 0 14px; align-items: center; width: 100%; padding: 8px 6px; border: none; border-top: 1px solid rgba(255,255,255,0.09); background: none; color: var(--text); text-align: left; cursor: pointer; }
+.log-flight:hover:enabled { background: rgba(255,255,255,0.06); } .log-flight:disabled { cursor: default; color: var(--text); }
+.log-flight span { min-width: 0; } .log-flight b { display: block; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .log-flight small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-flight .when b { color: var(--muted); font-weight: 400; } .log-flight .down b { font-weight: 400; }
+.log-flight .score { display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; } .log-flight .score b { font-size: 18px; font-weight: 750; font-variant-numeric: tabular-nums; } .log-flight .score small { font-size: 13px; width: 11px; }
+.log-flight.fail .what small, .log-flight.fail .score b { color: #ff9b9b; }
+.log-more { width: 100%; padding: 10px; border: none; border-top: 1px solid rgba(255,255,255,0.09); background: none; color: var(--accent2); cursor: pointer; font-size: 13px; }
+.log-foot { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.12); display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; } .log-foot p { margin: 0; flex: 1 1 300px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.log-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .log-actions button { padding: 9px 13px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.25); background: none; color: var(--text); font-size: 13px; cursor: pointer; } #log-erase, #log-erase-yes { color: #ff9b9b; } .log-ask { font-size: 13px; }
+#logbook button:focus-visible, .log-open:focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
+@media (max-width: 760px) {
+  .menu-panel h1 { padding-right: 110px; }
+  .log-middle { grid-template-columns: 1fr; } .log-tiles { grid-template-columns: repeat(2, 1fr); }
+  .log-flight { grid-template-columns: 78px minmax(0, 1fr) 60px 48px; } .log-flight .down { display: none; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .log-open { top: 8px; right: 14px; padding: 5px 13px; font-size: 13px; }
+  .log-panel { padding: 0; max-width: 1000px; width: 100%; height: 100%; }
+  #log-head { padding: 7px 10px 6px 16px; } #log-head h2 { font-size: 16px; } #log-scroll { padding: 10px 16px 14px; }
+  .log-tiles { grid-template-columns: repeat(4, 1fr); gap: 8px; } .log-tile { padding: 6px 10px; } .log-tile b { font-size: 17px; } .log-tile small, .log-tile span { font-size: 11px; }
+  .log-middle { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 6px 20px; margin-top: 10px; } .log-chart { height: 136px; }
+  .log-list { margin-top: 10px; } .log-flight { grid-template-columns: 88px minmax(0, 1fr) 68px 118px 48px; gap: 0 10px; } .log-flight .down { display: block; }
+  .log-best { font-size: 12.5px; } .log-best tr:first-child th:nth-child(n+2), .log-best td { width: 58px; } .log-best .icon { margin-right: 5px; }
+  #res-log { font-size: 12px; margin: 0 0 6px; }
+}

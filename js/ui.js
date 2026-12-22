@@ -240,6 +240,8 @@ export class UI {
     $('sys-close').addEventListener('click', () => this.onPanel && this.onPanel(false));
     $('systems').addEventListener('click', (e) => { if (e.target.id === 'systems' && this.onPanel) this.onPanel(false); });
     $('btn-menu').addEventListener('click', () => this.onQuit && this.onQuit());
+    for (const id of ['btn-logbook', 'btn-res-logbook']) $(id).addEventListener('click', () => this.onLogbook && this.onLogbook(true));
+    for (const id of ['btn-past-back', 'past-close']) $(id).addEventListener('click', () => this.onLogbook && this.onLogbook(false));
     $('btn-help').addEventListener('click', () => this.onHelp && this.onHelp());
     $('school-next').addEventListener('click', () => this.schoolStep(1));
     $('school-back').addEventListener('click', () => this.schoolStep(-1));
@@ -569,14 +571,25 @@ export class UI {
     $('btn-replay').hidden = !available;
   }
 
-  showResults(res, drawMap = null) {
+  /**
+   * @param log what the logbook says of the flight just flown ({ n, lines, kept }, js/logbook.js; null: a demo)
+   * @param past a flight of the logbook looked at again: the line that says which
+   */
+  showResults(res, drawMap = null, { log = null, past = '' } = {}) {
+    $('results').classList.toggle('past', !!past);
+    const L = $('res-log'), line = (text, cls = '') => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
+    if (past) L.replaceChildren(line(past));
+    else if (log) L.replaceChildren(...log.lines.map((l) => line(l.text, l.best ? 'best' : '')), line(`Flight ${log.n} in your logbook${log.kept ? '' : ', which this browser is not keeping: save a copy'}`));
+    else L.replaceChildren(line('A flight that began as a demo is not logged.'));
     const o = $('res-outcome'); o.textContent = fmtOutcome(res.outcome); o.className = res.success ? 'ok' : 'fail';
     $('res-headline').textContent = res.headline;
     $('res-score').innerHTML = `${res.score} <small>/ 100 — grade ${res.grade}</small>`;
     const t = $('res-table'); t.innerHTML = '';
     for (const it of res.items) {
       const tr = document.createElement('tr'); tr.className = it.ok ? '' : 'bad';
-      tr.innerHTML = `<td><b>${it.label}</b><br><span class="note">${it.value}</span></td><td class="note">${it.note}</td><td class="pts">${it.max ? `${it.points} / ${it.max}` : ''}</td>`;
+      tr.innerHTML = '<td><b></b><br><span class="note"></span></td><td class="note"></td><td class="pts"></td>';
+      tr.querySelector('b').textContent = it.label; tr.querySelector('span').textContent = it.value;   // (as text: a kept debrief may come from a file)
+      tr.cells[1].textContent = it.note; tr.cells[2].textContent = it.max ? `${it.points} / ${it.max}` : '';
       t.appendChild(tr);
     }
     if (drawMap) drawMap($('res-map').getContext('2d'));
