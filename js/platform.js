@@ -136,57 +136,79 @@ export class ResolutionScaler {
     this.effectsFloor = targetMs ? Math.min(start, 1) : this.min;
     this.paced = !!targetMs; this.probe = null;
     this.acc = 0; this.n = 0; this.good = 0; this.windows = 0;this.slow=0;this.stalls=0;
-    this.work = 0;            // ms of each frame that our own thread takes, over this window
-    this.trial = null;        // the last step down, until the next window tells whether it helped
-    this.hold = 0;            // windows without another step down: fewer pixels did not help
+    this.trial = null;        // steps down whose effect is still to be seen: { ratio, avg } before them
+    this.hold = 0;            // windows left in which the resolution is left alone: fewer pixels did not help
+    this.rest = 30;           // how long the next such time is
+    this.base = 0;            // the frame time when that was found
+    this.free = this.maxCeiling;   // how sharp it may be meanwhile
   }
   reduceEffects() {
     this.world.reduceQuality();
-    this.slow = 0; this.probe = null; this.ceiling = this.maxCeiling;   // a cheaper scene may afford more pixels
+    this.slow = 0; this.probe = null; this.trial = null; this.hold = 0; this.ceiling = this.maxCeiling;   // a cheaper scene may afford more pixels
   }
-  /** @param workMs the time our own thread took for the last frame, asking for it to be drawn included */
-  frame(dtMs, active, workMs = 0) {
+  frame(dtMs, active) {
     if (!this.enabled || !active) {this.stalls=0;return;}
+    const highEffects = this.world.autoQuality && this.world.quality === 'high';
+    const filter = !!this.world.edgeFilter?.enabled && this.world.quality !== 'high';
     if(dtMs>250){
       // Ignore an isolated loading hitch, but don't stay stuck at <4 FPS.
-      if((this.world.autoQuality||this.world.edgeFilter?.enabled)&&++this.stalls>=8){this.set(this.min);this.world.reduceQuality();this.stalls=0;}
+      if((this.world.autoQuality||filter)&&++this.stalls>=8){this.set(this.min);this.world.reduceQuality();this.stalls=0;}
       return;
     }
     this.stalls=0;
-    this.acc += dtMs; this.n++; this.work += workMs;
+    this.acc += dtMs; this.n++;
     if (this.acc < 2000) return;
-    const avg = this.acc / this.n, work = this.work / this.n; this.acc = 0; this.n = 0; this.work = 0;
+    const avg = this.acc / this.n; this.acc = 0; this.n = 0;
     if (++this.windows < 2) return;                         // the first seconds compile shaders
     if (this.probe !== null) {                              // the window after a step up decides it
-      const before = this.probe; this.probe = null;
-      if (avg >= this.upMs) { this.ceiling = Math.min(this.ceiling, before); this.set(before); this.good = 0; return; }
+      const p = this.probe; this.probe = null;
+      if (p.free) {
+        if (avg > this.base * 1.1 || this.share(p, avg) > 0.25) { this.free = p.ratio; this.set(p.ratio); return; }
+        this.ceiling = Math.max(this.ceiling, this.ratio);
+      } else if (avg >= this.upMs) { this.ceiling = Math.min(this.ceiling, p.ratio); this.set(p.ratio); this.good = 0; return; }
     }
-    if (this.hold > 0) this.hold--;
-    // Did the last step down help? With our own thread as busy as before and most of the frame gone on it,
-    // the pixels are not what takes the time: give them back, and leave them for a minute.
-    if (this.trial) {
-      const t = this.trial; this.trial = null;
-      if (avg > this.downMs && work > 0.7 * this.downMs && work > 0.85 * t.work) { this.ceiling = Math.max(this.ceiling, t.ratio); this.set(t.ratio); this.hold = 30; }
-    }
-    const highEffects = this.world.autoQuality && this.world.quality === 'high';
-    const effects = highEffects || !!this.world.edgeFilter?.enabled;
     const floor = highEffects ? this.effectsFloor : this.min;
-    if (effects) {
-      this.slow = avg > this.slowMs && (this.ratio <= floor + .01 || this.hold > 0) ? this.slow + 1 : 0;
+    // Did fewer pixels help? Where something else takes the time (our own thread, the browser, the shapes)
+    // they only spoil the picture: they come back, and are left alone for a while. A display can hide the gain
+    // of one step (a frame waits for its next refresh), so two steps are tried before that is said.
+    if (this.trial) {
+      const t = this.trial, helped = avg <= (this.paced ? this.downMs : this.upMs) || this.share(t, avg) >= (t.steps < 2 ? 0.5 : 0.3);   // (one step is a small one: frames differ by as much anyway)
+      if (helped) { this.trial = null; this.rest = 30; }
+      else if (t.steps < 2 && this.ratio > floor * 1.05) { t.steps++; this.set(Math.max(floor, this.ratio * 0.85)); return; }
+      else {
+        this.trial = null;
+        if (this.ratio < t.ratio * 0.92) {
+          this.ceiling = Math.max(this.ceiling, t.ratio); this.set(t.ratio); this.good = 0;
+          this.hold = this.rest; this.rest = Math.min(240, this.rest * 2); this.base = t.avg; this.free = this.maxCeiling;
+          return;
+        }
+      }
+    }
+    if (this.hold > 0) {
+      this.hold = avg > this.base * 1.3 ? 0 : this.hold - 1;       // (much slower than then: look again)
+      // and as pixels cost nothing, more of them: each step is kept while the frames stay as they are
+      if (this.hold > 0 && !this.paced && avg >= this.upMs && this.ratio * 1.03 < this.free) {
+        this.probe = { ratio: this.ratio, avg, free: true }; this.set(Math.min(this.free, this.ratio * 1.15)); return;
+      }
+    }
+    if (highEffects || filter) {
+      this.slow = avg > this.slowMs && ((this.ratio <= floor + .01 && !this.hold) || (highEffects && this.hold > 0)) ? this.slow + 1 : 0;
       if (this.slow >= 3) { this.reduceEffects(); return; }
     }
     if (avg > this.downMs && this.ratio > floor) {          // missing the target: step down
       if (this.hold > 0) { this.good = 0; return; }
-      this.trial = { ratio: this.ratio, work };
+      this.trial = { ratio: this.ratio, avg, steps: 1 };
       this.ceiling = Math.min(this.ceiling, this.ratio * 0.95);
       this.set(Math.max(floor, this.ratio * 0.85)); this.good = 0;
     } else if (avg < this.upMs && this.ratio < this.ceiling) {   // fast for 10 s: step back up
       if (++this.good >= 5) {
-        if (this.paced) this.probe = this.ratio;            // kept only if it still makes the target
+        if (this.paced) this.probe = { ratio: this.ratio, avg };            // kept only if it still makes the target
         this.set(Math.min(this.ceiling, this.ratio * 1.1)); this.good = 0;
       }
     } else this.good = 0;
   }
+  /** How much of a frame goes with its pixels: 1 when it changed by as much as they did since `was`, 0 when it did not. */
+  share(was, avg) { return (avg / was.avg - 1) / ((this.ratio / was.ratio) ** 2 - 1); }
   set(r) { this.ratio = r; this.world.setPixelRatio(r); }
 }
 
