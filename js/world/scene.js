@@ -27,6 +27,7 @@ import {applyTaxiwayMarkings} from './airport-ground.js';
 import { makeRng } from '../physics/atmosphere.js';
 import { makeRunwayTexture, makeBlastPadTexture, makeTaxiwayTexture, makeDetailTexture, makeCloudTexture } from './textures.js';
 import { AirfieldLights } from './lights.js';
+import { LandingLightPool } from './night-lights.js';
 import { Atmosphere, SKY_GLSL, installHaze, sceneColor } from './sky.js';
 import { Cumulus } from './clouds.js';
 import { Rain } from './rain.js';
@@ -122,6 +123,8 @@ export const TOD = {
   // bloom: the glow's strength (high tier); less at night, when the runway's lights would merge.
   day: { sun: [-0.12, 0.42, -0.90], turbidity: 2.0, rayleigh: 2.5, scale: 0.1, sunIrr: 7.0, sunWhite: 0.2, cockpitEnv: 0.7, fill: 1.2, lights: 0.8, stars: 0, exposure: 1.6, cabin: 0.72, bloom: 0.45 },
   dusk: { sun: [-0.85, 0.12, 0.5], turbidity: 4, rayleigh: 2.5, scale: 0.1, sunIrr: 5.0, sunWhite: 0.2, cockpitEnv: 0.3, fill: 0.5, lights: 2.5, stars: 0.3, exposure: 1.0, cabin: 0.85, bloom: 0.4 },
+  // sunset: 6° up in the west, a little right of the runway: ahead on runway 27, behind on 09
+  sunset: { sun: [-0.85, 0.125, -0.51], turbidity: 3, rayleigh: 2.3, scale: 0.1, sunIrr: 5.5, sunWhite: 0.26, cockpitEnv: 0.45, fill: 0.7, lights: 1.3, stars: 0, sky: 1.9, exposure: 1.3, cabin: 0.8, bloom: 0.5 },
   night: { sun: [0.3, -0.4, 0.5], moon: [0.35, 0.55, -0.45], turbidity: 3, rayleigh: 2.5, scale: 0.1, sunIrr: 0, sunWhite: 1, cockpitEnv: 1, fill: 0.02, lights: 3, stars: 1, nightZenith: 0x03060f, nightHorizon: 0x111a2a, exposure: 1.0, cabin: 0.85, bloom: 0.12 },
 };
 
@@ -182,6 +185,7 @@ export class World {
     this.townLightEntries = [];
     this.buildAirport();
     this.lights = new AirfieldLights(this.scene, this.townLightEntries, this.atmo);
+    this.lightPool = new LandingLightPool(this.scene);
     this.buildWeather();
     this.sceneryJobs.push(()=>loadParkedAircraft(this));
     this.assetsReady = Promise.allSettled(this.assetJobs).then(results => {
@@ -206,7 +210,7 @@ export class World {
       const results=await Promise.allSettled(this.sceneryJobs.map(job=>Promise.resolve().then(job).finally(()=>progress.done++)));
       this.assetErrors.push(...results.filter(r=>r.status==='rejected').map(r=>String(r.reason)));
       if(this.sun.castShadow)this.sun.shadow.needsUpdate=true;
-      const tod=this.night?'night':this.scenario?.timeOfDay;
+      const tod=this.tod;
       for(const m of this.approachBuildings?.materials||[])m.emissiveIntensity=tod==='night'?.55:tod==='dusk'?.2:0;
       this.approachBuildings?.updateShadows();
     })();
@@ -549,13 +553,14 @@ export class World {
   }
 
   // ------------------------------------------------------------------ scenario
-  applyScenario(scenario, night = false) {
+  /** @param dusk a clear evening instead of the scenario's own time of day (the storm has its own dusk) */
+  applyScenario(scenario, night = false, dusk = false) {
     this.lights.useRunway(RUNWAY.dir);
     this.scenario = scenario;
     this.night = night;
-    const tod = night ? 'night' : scenario.timeOfDay;
-    this.tod = tod;
-    const P = TOD[tod];
+    const evening = dusk && !night && scenario.id !== 'storm', tod = night ? 'night' : evening ? 'dusk' : scenario.timeOfDay;
+    this.tod = tod; this.evening = evening;
+    const P = evening ? TOD.sunset : TOD[tod];
     const storm = scenario.id === 'storm';
     this.visibility = scenario.visibility;
     this.cloudBase = scenario.cloudBase * 0.3048;
@@ -579,7 +584,7 @@ export class World {
     const sunColor = new THREE.Color(1, 1, 1).lerp(sl.color, 1 - P.sunWhite);
     let sunI = P.sunIrr * sl.strength;
     const lightDir = sunDir.clone();
-    if (tod === 'night') { lightDir.set(...P.moon).normalize(); sunColor.set(0x9fb4d8); sunI = 0.35; }
+    if (tod === 'night') { lightDir.set(...P.moon).normalize(); sunColor.set(0x9fb4d8); sunI = 0.5; }
     this.sunColor = sunColor; this.sunI = sunI; this.lightDir = lightDir;
     this.sun.color.copy(sunColor);
     this.cockpitSun.color.copy(sunColor);
@@ -614,6 +619,9 @@ export class World {
     this.cabinEnvironment?.reset();
     this.cabinOutdoorIntensity=P.cockpitEnv;
     this.cockpitScene.environmentRotation.set(0,0,0);
+    // a low sun catches every bump of a normal map: pale gravel would shine like water
+    if (this.gravel) { const bumps = lightDir.y < 0.2 ? 0.08 : 0.55; this.gravel.normalScale.set(bumps, bumps); this.gravel.color.set(lightDir.y < 0.2 ? 0x8d8880 : 0xc9c4ba); }
+    this.scene.environmentIntensity = P.sky || 1;      // (by the time the sun is low the eye sees by the sky)
     this.cockpitScene.environmentIntensity = P.cockpitEnv;
     this.cockpitFill.intensity = P.fill * (storm ? 0.6 : 1);
     // exposure: under an overcast the ground has a fraction of the light and the eye opens up
@@ -794,6 +802,7 @@ export class World {
     }
     // airfield lights
     this.lights.update(dt, eye, density, this.daylight, this.renderer.getPixelRatio());
+    this.nightLights?.update(this.daylight, eye);
   }
 
   render() {

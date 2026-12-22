@@ -19,7 +19,7 @@ export function flightDate(id, long = false, now = new Date()) {
 }
 export function flightTime(secs) { const m = Math.round(secs / 60), h = Math.floor(m / 60); return h ? `${h} h ${m % 60} min` : `${m} min`; }
 /** A flight in one line, for its debrief: number, date, what was flown and in what. */
-export const flightLine = (e, n) => [`Flight ${n}`, flightDate(e.id, true), flightName(e), SCENARIOS[e.wx].name, `runway ${e.rwy}`, e.night && 'night', ...flightTags(e)].filter(Boolean).join(' · ');
+export const flightLine = (e, n) => [`Flight ${n}`, flightDate(e.id, true), flightName(e), SCENARIOS[e.wx].name, `runway ${e.rwy}`, e.night && 'night', e.dusk && 'sunset', ...flightTags(e)].filter(Boolean).join(' · ');
 
 export class LogbookView {
   /** @param onOpen (entry, number) a flight chosen; onClose () the ✕ */
@@ -104,7 +104,7 @@ export class LogbookView {
       const b = el('button', `log-flight${e.ok ? '' : ' fail'}`,
         el('span', 'when', el('b', '', String(i + 1)), el('small', '', flightDate(e.id))),
         el('span', 'what', el('b', '', flightName(e)), el('small', '', line[0] ? line[0].toUpperCase() + line.slice(1) : '')),
-        el('span', 'wx', el('b', '', `${s.icon}${e.night ? ' 🌙' : ''}`), el('small', '', `Runway ${e.rwy}`)),
+        el('span', 'wx', el('b', '', `${s.icon}${e.night ? ' 🌙' : e.dusk ? ' 🌇' : ''}`), el('small', '', `Runway ${e.rwy}`)),
         el('span', 'down', down ? el('b', '', `${e.sink} fpm`) : '', down && Number.isFinite(e.dist) ? el('small', '', e.dist < 0 ? `${-e.dist} m short` : `touchdown at ${e.dist} m`) : ''),
         el('span', 'score', el('b', '', String(e.score)), el('small', '', e.grade)));
       b.type = 'button'; b.disabled = !e.deb;

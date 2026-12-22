@@ -209,7 +209,7 @@ export class UI {
       startId: this.selection.start,
       runway: this.runway,
       invertPitch: $('opt-invert').checked,
-      night: $('opt-night').checked,
+      night: $('opt-night').checked, dusk: $('opt-dusk').checked,
       weightKg: parseInt($('opt-weight').value, 10),
       failure: $('opt-failure').value,
       wholeFlight: after !== 'takeoff',
@@ -235,6 +235,8 @@ export class UI {
     $('chart-canvas').addEventListener('click', () => $('chart').classList.toggle('zoom'));
     $('btn-again').addEventListener('click', () => this.onAgain && this.onAgain());
     $('btn-replay').addEventListener('click', () => this.onReplay && this.onReplay());
+    // one or the other
+    for (const [id, other] of [['opt-night', 'opt-dusk'], ['opt-dusk', 'opt-night']]) $(id).addEventListener('change', () => { if ($(id).checked) $(other).checked = false; });
     $('btn-step').addEventListener('click', (e) => { e.target.blur(); if (this.onStep) this.onStep(); });
     $('btn-panel').addEventListener('click', (e) => { e.target.blur(); if (this.onPanel) this.onPanel(true); });
     $('sys-close').addEventListener('click', () => this.onPanel && this.onPanel(false));

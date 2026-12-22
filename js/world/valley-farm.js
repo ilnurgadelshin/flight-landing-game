@@ -150,7 +150,7 @@ export async function loadValleyFarm(world,buildings){
    farTriangles+=geometry.index.count/3;farGroup.add(mesh);
   }
   group.add(farGroup);
-  const yardMaterial=new THREE.MeshStandardMaterial({map:maps[0].value,normalMap:maps[1].value,roughnessMap:maps[2].value,
+  const yardMaterial=new THREE.MeshStandardMaterial({map:maps[0].value,normalMap:maps[1].value,   // (dull all over: its gloss map mirrored a low sun like water)
    normalScale:new THREE.Vector2(.55,.55),roughness:1,vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   yardMaterial.onBeforeCompile=shader=>{
    THREE.Material.prototype.onBeforeCompile.call(yardMaterial,shader);
@@ -158,6 +158,7 @@ export async function loadValleyFarm(world,buildings){
    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vSiteAlpha;').replace('#include <alphamap_fragment>','#include <alphamap_fragment>\ndiffuseColor.a*=smoothstep(0.,1.,vSiteAlpha);if(diffuseColor.a<.005)discard;');
   };
   yardMaterial.customProgramCacheKey=()=> 'valley-yard-v1';
+  yardMaterial.color.set(0xc9c4ba);world.gravel=yardMaterial;
   const yard=new THREE.Mesh(yardGeometry(ground,replaces),yardMaterial);yard.name='Valley farm gravel yard';yard.receiveShadow=true;yard.renderOrder=-1;yard.userData.sceneryPart='farm-yard';group.add(yard);
   const wood=[...batches.values()].flatMap(batch=>[...batch.keys()]).find(m=>m.name.startsWith('Weathered timber'));
   const surfaces=siteMaterials(world,yardMaterial),sites=[siteData,...extension.sites].map(data=>buildValleySite(world,data,surfaces,wood));

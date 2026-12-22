@@ -566,3 +566,5 @@ h2 .h2-opt { text-transform: none; letter-spacing: 0; font-size: 13px; display: 
 /* the frame rate and what it is made of (?stats, js/platform.js FrameStats) */
 #frame-stats { position: fixed; left: 50%; bottom: calc(var(--sab) + 2px); transform: translateX(-50%); z-index: 50; padding: 3px 9px; border-radius: 6px; background: rgba(0,0,0,0.72); color: #9dffb0; font: 11px/1.4 "DejaVu Sans Mono", Menlo, Consolas, monospace; white-space: nowrap; pointer-events: none; }
 #frame-stats:empty { display: none; }
+/* runway, sunset and night in one row beside the heading on a phone too */
+body.touch .h2-opts { gap: 9px; } body.touch .h2-opt { gap: 4px; letter-spacing: 0; } body.touch .h2-opt select { max-width: 96px; padding-left: 5px; padding-right: 16px; } body.touch .h2-opt input[type="checkbox"] { margin: 0 1px; }

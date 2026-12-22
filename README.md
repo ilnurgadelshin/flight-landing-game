@@ -934,6 +934,11 @@ The visual assets are bundled locally and need no map service, account or API ke
   site assets fail to load.
   Two imagery-checked valley roads use public-domain Census centerlines, terrain-following
   pavement and roadside markers. Woodland crowns leave clearance around buildings and roads.
+- **Night and evening** (`js/world/night-lights.js`): lamps at the real houses, farms and streets of the valley and in
+  18 towns of the region at their real places (8,000 points in one draw call, most of them on at dusk), the glow of the
+  larger towns, and the landing lights, which brighten what lies on the ground ahead instead of painting over it (good
+  graphics only). **Sunset** in the menu puts the sun 7° up in the west in any weather but the storm, which has its
+  own evening.
 - **Paved ground** (`js/world/pavement.js`) has the grain of a scan, paving joints, sealed cracks, repairs, worn
   paint and oil, and the aprons are concrete slabs, all in metres and from one seamless map drawn at the start.
   The scans of asphalt and grass give only their grain: their own colours (purple, and more red than green) are
