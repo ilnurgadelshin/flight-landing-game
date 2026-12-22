@@ -8,7 +8,7 @@
 // reader (displays, GPWS, grading, the test pilot) finds these fields in the same state object.
 import { AIRCRAFT as AC, RUNWAY, DEG } from './config.js';
 import { TERRAIN } from './physics/terrain.js';
-import { ils27 } from './nav.js';
+import { ilsSignals } from './nav.js';
 
 /** Vref for the flap lever position (kts): the approach speed is Vref + 5. */
 export function referenceSpeed(flapIndex, mass = AC.mass) {
@@ -19,19 +19,18 @@ export function referenceSpeed(flapIndex, mass = AC.mass) {
 
 /**
  * Add the approach geometry to a published aircraft state (in place). The landing direction
- * follows the heading: within 90° of 270 it is runway 27, otherwise 09.
+ * follows the heading: within 90° of the runway in use's it is that one, otherwise the other.
  */
 export function deriveApproach(st, runway = RUNWAY) {
   const rwyHdg = runway.headingDeg * DEG;
   let dHdg = st.heading - rwyHdg; while (dHdg > Math.PI) dHdg -= 2 * Math.PI; while (dHdg < -Math.PI) dHdg += 2 * Math.PI;
-  const landingWest = Math.abs(dHdg) <= Math.PI / 2;
-  st.landingDirection = landingWest ? runway.ident : runway.reciprocal;
-  const thresholdX = landingWest ? runway.thresholdX : -runway.thresholdX;
-  st.alongRunway = landingWest ? (thresholdX - st.x) : (st.x - thresholdX); // + past the threshold
+  const inUse = Math.abs(dHdg) <= Math.PI / 2, dir = (runway.dir || 1) * (inUse ? 1 : -1);   // + landing to the west
+  st.landingDirection = inUse ? runway.ident : runway.reciprocal;
+  st.alongRunway = Math.abs(runway.thresholdX) - dir * st.x;   // + past the threshold
   st.distFromThreshold = st.alongRunway;
   st.distToThreshold = -st.alongRunway;
-  st.lateralOffset = landingWest ? -st.z : st.z;  // + = right of the centreline
-  const dirHdg = landingWest ? rwyHdg : rwyHdg - Math.PI;
+  st.lateralOffset = -dir * st.z;                         // + = right of the centreline
+  const dirHdg = inUse ? rwyHdg : rwyHdg - Math.PI;
   let crab = st.heading - dirHdg; while (crab > Math.PI) crab -= 2 * Math.PI; while (crab < -Math.PI) crab += 2 * Math.PI;
   st.crabDeg = crab / DEG;
   // ILS-like deviations
@@ -47,9 +46,9 @@ export function deriveApproach(st, runway = RUNWAY) {
   st.onRunwayStrip = Math.abs(st.z) <= runway.width / 2 && Math.abs(st.x) <= runway.length / 2;
   st.beyondRunwayEnd = st.alongRunway > runway.length;
   st.vref = referenceSpeed(st.flapIndex, st.mass);
-  // what the ILS 27 receivers show, wherever the aircraft is (the displays read these; the fields
+  // what the ILS receivers show, wherever the aircraft is (the displays read these; the fields
   // above follow the landing direction for the rules)
-  st.ils = runway === RUNWAY ? ils27(st) : null;
+  st.ils = runway === RUNWAY ? ilsSignals(st) : null;
   return st;
 }
 

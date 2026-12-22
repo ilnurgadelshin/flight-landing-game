@@ -1,4 +1,4 @@
-// The approach chart for ILS 27, as a pilot's electronic flight bag shows it: the plan view (north
+// The approach chart for the ILS of the runway in use, as a pilot's electronic flight bag shows it: the plan view (north
 // up) with the aircraft's own position on it, the profile with the aircraft's height against the
 // glidepath, the glideslope and descent-rate tables, the minimums and the missed approach.
 // Everything comes from js/nav.js, so the chart, the navigation display and the autoland's missed
@@ -6,34 +6,39 @@
 //
 // chartModel() is pure (state in, shapes in a 1200 × 800 canvas out; test/nav.test.mjs); drawChart()
 // paints them. The fixed parts are computed once; only the own-ship changes from frame to frame.
-import { RUNWAY, NM, FT, DEG } from './config.js';
+import { RUNWAY, NM, FT, DEG, onRunway } from './config.js';
 import { TERRAIN } from './physics/terrain.js';
-import { AIRPORT, ILS27, FIXES, MISSED, MSA_FT, MISSED_TURN_NM, glidepathFt, glidepathDistNm, onCentreline, missedPath, circuitPath } from './nav.js';
+import { AIRPORT, ILS, FIXES, MISSED, MSA_FT, MISSED_TURN_NM, glidepathFt, glidepathDistNm, onCentreline, missedPath, circuitPath } from './nav.js';
 
 export const CW = 1200, CH = 800;
 /** The plan view: its box on the canvas and the world it shows (m; x east, z south), the same scale both ways. */
-export const PLAN = { x: 16, y: 112, w: 700, h: 460, west: RUNWAY.thresholdX - 7 * NM, east: RUNWAY.thresholdX + 15 * NM, north: -5 * NM };
-PLAN.south = PLAN.north + (PLAN.east - PLAN.west) * PLAN.h / PLAN.w;
+export const PLAN = { x: 16, y: 112, w: 700, h: 460, west: 0, east: 0, north: 0, south: 0 };
 /** The profile: its box and the distances (nm before the threshold, − past it) and heights (ft) it shows. */
 export const PROFILE = { x: 732, y: 112, w: 452, h: 290, farNm: 15, nearNm: -3, topFt: 4000 };
 
-const thrX = RUNWAY.thresholdX;
+let fixed = null;
+onRunway(() => {
+  // the approach's side 15 nm out, the other 7; the circuit's side deeper than the other (5 nm)
+  const T = RUNWAY.thresholdX, tall = 22 * NM * PLAN.h / PLAN.w;
+  Object.assign(PLAN, RUNWAY.dir > 0 ? { west: T - 7 * NM, east: T + 15 * NM, north: -5 * NM, south: -5 * NM + tall } : { west: T - 15 * NM, east: T + 7 * NM, north: 5 * NM - tall, south: 5 * NM });
+  fixed = null;
+});
 /** Plan view: world (x, z) → canvas px. */
 export function toPlan(x, z) {
   return { x: PLAN.x + (x - PLAN.west) / (PLAN.east - PLAN.west) * PLAN.w, y: PLAN.y + (z - PLAN.north) / (PLAN.south - PLAN.north) * PLAN.h };
 }
-/** Profile: distance before the threshold (nm), height (ft) → canvas px. The runway is on the left, as on the plan. */
+/** Profile: distance before the threshold (nm), height (ft) → canvas px. The approach comes from the side it does on the plan. */
 export function toProfile(distNm, altFt) {
-  return { x: PROFILE.x + (distNm - PROFILE.nearNm) / (PROFILE.farNm - PROFILE.nearNm) * PROFILE.w, y: PROFILE.y + PROFILE.h - Math.max(0, altFt) / PROFILE.topFt * PROFILE.h };
+  const f = (distNm - PROFILE.nearNm) / (PROFILE.farNm - PROFILE.nearNm);
+  return { x: PROFILE.x + (RUNWAY.dir > 0 ? f : 1 - f) * PROFILE.w, y: PROFILE.y + PROFILE.h - Math.max(0, altFt) / PROFILE.topFt * PROFILE.h };
 }
 const inPlan = (p) => p.x >= PLAN.x && p.x <= PLAN.x + PLAN.w && p.y >= PLAN.y && p.y <= PLAN.y + PLAN.h;
 const inProfile = (p) => p.x >= PROFILE.x && p.x <= PROFILE.x + PROFILE.w && p.y >= PROFILE.y - 1 && p.y <= PROFILE.y + PROFILE.h + 1;
 
-let fixed = null;
-/** The chart's fixed content (the same for every flight). */
+/** The chart's fixed content (the same for every flight to a runway). */
 export function chartStatic() {
   if (fixed) return fixed;
-  const L = RUNWAY.length, W = RUNWAY.width, far = thrX - L;
+  const L = RUNWAY.length, W = RUNWAY.width, thrX = RUNWAY.thresholdX, far = -thrX, edge = RUNWAY.dir > 0 ? PLAN.east : PLAN.west;   // (edge: where the approach enters the plan)
   const fixes = FIXES.filter((f) => f.role !== 'THR');
   const M = MISSED;
   // the missed approach: straight ahead to 2000 ft, a left turn onto 180 climbing to 3000, then
@@ -41,16 +46,16 @@ export function chartStatic() {
   const missed = missedPath(), turn = missed[1], south = missed[missed.length - 1], circuit = circuitPath();
   fixed = {
     header: {
-      ident: AIRPORT.ident, name: AIRPORT.name.toUpperCase(), title: `ILS RWY ${Math.round(RUNWAY.headingDeg / 10)}`,
-      boxes: [['LOC', `${ILS27.ident} ${ILS27.freq}`], ['FINAL CRS', `${String(ILS27.courseDeg).padStart(3, '0')}°`], ['GS', `${ILS27.gsDeg.toFixed(2)}°`],
+      ident: AIRPORT.ident, name: AIRPORT.name.toUpperCase(), title: `ILS RWY ${RUNWAY.ident}`,
+      boxes: [['LOC', `${ILS.ident} ${ILS.freq}`], ['FINAL CRS', `${String(ILS.courseDeg).padStart(3, '0')}°`], ['GS', `${ILS.gsDeg.toFixed(2)}°`],
         ['TCH', `${Math.round(glidepathFt(0) / 5) * 5}'`], ['APT ELEV', `${Math.round(AIRPORT.elevationFt)}'`], ['MSA 25 NM', `${MSA_FT}'`]],
     },
     plan: {
       runway: [[thrX, -W / 2], [far, -W / 2], [far, W / 2], [thrX, W / 2]].map(([x, z]) => toPlan(x, z)),
       airport: Object.assign(toPlan(0, 0), { name: AIRPORT.ident }),
-      final: [toPlan(PLAN.east, 0), toPlan(thrX, 0)],
+      final: [toPlan(edge, 0), toPlan(thrX, 0)],
       fixes: fixes.map((f) => Object.assign(toPlan(onCentreline(f.distNm).x, 0), { name: f.name, role: f.role, altFt: f.altFt, dme: f.distNm })),
-      haven: Object.assign(toPlan(PLAN.east, 0), { text: `${FIXES[0].name} (${FIXES[0].role}) D${FIXES[0].distNm.toFixed(1)} ${FIXES[0].altFt}` }),
+      haven: Object.assign(toPlan(edge, 0), { text: `${FIXES[0].name} (${FIXES[0].role}) D${FIXES[0].distNm.toFixed(1)} ${FIXES[0].altFt}` }),
       missed: missed.map((p) => toPlan(p.x, p.z)),
       turn: Object.assign(toPlan(turn.x, 0), { text: `${M.turnAltFt}` }),
       missedEnd: Object.assign(toPlan(south.x, south.z), { text: `${String(M.headings.crosswind).padStart(3, '0')}° ${M.altFt}` }),
@@ -61,20 +66,20 @@ export function chartStatic() {
       level: [toProfile(PROFILE.farNm, FIXES[1].altFt), toProfile(FIXES[2].distNm, FIXES[2].altFt)],
       glide: [toProfile(FIXES[2].distNm, glidepathFt(FIXES[2].distNm)), toProfile(0, glidepathFt(0))],
       fixes: fixes.filter((f) => f.distNm <= PROFILE.farNm).map((f) => Object.assign(toProfile(f.distNm, f.altFt), { name: f.name, role: f.role, altFt: f.altFt, dme: f.distNm })),
-      da: Object.assign(toProfile(glidepathDistNm(ILS27.daFt), ILS27.daFt), { text: `DA ${ILS27.daFt}'`, distNm: glidepathDistNm(ILS27.daFt) }),
+      da: Object.assign(toProfile(glidepathDistNm(ILS.daFt), ILS.daFt), { text: `DA ${ILS.daFt}'`, distNm: glidepathDistNm(ILS.daFt) }),
       runway: [toProfile(0, 0), toProfile(-L / NM, 0)],
-      missed: Object.assign([toProfile(glidepathDistNm(ILS27.daFt), ILS27.daFt), toProfile(-MISSED_TURN_NM, M.turnAltFt)], { text: `${M.turnAltFt}  LT ${String(M.headings.crosswind).padStart(3, '0')}°` }),
+      missed: Object.assign([toProfile(glidepathDistNm(ILS.daFt), ILS.daFt), toProfile(-MISSED_TURN_NM, M.turnAltFt)], { text: `${M.turnAltFt}  LT ${String(M.headings.crosswind).padStart(3, '0')}°` }),
       terrain: (() => {
         const pts = [];
-        for (let d = PROFILE.nearNm; d <= PROFILE.farNm + 1e-6; d += 0.25) pts.push(toProfile(d, TERRAIN.heightAt(thrX + d * NM, 0) / FT));
+        for (let d = PROFILE.nearNm; d <= PROFILE.farNm + 1e-6; d += 0.25) pts.push(toProfile(d, TERRAIN.heightAt(onCentreline(d).x, 0) / FT));
         return pts;
       })(),
       ticks: Array.from({ length: PROFILE.farNm - PROFILE.nearNm + 1 }, (_, i) => PROFILE.nearNm + i).map((d) => ({ d, x: toProfile(d, 0).x })),
     },
     // the glideslope check (height over the threshold at each DME) and the descent rate for a ground speed
     gsTable: [7, 6, 5, 4, 3, 2].map((d) => ({ dme: d, altFt: Math.round(glidepathFt(d) / 10) * 10 })),
-    rodTable: [120, 140, 160, 180].map((gs) => ({ gs, fpm: Math.round(gs * NM / 60 * Math.tan(ILS27.gsDeg * DEG) / FT / 10) * 10 })),
-    minima: { title: 'ILS CAT I', lines: [`DA(H) ${ILS27.daFt}'  (${Math.round(ILS27.daFt - AIRPORT.elevationFt)}')`, 'RVR 550 m', 'Circling: not authorised'] },
+    rodTable: [120, 140, 160, 180].map((gs) => ({ gs, fpm: Math.round(gs * NM / 60 * Math.tan(ILS.gsDeg * DEG) / FT / 10) * 10 })),
+    minima: { title: 'ILS CAT I', lines: [`DA(H) ${ILS.daFt}'  (${Math.round(ILS.daFt - AIRPORT.elevationFt)}')`, 'RVR 550 m', 'Circling: not authorised'] },
     missedText: M.text,
     notes: ['Fictional airport and chart for this simulator.', 'Not for real-world navigation.'],
   };
@@ -89,7 +94,7 @@ export function chartStatic() {
 export function chartModel(st) {
   const m = Object.assign({}, chartStatic());
   const p = toPlan(st.x, st.z);
-  const distNm = (st.x - thrX) / NM, altFt = (st.alt - RUNWAY.elevation) / FT;
+  const distNm = RUNWAY.dir * (st.x - RUNWAY.thresholdX) / NM, altFt = (st.alt - RUNWAY.elevation) / FT;
   const q = toProfile(distNm, altFt);
   m.own = {
     plan: { x: p.x, y: p.y, rot: ((st.track / DEG) % 360 + 360) % 360, inside: inPlan(p) },
@@ -131,6 +136,7 @@ function ownShip(g, x, y, rot, s = 1) {
 
 /** Paint a chart model on a 1200 × 800 canvas context. */
 export function drawChart(g, m) {
+  const D = RUNWAY.dir, outward = D > 0 ? 'left' : 'right', inward = D > 0 ? 'right' : 'left';   // (text that runs away from the runway, and towards it)
   g.save();
   g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, CW, CH);
   g.lineCap = 'round'; g.lineJoin = 'round';
@@ -160,9 +166,9 @@ export function drawChart(g, m) {
   g.fillText('radar vectors (typical)', mid.x, mid.y);
   // the final approach course (bold, with the course) and the missed approach (dashed)
   g.strokeStyle = INK; g.lineWidth = 4; poly(g, P.final); g.stroke();
-  g.fillStyle = INK; arrowHead(g, P.final[0], { x: P.final[1].x + 30, y: P.final[1].y }, 18);
+  g.fillStyle = INK; arrowHead(g, P.final[0], { x: P.final[1].x + 30 * D, y: P.final[1].y }, 18);
   g.font = font(18); g.textBaseline = 'bottom'; g.textAlign = 'center';
-  g.fillText(`${String(ILS27.courseDeg).padStart(3, '0')}°`, (P.fixes[2].x + P.runway[0].x) / 2, P.final[0].y - 8);
+  g.fillText(`${String(ILS.courseDeg).padStart(3, '0')}°`, (P.fixes[2].x + P.runway[0].x) / 2, P.final[0].y - 8);
   g.lineWidth = 2.5; g.setLineDash([12, 8]); poly(g, P.missed); g.stroke(); g.setLineDash([]);
   arrowHead(g, P.missed[P.missed.length - 2], P.missed[P.missed.length - 1], 14);
   g.font = font(16); g.textAlign = 'left'; g.textBaseline = 'bottom';
@@ -171,17 +177,17 @@ export function drawChart(g, m) {
   // the runway and the airport
   g.fillStyle = INK; poly(g, P.runway); g.closePath(); g.fill();
   g.strokeStyle = INK; g.lineWidth = 7; g.lineCap = 'butt'; poly(g, [P.runway[0], P.runway[1]]); g.stroke(); g.lineCap = 'round';
-  g.font = font(16); g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(`RWY ${Math.round(RUNWAY.headingDeg / 10)}`, (P.runway[0].x + P.runway[1].x) / 2, P.runway[0].y + 14);
+  g.font = font(16); g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(`RWY ${RUNWAY.ident}`, (P.runway[0].x + P.runway[1].x) / 2, P.runway[0].y + 14);
   // the fixes: a triangle, the name, the altitude and the DME
   for (const f of P.fixes) {
     g.fillStyle = f.role === 'FAP' ? '#fff' : INK; g.strokeStyle = INK; g.lineWidth = 2;
     g.beginPath(); g.moveTo(f.x, f.y - 10); g.lineTo(f.x + 9, f.y + 7); g.lineTo(f.x - 9, f.y + 7); g.closePath(); g.fill(); g.stroke();
     g.fillStyle = INK; g.textAlign = 'center'; g.font = font(16); g.textBaseline = 'top';
     g.fillText(f.name, f.x, f.y + 14);
-    g.font = font(14, false); g.fillText(`D${f.dme.toFixed(1)} ${ILS27.ident}`, f.x, f.y + 34);
+    g.font = font(14, false); g.fillText(`D${f.dme.toFixed(1)} ${ILS.ident}`, f.x, f.y + 34);
     g.textBaseline = 'bottom'; g.font = font(15); g.fillText(`${f.role} ${f.altFt}`, f.x, f.y - 14);
   }
-  g.textAlign = 'right'; g.textBaseline = 'top'; g.font = font(14); g.fillText(`from ${P.haven.text}`, P.haven.x - 8, P.haven.y + 58);
+  g.textAlign = inward; g.textBaseline = 'top'; g.font = font(14); g.fillText(`from ${P.haven.text}`, P.haven.x - 8 * D, P.haven.y + 58);
   // north and the scale
   g.textAlign = 'center'; g.textBaseline = 'top'; g.font = font(18); g.fillText('N', PLAN.x + PLAN.w - 26, PLAN.y + 8);
   g.lineWidth = 2; g.beginPath(); g.moveTo(PLAN.x + PLAN.w - 26, PLAN.y + 54); g.lineTo(PLAN.x + PLAN.w - 26, PLAN.y + 30); g.stroke();
@@ -203,16 +209,16 @@ export function drawChart(g, m) {
   g.lineWidth = 4; poly(g, F.glide); g.stroke();
   g.lineWidth = 2.5; g.setLineDash([12, 8]); poly(g, F.missed); g.stroke(); g.setLineDash([]);
   g.fillStyle = INK; arrowHead(g, F.missed[0], F.missed[1], 12);
-  g.font = font(13); g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(F.missed.text, F.missed[1].x + 2, F.missed[1].y + 4);
+  g.font = font(13); g.textAlign = outward; g.textBaseline = 'top'; g.fillText(F.missed.text, F.missed[1].x + 2 * D, F.missed[1].y + 4);
   for (const f of F.fixes) {
     g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.moveTo(f.x, PR.y + 24); g.lineTo(f.x, PR.y + PR.h); g.stroke();
     g.fillStyle = INK; g.font = font(15); g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(f.name, f.x, PR.y + 4);
-    g.font = font(13, false); g.textBaseline = 'bottom'; g.fillText(`${f.altFt}`, f.x + (f.role === 'FAP' ? 24 : -24), f.y - 6);
+    g.font = font(13, false); g.textBaseline = 'bottom'; g.fillText(`${f.altFt}`, f.x + (f.role === 'FAP' ? 24 : -24) * D, f.y - 6);
   }
   g.fillStyle = BLUE; g.beginPath(); g.arc(F.da.x, F.da.y, 5, 0, 2 * Math.PI); g.fill();
-  g.font = font(14); g.textAlign = 'left'; g.textBaseline = 'bottom'; g.fillText(F.da.text, F.da.x + 8, F.da.y - 4);
+  g.font = font(14); g.textAlign = outward; g.textBaseline = 'bottom'; g.fillText(F.da.text, F.da.x + 8 * D, F.da.y - 4);
   g.fillStyle = INK; g.font = font(14); g.textAlign = 'center';
-  g.fillText(`GS ${ILS27.gsDeg.toFixed(2)}°`, (F.glide[0].x + F.glide[1].x) / 2 + 30, (F.glide[0].y + F.glide[1].y) / 2 - 6);
+  g.fillText(`GS ${ILS.gsDeg.toFixed(2)}°`, (F.glide[0].x + F.glide[1].x) / 2 + 46 * D, (F.glide[0].y + F.glide[1].y) / 2 - 6);
   if (m.own && m.own.profile) {
     g.fillStyle = OWN; g.strokeStyle = '#fff'; g.lineWidth = 2;
     g.beginPath(); g.arc(m.own.profile.x, m.own.profile.y, 8, 0, 2 * Math.PI); g.fill(); g.stroke();

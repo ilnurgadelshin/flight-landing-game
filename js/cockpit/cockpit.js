@@ -4,7 +4,7 @@
 // Everything lives in a group attached to the aircraft body; the camera sits
 // at the captain's design eye point.
 import * as THREE from 'three';
-import { AIRCRAFT as AC, DEG } from '../config.js';
+import { AIRCRAFT as AC, RUNWAY, DEG } from '../config.js';
 import { PFD, ND, UpperDU, LowerDU, displayMaterial, makeMCPTexture, makePanelTexture, makeOverheadTexture } from './instruments.js';
 import { surfaceGrain, rounded, detailFlightDeck } from './finish.js';
 import { ND_RANGES } from '../nd.js';
@@ -454,7 +454,7 @@ export class Cockpit {
     if (this.frame % 3 === 0) this.standby.draw(st);
     // MCP windows: what the autoland has selected; flown by hand, the speed for the flap setting,
     // the runway heading and the missed-approach altitude
-    const mcp = extra.mcp || { spd: commandSpeed(input, st), hdg: 270, alt: 3000 };
+    const mcp = extra.mcp || { spd: commandSpeed(input, st), hdg: RUNWAY.headingDeg, alt: 3000 };
     const mcpKey = `${mcp.spd}|${mcp.hdg}|${mcp.alt}`;
     if (mcpKey !== this._mcpKey) { this._mcpKey = mcpKey; this.mcp = mcp; this.mcpTex.userData.draw({ ias: String(mcp.spd), hdg: String(mcp.hdg % 360).padStart(3, '0'), alt: String(mcp.alt), vs: '' }); }
     if (this.frame % 2 === 0) this.nd.draw(st, extra.efis, extra.nd);

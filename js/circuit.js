@@ -16,10 +16,10 @@ export class CircuitGuide {
     const H = MISSED.headings, alt = MISSED.altFt;
     return {
       crosswind: `TURN LEFT HEADING ${H.crosswind}, CLIMB AND MAINTAIN ${alt}`,
-      downwind: `TURN LEFT HEADING 0${H.downwind}, MAINTAIN ${alt}, ${MISSED.speedKts} KNOTS`,
+      downwind: `TURN LEFT HEADING ${String(H.downwind).padStart(3, '0')}, MAINTAIN ${alt}, ${MISSED.speedKts} KNOTS`,
       base: `TURN LEFT HEADING ${H.base}, MAINTAIN ${alt}`,
-      intercept: `TURN LEFT HEADING ${H.intercept}, CLEARED ILS RUNWAY 27`,
-      established: 'ESTABLISHED ON THE LOCALIZER — RUNWAY 27, CLEARED TO LAND',
+      intercept: `TURN LEFT HEADING ${H.intercept}, CLEARED ILS RUNWAY ${RUNWAY.ident}`,
+      established: `ESTABLISHED ON THE LOCALIZER — RUNWAY ${RUNWAY.ident}, CLEARED TO LAND`,
     }[leg] || '';
   }
 
@@ -29,12 +29,13 @@ export class CircuitGuide {
    */
   update(st) {
     if (this.done) return null;
-    const M = MISSED, T = RUNWAY.thresholdX, lead = (st.groundSpeed * st.groundSpeed) / (9.81 * Math.tan(25 * DEG));
+    // (x and z as they are for runway 27)
+    const M = MISSED, D = RUNWAY.dir, T = D * RUNWAY.thresholdX, x = D * st.x, z = D * st.z, lead = (st.groundSpeed * st.groundSpeed) / (9.81 * Math.tan(25 * DEG));
     let next = null;
     if (this.leg === null) { if (st.alt > M.turnAltFt * FT) next = 'crosswind'; }
-    else if (this.leg === 'crosswind') { if (st.z > M.downwindNm * NM - lead) next = 'downwind'; }
-    else if (this.leg === 'downwind') { if (st.x > T + M.baseNm * NM - lead) next = 'base'; }
-    else if (this.leg === 'base') { if (st.z < M.interceptNm * NM + 0.87 * lead) next = 'intercept'; }
+    else if (this.leg === 'crosswind') { if (z > M.downwindNm * NM - lead) next = 'downwind'; }
+    else if (this.leg === 'downwind') { if (x > T + M.baseNm * NM - lead) next = 'base'; }
+    else if (this.leg === 'base') { if (z < M.interceptNm * NM + 0.87 * lead) next = 'intercept'; }
     else if (this.leg === 'intercept') { if (st.landingDirection === RUNWAY.ident && Math.abs(st.lateralOffset) < M.captureM) next = 'established'; }
     if (!next) return null;
     this.leg = next;

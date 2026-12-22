@@ -24,7 +24,7 @@ export function addTaxiGuidance(world) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
     return geo;
   };
-  const out = taxiRoute(); let drawn = out;
+  let out = taxiRoute(), drawn = out;
   const line = new THREE.Mesh(ribbon(out), new THREE.MeshBasicMaterial({ color: 0xff5cf0, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
   line.name = 'Taxi route'; line.renderOrder = 2; line.visible = false; group.add(line);
@@ -86,7 +86,7 @@ export function addTaxiGuidance(world) {
       beacon.visible = tug.visible && Math.floor(performance.now() / 350) % 2 === 0;
     },
     /** A new flight: the bridge is out if an aircraft is on the stand, the player's or the parked one. */
-    reset(occupied = true) { bridge = occupied ? 1 : 0; },
+    reset(occupied = true) { bridge = occupied ? 1 : 0; out = taxiRoute(); },   // (and the way to the runway in use)
   };
   return world.taxiGuidance;
 }

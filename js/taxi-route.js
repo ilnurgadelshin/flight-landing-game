@@ -1,23 +1,30 @@
 // The taxi route of a departure from stand 4: from where the pushback leaves the aircraft, along
-// the apron, up to the parallel taxiway, east along it, up the last connector to the holding
-// point and onto runway 27. Shared by the rules (progress, the holding point), the drawn guidance
+// the apron, up to the parallel taxiway, along it, up the last connector to the holding point and
+// onto the runway: east and A5 for runway 27, west and A1 for 09. Shared by the rules (progress, the holding point), the drawn guidance
 // (js/world/taxi-guidance.js), the demos and the tests, which drive it. The way back from a landing
 // is built from the same pieces in js/taxi-in.js.
-import { RUNWAY } from './config.js';
+import { RUNWAY, onRunway } from './config.js';
 import { TAXIWAY_CONNECTORS } from './airport-layout.js';
 
-const CONNECTOR = TAXIWAY_CONNECTORS[TAXIWAY_CONNECTORS.length - 1];   // the one by the 27 threshold
+/** The connector by the threshold of the runway in use: its index, and where it is (x). */
+export let TAXI_CONNECTOR_INDEX = 0, TAXI_CONNECTOR = 0;
+onRunway(() => { TAXI_CONNECTOR_INDEX = RUNWAY.dir > 0 ? TAXIWAY_CONNECTORS.length - 1 : 0; TAXI_CONNECTOR = TAXIWAY_CONNECTORS[TAXI_CONNECTOR_INDEX]; });
 export const TAXI = {
   radius: 40,                 // m, the turns
   holdZ: 76,                  // the holding point's marking across the connector (m south of the centreline)
   straightKt: 15, turnKt: 8,  // taxi speeds to hold
   runwayKt: 25,               // along the runway to an exit
 };
-// corners of the route (x east, z south): the turns are rounded to TAXI.radius
-const CORNERS = [[108, 295], [300, 295], [300, 135], [CONNECTOR, 135], [CONNECTOR, 0], [CONNECTOR - 120, 0]];
+const STAND_X = 160;   // stand 4: the pushback leaves the aircraft 52 m beside it, on the side away from the runway's end
+/** `m` metres from the stand towards the end of the runway in use. */
+export const towardsRunway = (m, from = STAND_X) => from + RUNWAY.dir * m;
 
 /** The route as points about 2 m apart, each { x, z, s (m along), turn (true on a rounded corner) }. */
-export function taxiRoute() { return routeThrough(CORNERS); }
+export function taxiRoute() {
+  // corners (x east, z south): the turns are rounded to TAXI.radius
+  const from = towardsRunway(-52), up = towardsRunway(140), end = TAXI_CONNECTOR;
+  return routeThrough([[from, 295], [up, 295], [up, 135], [end, 135], [end, 0], [end - RUNWAY.dir * 120, 0]]);
+}
 
 /** A route through right-angled corners [x, z], each rounded to TAXI.radius; `lead` points { x, z, turn, tight } come before it. */
 export function routeThrough(corners, lead = []) {
@@ -49,6 +56,5 @@ export function routeProgress(route, x, z, from = 0) {
 }
 
 /** Past the holding point's marking, towards the runway. */
-export function pastHoldingPoint(x, z) { return Math.abs(x - CONNECTOR) < 20 && z < TAXI.holdZ && z > RUNWAY.width / 2; }
+export function pastHoldingPoint(x, z) { return Math.abs(x - TAXI_CONNECTOR) < 20 && z < TAXI.holdZ && z > RUNWAY.width / 2; }
 
-export { CONNECTOR as TAXI_CONNECTOR };

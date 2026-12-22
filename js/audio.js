@@ -39,7 +39,7 @@ export class AudioSystem {
     this.speechPrimed = false;     // an utterance has been spoken from a gesture
     this.clips = new Map();        // phrase -> AudioBuffer (audio/voice/)
     this.clipBase = opts.clipBase || 'audio/voice/';
-    this.radioClips = new Map();   // phrase id -> its MP3 (decoded as it is played: minutes of speech would fill a phone's memory)
+    this.radioAsked = new Set(); this.radioClips = new Map();   // phrase id -> its MP3 (decoded as it is played: minutes of speech would fill a phone's memory)
     this.radioBase = 'audio/radio/';
     this.radioNow = null;          // { id, src } what the radio is playing
     this.radioEnd = 0;             // when it ends (the context's time)
@@ -123,11 +123,13 @@ export class AudioSystem {
     return this.clipsReady;
   }
 
-  /** Fetch the radio's recordings, once, after the callouts' (which matter more). Called on a gesture while the setting is on. */
-  loadRadio() {
-    if (this.radioReady || !this.ctx) return this.radioReady;
-    this.radioReady = Promise.resolve(this.clipsReady).then(() => fetch(this.radioBase + 'phrases.json')).then((r) => r.json())
-      .then((spec) => Promise.all(spec.phrases.map((p) => fetch(`${this.radioBase}${p.id}.mp3`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { this.radioClips.set(p.id, b); }).catch(() => { /* its words are still on the screen */ }))))
+  /** Fetch the radio's recordings `ids` (js/atc.js recorded), each once, after the callouts' (which matter more). Called on a gesture while the setting is on. */
+  loadRadio(ids) {
+    const want = this.ctx ? ids.filter((id) => !this.radioAsked.has(id)) : [];
+    if (!want.length) return this.radioReady;
+    for (const id of want) this.radioAsked.add(id);
+    this.radioReady = Promise.all([this.clipsReady, this.radioReady]).then(() => Promise.all(want.map((id) =>
+      fetch(`${this.radioBase}${id}.mp3`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { this.radioClips.set(id, b); }).catch(() => { /* its words are still on the screen */ }))))
       .then(() => this.radioClips.size, () => 0);
     return this.radioReady;
   }

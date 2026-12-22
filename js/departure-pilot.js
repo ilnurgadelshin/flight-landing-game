@@ -7,7 +7,7 @@
 //   gate     the pushback; with the full procedures the power-up and before-start checklists first
 //   push     the engine start, no. 2 then no. 1
 //   ready    the after-start items, flaps 5, the trim, the autobrake at RTO
-//   taxi     along js/taxi-route.js at 15 kt, 8 kt in the turns, and to a stop lined up on runway 27
+//   taxi     along js/taxi-route.js at 15 kt, 8 kt in the turns, and to a stop lined up on the runway
 //   roll     thrust up to 45 % N1, then take-off thrust; the centreline; rotation at VR
 //   climb    gear up, V2 + 17; from 1000 ft accelerate and bring the flaps up; climb thrust at 1500 ft
 //   reject   an engine failure before V1: thrust closed, RTO braking, speedbrakes, reverse
@@ -161,8 +161,8 @@ export class DeparturePilot extends DemoCrew {
     // aileron into the wind, less of it as the speed builds
     inp.roll = clamp(this.xw * 0.02 * (st.ias < 100 ? 1 : 0.5), -0.4, 0.4);
   }
-  /** Metres right of the runway's line, looking along a departure from runway 27. */
-  right() { return -this.ac.state.z; }
+  /** Metres right of the runway's line, looking along the departure. */
+  right() { return -RUNWAY.dir * this.ac.state.z; }
 
   roll(dt, T) {
     const st = this.ac.state, inp = this.target(), V = T.rec.speeds, failed = st.engineFailed;

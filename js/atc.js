@@ -17,17 +17,18 @@
 //
 // PHRASES holds everything that can be said: the words spoken (`say`, numbers digit by digit, as
 // they are recorded in audio/radio/ by tools/make-voice.py) and shown (`show`). The winds are the
-// scenarios' own, so what is heard is what is flown.
-import { SCENARIOS, RUNWAY, NM, FT, DEG } from './config.js';
+// scenarios' own, so what is heard is what is flown. What is said differently with runway 09 in use has a
+// phrase and a recording of its own, `<id>-09` (idFor): the rules know only the one name.
+import { SCENARIOS, RUNWAY, NM, FT, DEG, useRunway, scenarioFor } from './config.js';
 import { MISSED } from './nav.js';
 import { TAXIWAY_CONNECTORS, connectorName } from './airport-layout.js';
+import { TAXI_CONNECTOR_INDEX } from './taxi-route.js';
 
 const DIGIT = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'niner'];
 const digits = (s) => String(s).split('').map((c) => (c === '.' ? 'decimal' : DIGIT[+c])).join(' ');
 const pad3 = (n) => String(n).padStart(3, '0');
 const CALLSIGN = { say: `Kestrel ${digits(421)}`, show: 'Kestrel 421' };
 const FREQ = { tower: '118.3', ground: '121.7', departure: '124.9' };
-const RWY = { say: `runway ${digits(RUNWAY.ident)}`, show: `runway ${RUNWAY.ident}` };
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 /** Who speaks, as the subtitle names them. */
@@ -41,17 +42,21 @@ export function windReport(s) {
   return { say: `wind ${digits(pad3(s.windDirDeg))}, ${digits(s.windKts)} knots${gust ? `, gusting ${digits(gust)}` : ''}`, show: `wind ${pad3(s.windDirDeg)}/${s.windKts}${gust ? ` gusting ${gust}` : ''}` };
 }
 
-export const PHRASES = (() => {
+/** Everything that can be said with the runway in use. */
+function phrases() {
+  const west = RUNWAY.dir > 0, RWY = { say: `runway ${digits(RUNWAY.ident)}`, show: `runway ${RUNWAY.ident}` };   // (landing to the west)
   const P = {}, K = CALLSIGN, H = MISSED.headings, alt = { say: 'three thousand', show: String(MISSED.altFt) };
   // `text` is written once, with the parts that are spoken and shown differently as [spoken|shown]
   const add = (id, who, text) => { P[id] = { who, say: text.replace(/\[([^|\]]*)\|[^\]]*\]/g, '$1'), show: text.replace(/\[[^|\]]*\|([^\]]*)\]/g, '$1') }; };
   const two = (x) => `[${x.say}|${x.show}]`, both = (say, show) => `[${say}|${show}]`;
   const k = two(K), rwy = two(RWY), Rwy = `[${cap(RWY.say)}|${cap(RWY.show)}]`, f = (n) => both(digits(FREQ[n]), FREQ[n]), hdg = (n) => both(digits(pad3(n)), pad3(n)), ft = two(alt), ils = both('I L S', 'ILS');
-  const via = both('Alpha', 'A'), exit = (i) => both(`Alpha ${DIGIT[i + 1]}`, connectorName(i)), last = exit(TAXIWAY_CONNECTORS.length - 1);
+  const via = both('Alpha', 'A'), exit = (i) => both(`Alpha ${DIGIT[i + 1]}`, connectorName(i)), last = exit(TAXI_CONNECTOR_INDEX);
+  // the exits ahead of a landing, the terminal's side, and where one that turned round leaves (as does the traffic)
+  const exits = TAXIWAY_CONNECTORS.map((c, i) => i).filter((i) => i !== TAXI_CONNECTOR_INDEX), side = west ? 'left' : 'right', usual = west ? 1 : TAXIWAY_CONNECTORS.length - 2;
   // ---- the gate and the taxi out
   add('push-ask', 'crew', `Westhaven Ground, ${k}, stand ${both('four', '4')}, request push and start.`);
-  add('push', 'ground', `${k}, push and start approved, face east.`);
-  add('push-read', 'crew', `Push and start approved, face east, ${k}.`);
+  add('push', 'ground', `${k}, push and start approved, face ${west ? 'east' : 'west'}.`);
+  add('push-read', 'crew', `Push and start approved, face ${west ? 'east' : 'west'}, ${k}.`);
   add('taxi-ask', 'crew', `Ground, ${k}, request taxi.`);
   add('taxi', 'ground', `${k}, taxi to holding point ${last}, ${rwy}, via ${via}.`);
   add('taxi-read', 'crew', `Holding point ${last}, ${rwy}, via ${via}, ${k}.`);
@@ -62,8 +67,8 @@ export const PHRASES = (() => {
   add('lineup-read', 'crew', `${Rwy}, line up and wait, ${k}.`);
   add('takeoff-read', 'crew', `${Rwy}, cleared for take-off, ${k}.`);
   add('land-read', 'crew', `${Rwy}, cleared to land, ${k}.`);
-  for (const s of Object.values(SCENARIOS)) {
-    const w = two(windReport(s));
+  for (const id of Object.keys(SCENARIOS)) {
+    const s = scenarioFor(id), w = two(windReport(s));
     add(`takeoff-${s.id}`, 'tower', `${k}, ${w}, ${rwy}, cleared for take-off.`);
     add(`land-${s.id}`, 'tower', `${k}, ${w}, ${rwy}, cleared to land.`);
   }
@@ -82,7 +87,7 @@ export const PHRASES = (() => {
     const o = both(`${name} ${digits(number)}`, `${name} ${number}`), pair = (what, ask, read) => { if (may.includes(what)) { add(`${id}-${what}`, 'tower', `${o}, ${ask}.`); add(`${id}-${what}-read`, id, `${read}, ${o}.`); } };
     pair('takeoff', `${rwy}, cleared for take-off`, `Cleared for take-off, ${rwy}`);
     pair('land', `${rwy}, cleared to land`, `Cleared to land, ${rwy}`);
-    pair('exit', `vacate left at ${exit(1)}, contact Ground, ${f('ground')}`, `Left at ${exit(1)}, ${f('ground')}`);
+    pair('exit', `vacate ${side} at ${exit(usual)}, contact Ground, ${f('ground')}`, `${cap(side)} at ${exit(usual)}, ${f('ground')}`);
     pair('around', `go around, the runway is not clear`, 'Going around');
   }
   // ---- in the air
@@ -107,19 +112,28 @@ export const PHRASES = (() => {
   add('around-ok', 'tower', `${k}, roger. Fly runway heading, climb and maintain ${ft}.`);
   add('around-read', 'crew', `Runway heading, climbing ${ft}, ${k}.`);
   // ---- after the landing
-  TAXIWAY_CONNECTORS.slice(0, -1).forEach((c, i) => {
-    add(`exit-${connectorName(i)}`, 'tower', `${k}, vacate left at ${exit(i)}. When clear, contact Ground, ${f('ground')}.`);
-    add(`exit-${connectorName(i)}-read`, 'crew', `Left at ${exit(i)}, then ${f('ground')}, ${k}.`);
+  exits.forEach((i) => {
+    add(`exit-${connectorName(i)}`, 'tower', `${k}, vacate ${side} at ${exit(i)}. When clear, contact Ground, ${f('ground')}.`);
+    add(`exit-${connectorName(i)}-read`, 'crew', `${cap(side)} at ${exit(i)}, then ${f('ground')}, ${k}.`);
   });
-  add('backtrack', 'tower', `${k}, turn around on the runway, backtrack, and vacate at ${exit(1)}.`);
-  add('backtrack-read', 'crew', `Backtrack, vacate at ${exit(1)}, ${k}.`);
+  add('backtrack', 'tower', `${k}, turn around on the runway, backtrack, and vacate at ${exit(usual)}.`);
+  add('backtrack-read', 'crew', `Backtrack, vacate at ${exit(usual)}, ${k}.`);
   add('clear', 'crew', `Westhaven Ground, ${k}, clear of ${rwy}.`);
   add('stand', 'ground', `${k}, taxi to stand ${both('four', '4')} via ${via}.`);
   add('stand-read', 'crew', `Stand ${both('four', '4')} via ${via}, ${k}.`);
   add('stand-across', 'ground', `${k}, cross ${via}, taxi to stand ${both('four', '4')}.`);
   add('stand-across-read', 'crew', `Cross ${via}, stand ${both('four', '4')}, ${k}.`);
   return P;
+}
+export const PHRASES = (() => {
+  const was = RUNWAY.ident; useRunway('27'); const P = phrases();
+  useRunway('09'); for (const [id, p] of Object.entries(phrases())) if (!P[id] || P[id].show !== p.show) P[`${id}-09`] = p;
+  useRunway(was); return P;
 })();
+/** The recordings a flight on a runway may need. */
+export const recorded = (runway) => Object.keys(PHRASES).filter((id) => (runway === '09' ? /-09$/.test(id) || !PHRASES[`${id}-09`] : !/-09$/.test(id)));
+/** The phrase for this with the runway in use. */
+export const idFor = (id) => (RUNWAY.ident === '09' && PHRASES[`${id}-09`] ? `${id}-09` : id);
 
 /** About how long a phrase takes to say (s). The recordings are within a second of it (test/atc.test.mjs). */
 export const spokenSeconds = (id) => 0.35 + PHRASES[id].say.length / 16.4;
@@ -131,8 +145,8 @@ export const ATC = {
   approachNm: 14,        // a long approach is cleared for the ILS here
   handoffFt: 1200,       // over to departure
   maydayFt: 400,         // an engine failure is reported from here, once the aircraft is under control
-  towerX: 700,           // m east on taxiway A: over to the tower
-  readyX: 1290,          // m east on taxiway A: ready for departure
+  towerX: 700,           // m along taxiway A towards the runway's end: over to the tower
+  readyX: 1290,          // and here ready for departure
 };
 
 /** The clearances a flight needs, by the words on the message line when it acts without one. */
@@ -155,7 +169,7 @@ export class Atc {
     if (this.said.has(name)) return false;
     this.said.add(name);
     if (urgent) this.queue.length = 0;
-    ids.forEach((id, i) => this.queue.push({ id, gap: i === 0 ? wait : PHRASES[id].who === 'crew' ? GAP.read : GAP.reply, from: i === 0 ? this.t : 0, gives: PHRASES[id].who !== 'crew' ? gives : null }));
+    ids.map(idFor).forEach((id, i) => this.queue.push({ id, gap: i === 0 ? wait : PHRASES[id].who === 'crew' ? GAP.read : GAP.reply, from: i === 0 ? this.t : 0, gives: PHRASES[id].who !== 'crew' ? gives : null }));
     return true;
   }
   /** The crew asks to push back (the step control at the gate). Returns whether that was new. */
@@ -163,14 +177,14 @@ export class Atc {
 
   /** Which frequency the flight is on: the other aircraft are heard on the tower's only. */
   get onTower() {
-    const S = this.said, last = [...this.history].reverse().find((h) => ['to-tower-read', 'to-departure-read', 'intercept-read', 'approach-read', 'inbound', 'clear'].includes(h.id));
-    if (last) return !['to-departure-read', 'clear'].includes(last.id);
+    const S = this.said, name = (h) => h.id.replace(/-09$/, ''), last = [...this.history].reverse().find((h) => ['to-tower-read', 'to-departure-read', 'intercept-read', 'approach-read', 'inbound', 'clear'].includes(name(h)));
+    if (last) return !['to-departure-read', 'clear'].includes(name(last));
     return !!this.start.lineUp || (!this.start.ground && !S.has('descend') && !S.has('approach'));
   }
   /** Another aircraft's exchange with the tower: heard if the frequency is this flight's own, and free. */
   overhear(ids) {
     if (this.quiet || !this.onTower || this.busy) return false;
-    ids.forEach((id, i) => this.queue.push({ id, gap: i ? GAP.read : 0.3, from: this.t, gives: null }));
+    ids.map(idFor).forEach((id, i) => this.queue.push({ id, gap: i ? GAP.read : 0.3, from: this.t, gives: null }));
     return true;
   }
 
@@ -229,8 +243,9 @@ export class Atc {
     const taxiing = d.phase === 'taxi', on = st.onGround && st.surface === 'runway' && Math.abs(st.z) < 8 && Math.abs(st.heading / DEG - RUNWAY.headingDeg) < 12;
     // both engines run and the tug has gone (or the brake is off already): the way to the runway
     if ((d.phase === 'ready' && !(traffic && traffic.blocksTaxi)) || taxiing) { const id = traffic && traffic.lead ? 'taxi-behind' : 'taxi'; this.exchange('taxi', ['taxi-ask', id, `${id}-read`], { wait: 1.5, gives: 'taxi' }); }
-    if (taxiing && st.x > ATC.towerX && st.z < 160) this.exchange('to-tower', ['to-tower', 'to-tower-read']);
-    if (taxiing && st.x > ATC.readyX && st.z < 160 && !this.said.has('lineup')) {
+    const u = RUNWAY.dir * st.x;                      // m along taxiway A, towards the end in use
+    if (taxiing && u > ATC.towerX && st.z < 160) this.exchange('to-tower', ['to-tower', 'to-tower-read']);
+    if (taxiing && u > ATC.readyX && st.z < 160 && !this.said.has('lineup')) {
       const why = traffic ? traffic.holdFor : '', first = this.said.has('hold') ? [] : ['ready'];
       if (why) this.exchange('hold', ['ready', `hold-${why}`, 'hold-read']);
       else this.exchange('lineup', [...first, 'lineup', 'lineup-read'], { gives: 'lineup' });
@@ -270,6 +285,6 @@ export class Atc {
   }
 
   /** The words for a flight that goes ahead without its clearance, or '' when it has it. */
-  missing(what) { return this.cleared[what] ? '' : { taxi: 'WAIT FOR THE TAXI CLEARANCE', lineup: 'HOLD SHORT OF RUNWAY 27 — wait for the clearance', takeoff: 'NOT YET CLEARED FOR TAKE-OFF' }[what] || ''; }
+  missing(what) { return this.cleared[what] ? '' : { taxi: 'WAIT FOR THE TAXI CLEARANCE', lineup: `HOLD SHORT OF RUNWAY ${RUNWAY.ident} — wait for the clearance`, takeoff: 'NOT YET CLEARED FOR TAKE-OFF' }[what] || ''; }
 }
 export { CALLSIGN };

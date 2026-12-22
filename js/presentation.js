@@ -13,7 +13,8 @@ import * as THREE from 'three';
 import { getScheme } from './controls.js';
 import { SCHOOL_STEPS, DEPARTURE_STEPS, DEPARTURE_FROM_RUNWAY, TAXI_IN_STEP } from './ui.js';
 import { PANEL } from './systems.js';
-import { SPEAKERS, spokenSeconds } from './atc.js';
+import { SPEAKERS, spokenSeconds, recorded } from './atc.js';
+import { RUNWAY } from './config.js';
 import { TrafficView } from './world/traffic-view.js';
 
 const CONTROL_SOUNDS = { systemSwitch: 'click', departure: 'click', parkingBrake: 'click', gear: 'gear', flapsDown: 'flaps', flapsUp: 'flaps', speedbrake: 'click', armSpeedbrake: 'click', autobrake: 'click', autothrottle: 'click', toga: 'chime', ndRange: 'click', ndMode: 'click' };
@@ -56,7 +57,7 @@ export class Presentation {
       input.opts.invertPitch = !!opts.invertPitch;
       input.opts.mouseSensitivity = opts.mouseSensitivity || 1;
       audio.setEnabled(opts.sound !== false);
-      if (opts.atc) audio.loadRadio();
+      if (opts.atc) audio.loadRadio(recorded(RUNWAY.ident));
       audio.log.length = 0;
       this.raining = scenario.rain > 0;
       ui.show('menu', false); ui.show('results', false); ui.show('pause', false);

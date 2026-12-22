@@ -10,7 +10,7 @@
 // debriefModel() is pure (the path in, shapes in a 960 × 380 canvas out; test/nav.test.mjs);
 // drawDebrief() paints them.
 import { RUNWAY, NM } from './config.js';
-import { ILS27, glidepathFt, glidepathDistNm } from './nav.js';
+import { ILS, glidepathFt, glidepathDistNm } from './nav.js';
 
 export const DW = 960, DH = 380;
 export const BOX = {
@@ -19,7 +19,6 @@ export const BOX = {
   runway: { x: 8, y: 290, w: 944, h: 82 },
 };
 const TDZ = [150, 900];                 // m past the threshold: the touchdown zone the grading uses
-const thrX = RUNWAY.thresholdX;
 
 /** Split samples into polylines of one kind (and one segment), each joined to the previous one. */
 function runs(samples, keep, project) {
@@ -40,15 +39,16 @@ function runs(samples, keep, project) {
 
 /**
  * @param path { samples: [{ t, x, z, altFt, aglFt, kind, seg }], marks: [{ type, x, z, altFt, text }] }
- * @param opts { takeoff }: a departure's debrief: the profile follows the climb-out to the west, and
+ * @param opts { takeoff }: a departure's debrief: the profile follows the climb-out, and
  *   the approach's glideslope, decision altitude and touchdown zone are left out
  */
 export function debriefModel(path, { takeoff = false } = {}) {
   const S = path.samples || [], marks = path.marks || [];
-  const L = RUNWAY.length, farEnd = thrX - L;
+  const L = RUNWAY.length, D = RUNWAY.dir, thrX = RUNWAY.thresholdX, farEnd = -thrX;
+  const out = (x) => D * (x - thrX) / NM;                       // nm before the threshold (− past it)
   // ---- plan: fit the flight and the runway, the same scale both ways, at least 4 nm across
   const P = BOX.plan;
-  let x0 = farEnd - 0.3 * NM, x1 = thrX + 0.5 * NM, z0 = -0.5 * NM, z1 = 0.5 * NM;
+  let x0 = Math.min(farEnd - D * 0.3 * NM, thrX + D * 0.5 * NM), x1 = Math.max(farEnd - D * 0.3 * NM, thrX + D * 0.5 * NM), z0 = -0.5 * NM, z1 = 0.5 * NM;
   for (const s of S) { x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); z0 = Math.min(z0, s.z); z1 = Math.max(z1, s.z); }
   const pad = 0.08;
   let w = (x1 - x0) * (1 + 2 * pad), h = (z1 - z0) * (1 + 2 * pad);
@@ -60,50 +60,52 @@ export function debriefModel(path, { takeoff = false } = {}) {
   const plan = {
     toPlan, k,
     runway: [[thrX, -W / 2], [farEnd, -W / 2], [farEnd, W / 2], [thrX, W / 2]].map(([x, z]) => toPlan(x, z)),
-    centreline: [toPlan(thrX + 12 * NM, 0), toPlan(thrX, 0)],
+    centreline: [toPlan(thrX + D * 12 * NM, 0), toPlan(thrX, 0)],
     runs: runs(S, () => true, (s) => toPlan(s.x, s.z)),
     marks: marks.map((m) => Object.assign(toPlan(m.x, m.z), { type: m.type, text: m.text })),
     scaleNm: [1, 2, 5, 10, 20].find((n) => n * NM * k > 50) || 20,
   };
   // ---- profile: the samples near the centreline (within 1 nm of it), height against distance
   const R = BOX.profile;
-  const near = (s) => Math.abs(s.z) < 1 * NM && s.x > farEnd - (takeoff ? 12 : 4) * NM;
-  let far = takeoff ? 1 : 3, west = -2;
-  for (const s of S) if (near(s)) { far = Math.max(far, (s.x - thrX) / NM); west = Math.min(west, (s.x - thrX) / NM); }
+  const near = (s) => Math.abs(s.z) < 1 * NM && out(s.x) > -L / NM - (takeoff ? 12 : 4);
+  let far = takeoff ? 1 : 3, past = -2;
+  for (const s of S) if (near(s)) { far = Math.max(far, out(s.x)); past = Math.min(past, out(s.x)); }
   far = Math.min(Math.ceil(far), 15);
   // a take-off climbs out past the far end of the runway: the profile follows it there
-  const nearNm = takeoff ? Math.max(-12, Math.floor(west)) : -2;
+  const nearNm = takeoff ? Math.max(-12, Math.floor(past)) : -2;
   let top = 1000;
-  for (const s of S) if (near(s) && (s.x - thrX) / NM <= far) top = Math.max(top, s.altFt);
+  for (const s of S) if (near(s) && out(s.x) <= far) top = Math.max(top, s.altFt);
   top = Math.max(1500, Math.min(Math.max(takeoff ? 0 : glidepathFt(far), top) * 1.1, 8000));
   top = Math.ceil(top / 500) * 500;
   // the heights between the title and the distance scale at the bottom
   const y0 = R.y + 22, ih = R.h - 22 - 18;
-  const toProfile = (distNm, altFt) => ({ x: R.x + (distNm - nearNm) / (far - nearNm) * R.w, y: y0 + ih - Math.max(0, altFt) / top * ih });
+  const across = (distNm) => { const f = (distNm - nearNm) / (far - nearNm); return D > 0 ? f : 1 - f; };   // the approach from its own side, as on the plan
+  const toProfile = (distNm, altFt) => ({ x: R.x + across(distNm) * R.w, y: y0 + ih - Math.max(0, altFt) / top * ih });
   const profile = {
     toProfile, farNm: far, nearNm, topFt: top,
     glide: takeoff ? null : [toProfile(far, glidepathFt(far)), toProfile(0, glidepathFt(0))],
-    da: takeoff ? null : Object.assign(toProfile(glidepathDistNm(ILS27.daFt), ILS27.daFt), { text: `DA ${ILS27.daFt}` }),
+    da: takeoff ? null : Object.assign(toProfile(glidepathDistNm(ILS.daFt), ILS.daFt), { text: `DA ${ILS.daFt}` }),
     runway: [toProfile(0, 0), toProfile(-L / NM, 0)],
-    runs: runs(S, (s) => near(s) && (s.x - thrX) / NM <= far + 0.01, (s) => toProfile((s.x - thrX) / NM, s.altFt)),
-    marks: marks.filter((m) => Math.abs(m.z) < 1 * NM && (m.x - thrX) / NM <= far).map((m) => Object.assign(toProfile((m.x - thrX) / NM, m.altFt), { type: m.type, text: m.text })),
+    runs: runs(S, (s) => near(s) && out(s.x) <= far + 0.01, (s) => toProfile(out(s.x), s.altFt)),
+    marks: marks.filter((m) => Math.abs(m.z) < 1 * NM && out(m.x) <= far).map((m) => Object.assign(toProfile(out(m.x), m.altFt), { type: m.type, text: m.text })),
     ticks: Array.from({ length: far - nearNm + 1 }, (_, i) => nearNm + i).map((d) => ({ d, x: toProfile(d, 0).x })),
     heights: [500, 1000, 2000, 3000, 5000, 7000].filter((a) => a < top).map((a) => ({ a, y: toProfile(0, a).y })),
   };
-  // ---- runway: along the runway horizontally (the approach from the right, as on the plan), the
+  // ---- runway: along the runway horizontally (the approach from the side it is on the plan), the
   // width stretched: ±60 m over the strip's height
   const U = BOX.runway, before = 600, after = 300, halfM = 60;
-  const toRunway = (x, z) => ({ x: U.x + U.w - (thrX - x + before) / (L + before + after) * U.w, y: U.y + U.h / 2 + z / halfM * (U.h / 2) });
-  const onStrip = (s) => thrX - s.x > -before && thrX - s.x < L + after && Math.abs(s.z) < halfM * 1.5 && s.aglFt < 200;
+  const along = (x) => D * (thrX - x);                          // m past the threshold
+  const toRunway = (x, z) => ({ x: U.x + U.w / 2 + D * (U.w / 2 - (along(x) + before) / (L + before + after) * U.w), y: U.y + U.h / 2 + z / halfM * (U.h / 2) });
+  const onStrip = (s) => along(s.x) > -before && along(s.x) < L + after && Math.abs(s.z) < halfM * 1.5 && s.aglFt < 200;
   const runway = {
     toRunway,
     outline: [[thrX, -W / 2], [farEnd, -W / 2], [farEnd, W / 2], [thrX, W / 2]].map(([x, z]) => toRunway(x, z)),
     centreline: [toRunway(thrX, 0), toRunway(farEnd, 0)],
-    tdz: [toRunway(thrX - TDZ[0], 0).x, toRunway(thrX - TDZ[1], 0).x],
-    ticks: [0, 500, 1000, 1500, 2000, 2500, 3000].filter((m) => m <= L).map((m) => ({ m, x: toRunway(thrX - m, 0).x })),
+    tdz: TDZ.map((m) => toRunway(thrX - D * m, 0).x).sort((a, b) => b - a),
+    ticks: [0, 500, 1000, 1500, 2000, 2500, 3000].filter((m) => m <= L).map((m) => ({ m, x: toRunway(thrX - D * m, 0).x })),
     runs: runs(S, onStrip, (s) => toRunway(s.x, Math.max(-halfM, Math.min(halfM, s.z)))),
     // (not the taxiway's and the gate's, far to the side)
-    marks: marks.filter((m) => m.type !== 'goaround' && Math.abs(m.z) < halfM * 1.5 && thrX - m.x > -before && thrX - m.x < L + after).map((m) => Object.assign(toRunway(m.x, Math.max(-halfM, Math.min(halfM, m.z))), { type: m.type, text: m.text, alongM: thrX - m.x, lateralM: -m.z })),
+    marks: marks.filter((m) => m.type !== 'goaround' && Math.abs(m.z) < halfM * 1.5 && along(m.x) > -before && along(m.x) < L + after).map((m) => Object.assign(toRunway(m.x, Math.max(-halfM, Math.min(halfM, m.z))), { type: m.type, text: m.text, alongM: thrX - m.x, lateralM: -m.z })),
   };
   return {
     plan, profile, runway, takeoff,
@@ -168,15 +170,17 @@ export function drawDebrief(g, m) {
   g.save(); g.beginPath(); g.rect(R.x, R.y, R.w, R.h); g.clip();
   g.strokeStyle = 'rgba(255,255,255,0.08)'; g.lineWidth = 1;
   for (const hl of pr.heights) { g.beginPath(); g.moveTo(R.x, hl.y); g.lineTo(R.x + R.w, hl.y); g.stroke(); }
-  g.fillStyle = DIM; g.font = font(11); g.textAlign = 'right'; g.textBaseline = 'bottom';
-  for (const hl of pr.heights) g.fillText(`${hl.a}`, R.x + R.w - 4, hl.y - 2);
+  // the heights on the approach's side, the decision altitude on the runway's
+  const D = RUNWAY.dir, side = D > 0 ? R.x : R.x + R.w, inward = D > 0 ? 'left' : 'right', outward = D > 0 ? 'right' : 'left';
+  g.fillStyle = DIM; g.font = font(11); g.textAlign = outward; g.textBaseline = 'bottom';
+  for (const hl of pr.heights) g.fillText(`${hl.a}`, R.x + R.w - side + R.x - D * 4, hl.y - 2);
   if (pr.glide) {
   g.strokeStyle = 'rgba(255,77,255,0.8)'; g.lineWidth = 2; g.setLineDash([8, 6]); poly(g, pr.glide); g.stroke(); g.setLineDash([]);
-  g.fillStyle = 'rgba(255,77,255,0.9)'; g.textAlign = 'left'; g.textBaseline = 'top'; g.font = font(11, true);
+  g.fillStyle = 'rgba(255,77,255,0.9)'; g.textAlign = inward; g.textBaseline = 'top'; g.font = font(11, true);
   const gm = { x: (pr.glide[0].x + pr.glide[1].x) / 2, y: (pr.glide[0].y + pr.glide[1].y) / 2 };
-  g.fillText(`GS ${ILS27.gsDeg}°`, gm.x + 10, gm.y + 8);
-  g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 1; g.beginPath(); g.moveTo(R.x, pr.da.y); g.lineTo(pr.da.x, pr.da.y); g.stroke();
-  g.fillStyle = DIM; g.font = font(11); g.textBaseline = 'bottom'; g.fillText(pr.da.text, R.x + 6, pr.da.y - 2);
+  g.fillText(`GS ${ILS.gsDeg}°`, gm.x + D * 10, gm.y + 8);
+  g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 1; g.beginPath(); g.moveTo(side, pr.da.y); g.lineTo(pr.da.x, pr.da.y); g.stroke();
+  g.fillStyle = DIM; g.font = font(11); g.textBaseline = 'bottom'; g.textAlign = inward; g.fillText(pr.da.text, side + D * 6, pr.da.y - 2);
   }
   g.strokeStyle = '#9aa4ae'; g.lineWidth = 5; g.lineCap = 'butt'; poly(g, pr.runway); g.stroke(); g.lineCap = 'round';
   drawRuns(g, pr.runs, 2.5);
@@ -187,7 +191,7 @@ export function drawDebrief(g, m) {
   g.textAlign = 'right'; g.fillText('NM', R.x + R.w - 4, R.y + R.h - 15);
   // ---- runway
   const U = BOX.runway, rw = m.runway;
-  frame(g, U, 'RUNWAY 27 (width stretched)');
+  frame(g, U, `RUNWAY ${RUNWAY.ident} (width stretched)`);
   g.save(); g.beginPath(); g.rect(U.x, U.y, U.w, U.h); g.clip();
   g.fillStyle = '#39424c'; poly(g, rw.outline); g.closePath(); g.fill();
   if (!m.takeoff) g.fillStyle = 'rgba(63,214,122,0.16)'; else g.fillStyle = 'rgba(0,0,0,0)'; const ry0 = Math.min(rw.outline[0].y, rw.outline[2].y), ry1 = Math.max(rw.outline[0].y, rw.outline[2].y);

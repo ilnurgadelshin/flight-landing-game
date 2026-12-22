@@ -272,14 +272,14 @@ export class Autopilot {
       if (this.engineOutRudder()) vsWant = Math.min(vsWant, clamp((this.speedFilter(0) - (GO_AROUND.circuitKts - 8)) * 0.4, 0, 6));
       this.vsCmd += clamp(vsWant - this.vsCmd, -0.6 * dt, 0.6 * dt);
       this.pitchForVs(this.vsCmd, dt);
-      const T = RUNWAY.thresholdX, M = MISSED;
+      const D = RUNWAY.dir, T = D * RUNWAY.thresholdX, x = D * st.x, z = D * st.z, M = MISSED;   // (as for runway 27)
       // each turn starts early by the distance the turn itself covers (its radius at 25° of bank; 0.87
       // of it for the 60° turn onto the intercept), so the legs lie where the chart and the ND draw them
       const lead = (st.groundSpeed * st.groundSpeed) / (9.81 * Math.tan(25 * DEG));
       if (this.leg === 'climb' && st.alt > M.turnAltFt * FT) { this.leg = 'crosswind'; this.note('left turn, crosswind'); }
-      else if (this.leg === 'crosswind' && st.z > M.downwindNm * NM - lead) { this.leg = 'downwind'; this.note('downwind'); }
-      else if (this.leg === 'downwind' && st.x > T + M.baseNm * NM - lead) { this.leg = 'base'; this.note('base'); }
-      else if (this.leg === 'base' && st.z < M.interceptNm * NM + 0.87 * lead) { this.leg = 'intercept'; this.note('intercept heading'); }
+      else if (this.leg === 'crosswind' && z > M.downwindNm * NM - lead) { this.leg = 'downwind'; this.note('downwind'); }
+      else if (this.leg === 'downwind' && x > T + M.baseNm * NM - lead) { this.leg = 'base'; this.note('base'); }
+      else if (this.leg === 'base' && z < M.interceptNm * NM + 0.87 * lead) { this.leg = 'intercept'; this.note('intercept heading'); }
       else if (this.leg === 'intercept' && st.landingDirection === RUNWAY.ident && Math.abs(st.lateralOffset) < M.captureM) { this.resumeApproach(); return; }
       this.holdHeading(M.headings[this.leg], dt, 25);
     }

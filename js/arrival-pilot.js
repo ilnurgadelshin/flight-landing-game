@@ -2,7 +2,7 @@
 // leaves the runway by the exit it is given, does the after-landing items, follows the line to
 // stand 4, stops on the mark, and shuts the aircraft down (js/taxi-in.js has the rules it is graded
 // by). With the full procedures it works the after-landing and shutdown checklists on the panel.
-import { KTS, AIRCRAFT as AC } from './config.js';
+import { KTS, RUNWAY, AIRCRAFT as AC } from './config.js';
 import { TAXI } from './taxi-route.js';
 import { DemoCrew } from './demo-crew.js';
 
@@ -68,5 +68,5 @@ export class ArrivalPilot extends DemoCrew {
 
   // the displays: nothing is engaged on the ground
   get fma() { return { at: '', roll: '', pitch: '' }; }
-  get mcp() { return { spd: Math.round(this.ac.state.vref + 5), hdg: 270, alt: 3000 }; }
+  get mcp() { return { spd: Math.round(this.ac.state.vref + 5), hdg: RUNWAY.headingDeg, alt: 3000 }; }
 }

@@ -1,6 +1,6 @@
 // DOM user interface: main menu, HUD readouts, Flight School onboarding,
 // pause and results screens.
-import { SCENARIOS, APPROACH_STARTS, AIRCRAFT as AC, FT, KTS, DEG } from './config.js';
+import { SCENARIOS, APPROACH_STARTS, RUNWAY, RUNWAYS, scenarioFor, AIRCRAFT as AC, FT, KTS, DEG } from './config.js';
 import { fmtOutcome } from './evaluate.js';
 import { ndViewLayout } from './nd.js';
 import { controlsHtml, controlsText, getScheme, onSchemeChange, tiltWording, padWording } from './controls.js';
@@ -13,7 +13,7 @@ const $ = (id) => document.getElementById(id);
 // `touch.tiltBody` is the text when steering by tilting the phone.
 export const SCHOOL_STEPS = [
   { title: 'Welcome aboard', anchor: 'windshield', touch: { anchor: '#hgs' },
-    body: `You are in the captain's seat of a Boeing 737-800 on final approach to runway 27. Your job: fly the ILS down the 3° glideslope at <b>Vref + 5 = 147 kts</b>, flare at 30 ft, touch down in the touchdown zone and stop.<ul><li>[[flyWith]]</li><li>Press [[help]] any time to reopen this school.</li></ul>` },
+    body: `You are in the captain's seat of a Boeing 737-800 on final approach to runway {RWY}. Your job: fly the ILS down the 3° glideslope at <b>Vref + 5 = 147 kts</b>, flare at 30 ft, touch down in the touchdown zone and stop.<ul><li>[[flyWith]]</li><li>Press [[help]] any time to reopen this school.</li></ul>` },
   { title: 'Artificial horizon (attitude)', anchor: 'attitude',
     body: `The blue/brown ball shows pitch and bank. Keep the wings level and the nose about <b>+2°</b> on approach.<ul><li>[[pitch]]: pitch (nose up/down)</li><li>[[roll]]: roll (bank)</li></ul>The aircraft is heavy: make small, smooth inputs and wait for it to respond.`,
     touch: { title: 'Attitude and the stick', tiltTitle: 'Attitude and tilt steering', anchor: '#t-stick-zone',
@@ -59,9 +59,9 @@ export const SCHOOL_STEPS = [
 // are the gate's: a take-off from the runway starts at the third (DEPARTURE_FROM_RUNWAY).
 export const DEPARTURE_STEPS = [
   { title: 'From the gate', anchor: 'windshield', touch: { anchor: '#hgs' },
-    body: `You are parked on stand 4, nose to the terminal, engines off and the parking brake set. One control takes each step: [[departure]]. With air traffic control on (the menu's settings) your first officer asks for each clearance and reads it back; the tug, the taxi and the take-off wait for it.<ul><li><b>Pushback</b>: the tug pushes you back and turns your nose to the east. Hands off: it takes about 75 seconds.</li><li><b>Engine start</b>, during the push or after it: engine 2, then engine 1, about half a minute each. Watch N1 rise to <b>21 %</b>.</li><li><b>Parking brake</b> released, and you taxi.</li></ul>Press [[help]] any time to reopen this school.` },
+    body: `You are parked on stand 4, nose to the terminal, engines off and the parking brake set. One control takes each step: [[departure]]. With air traffic control on (the menu's settings) your first officer asks for each clearance and reads it back; the tug, the taxi and the take-off wait for it.<ul><li><b>Pushback</b>: the tug pushes you back and turns your nose to the {EAST}. Hands off: it takes about 75 seconds.</li><li><b>Engine start</b>, during the push or after it: engine 2, then engine 1, about half a minute each. Watch N1 rise to <b>21 %</b>.</li><li><b>Parking brake</b> released, and you taxi.</li></ul>Press [[help]] any time to reopen this school.` },
   { title: 'Taxi', anchor: 'rudder', look: 1, touch: { anchor: '#t-rudder' },
-    body: `Follow the dashed magenta line to runway 27: left to the taxiway, right along it to its far end, left again to the runway.<ul><li>[[rudder]]: steers the nosewheel. It turns far at walking pace and less as you speed up, so <b>slow down before a turn</b>.</li><li>[[thrust]]: idle thrust keeps you rolling; a little thrust gets you moving, then take it off.</li><li>[[brakes]]: hold about <b>15 kt</b> on the straights and <b>8 kt</b> in the turns (GS in the bottom bar).</li><li>The yellow bars across the last connector are the holding point: you are cleared to line up as you reach them.</li></ul>` },
+    body: `Follow the dashed magenta line to runway {RWY}: {LEFT} to the taxiway, {RIGHT} along it to its far end, {LEFT} again to the runway.<ul><li>[[rudder]]: steers the nosewheel. It turns far at walking pace and less as you speed up, so <b>slow down before a turn</b>.</li><li>[[thrust]]: idle thrust keeps you rolling; a little thrust gets you moving, then take it off.</li><li>[[brakes]]: hold about <b>15 kt</b> on the straights and <b>8 kt</b> in the turns (GS in the bottom bar).</li><li>The yellow bars across the last connector are the holding point: you are cleared to line up as you reach them.</li></ul>` },
   { title: 'Before take-off', anchor: 'flapLever', look: 1, touch: { anchor: '#t-flaps' },
     body: `On the runway the message names what is still to set.<ul><li><b>Flaps 5</b> ([[flapsDown]]): 1 and 15 are also allowed.</li><li><b>Trim</b> ([[trim]]) to the value in the message, about 4° nose up.</li><li>Speedbrake down, parking brake released.</li><li>Autobrake <b>RTO</b> ([[autobrake]]): if you close the thrust levers above 90 kt it brakes for you.</li></ul>Thrust with any of it wrong gives <b>TAKEOFF CONFIG</b>.` },
   { title: 'Take-off thrust and the calls', anchor: 'throttle', look: 1, touch: { anchor: '#t-toga' },
@@ -87,6 +87,12 @@ const AFTER_TAKEOFF = {
   gate: [['takeoff', 'end at 3000 ft'], ['gate', 'land, back to the gate']],
 };
 
+/** A lesson's text for the runway in use: {RWY}, and the ways to turn and face, which 09 has the other way round. */
+function forRunway(text) {
+  const west = RUNWAY.dir > 0, words = { RWY: RUNWAY.ident, LEFT: west ? 'left' : 'right', RIGHT: west ? 'right' : 'left', EAST: west ? 'east' : 'west' };
+  return text.replace(/\{([A-Z]+)\}/g, (all, k) => words[k] ?? all);
+}
+
 /** A school page as the active control scheme shows it. */
 export function schoolPage(s) {
   const touch = getScheme() === 'touch' ? (s.touch || {}) : {};
@@ -94,11 +100,11 @@ export function schoolPage(s) {
     // a controller in use: the standard pages in the controller's words; on a phone the head-up
     // display pages still point at the head-up display (the touch controls are hidden)
     const hud = touch.anchor && /^#(hgs|g-)/.test(touch.anchor);
-    return { title: (hud && touch.title) || s.title, anchor: hud ? touch.anchor : s.anchor, look: hud ? 0 : (s.look || 0), body: controlsHtml((hud && touch.body) || s.body) };
+    return { title: (hud && touch.title) || s.title, anchor: hud ? touch.anchor : s.anchor, look: hud ? 0 : (s.look || 0), body: controlsHtml(forRunway((hud && touch.body) || s.body)) };
   }
   const t = touch;
   const body = (tiltWording() && t.tiltBody) || t.body || s.body;
-  return { title: (tiltWording() && t.tiltTitle) || t.title || s.title, anchor: t.anchor || s.anchor, look: t.anchor ? (t.look || 0) : (s.look || 0), body: controlsHtml(body) };
+  return { title: (tiltWording() && t.tiltTitle) || t.title || s.title, anchor: t.anchor || s.anchor, look: t.anchor ? (t.look || 0) : (s.look || 0), body: controlsHtml(forRunway(body)) };
 }
 
 export class UI {
@@ -130,7 +136,7 @@ export class UI {
       const b = document.createElement('button');
       b.className = 'choice' + (s.id === this.selection.scenario ? ' selected' : '');
       b.dataset.scenario = s.id;
-      b.innerHTML = `<b><span class="icon">${s.icon}</span>${s.name}</b><small><span class="tagline">${s.tagline}</span><br>Wind ${s.windDirDeg}° / ${s.windKts} kt${s.gustKts ? ` gusting ${s.windKts + s.gustKts}` : ''} · Visibility ${s.visibility >= 10000 ? (s.visibility / 1000) + ' km' : s.visibility + ' m'}${s.wet ? ' · Wet runway' : ''}</small>`;
+      b.innerHTML = `<b><span class="icon">${s.icon}</span>${s.name}</b><small><span class="tagline">${s.tagline}</span><br><span class="wind"></span><span class="vis"> · Visibility ${s.visibility >= 10000 ? (s.visibility / 1000) + ' km' : s.visibility + ' m'}${s.wet ? ' · Wet' : ''}</span></small>`;
       b.addEventListener('click', () => { this.selection.scenario = s.id; this.refreshMenu(); });
       sc.appendChild(b);
     }
@@ -153,8 +159,18 @@ export class UI {
     }
     document.querySelectorAll('#mode-row .choice').forEach((b) => b.addEventListener('click', () => { this.selection.mode = b.dataset.mode; this.refreshMenu(); }));
     $('opt-flight').addEventListener('change', (e) => { this.selection.after = e.target.value; });
+    $('opt-runway').addEventListener('change', () => this.refreshMenu());
+    this.drawDay();
+  }
+
+  /** Today's wind: from the west (runway 27) or the east (09), as it happens; `?runway=` in the address fixes it. */
+  drawDay() {
+    const fixed = new URLSearchParams(location.search).get('runway');
+    this.day = RUNWAYS[fixed] ? fixed : Math.random() < 0.5 ? '27' : '09';
     this.refreshMenu();
   }
+  /** The runway in use: by today's wind, or the one chosen (and a day with the wind for it). */
+  get runway() { const v = $('opt-runway').value; return v === 'wind' ? this.day : v; }
 
   refreshMenu() {
     document.querySelectorAll('#mode-row .choice').forEach((b) => b.classList.toggle('selected', b.dataset.mode === this.selection.mode));
@@ -163,7 +179,10 @@ export class UI {
     $('scenario-section').style.opacity = this.selection.mode === 'training' ? 0.45 : 1;
     const ground = !!APPROACH_STARTS[this.selection.start].ground;
     // what the weather means for the flight chosen: a take-off or a landing
-    document.querySelectorAll('#scenario-row .choice').forEach((b) => { const s = SCENARIOS[b.dataset.scenario]; b.querySelector('.tagline').textContent = ground ? s.departure : s.tagline; });
+    document.querySelectorAll('#scenario-row .choice').forEach((b) => { const s = SCENARIOS[b.dataset.scenario]; b.querySelector('.tagline').textContent = ground ? s.departure : s.tagline;
+      const w = scenarioFor(s.id, this.runway);   // its wind today, and the runway in use with it
+      b.querySelector('.wind').innerHTML = `Wind ${String(w.windDirDeg).padStart(3, '0')}° / ${w.windKts} kt${w.gustKts ? ` gusting ${w.windKts + w.gustKts}` : ''} · <span class="rwy">Runway ${this.runway}</span>`; });
+    if (this.onRunway) this.onRunway(this.runway);
     $('opt-weight-label').classList.toggle('hidden', !ground); $('opt-failure-label').classList.toggle('hidden', !ground); $('opt-flight-label').classList.toggle('hidden', !ground);   // a departure's own choice
     $('opt-proc-label').classList.toggle('hidden', !APPROACH_STARTS[this.selection.start].stand);   // from the gate only
     $('opt-after-label').classList.toggle('hidden', ground);                                     // an arrival's own choice
@@ -186,6 +205,7 @@ export class UI {
       mode: this.selection.mode,
       scenarioId: this.selection.mode === 'training' ? 'clear' : this.selection.scenario,
       startId: this.selection.start,
+      runway: this.runway,
       invertPitch: $('opt-invert').checked,
       night: $('opt-night').checked,
       weightKg: parseInt($('opt-weight').value, 10),
