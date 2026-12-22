@@ -195,6 +195,7 @@ export class UI {
       procedures: $('opt-procedures').value === 'full' ? 'full' : 'simple',
       sound: $('opt-sound').checked,
       atc: $('opt-atc').checked,
+      traffic: $('opt-traffic').checked,
       mouseSensitivity: parseFloat($('opt-mouse').value),
     };
   }

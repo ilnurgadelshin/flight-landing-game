@@ -185,6 +185,7 @@ export class GameView {
     const tr = this.speedTrend;
     if (tr.t < 0 || st.time < tr.t) { tr.ias = st.ias; tr.t = st.time; tr.rate = 0; }
     else if (st.time - tr.t > 0.05) { const r = (st.ias - tr.ias) / (st.time - tr.t), k = Math.min(1, (st.time - tr.t) / 0.6); tr.rate += (r - tr.rate) * k; tr.ias = st.ias; tr.t = st.time; }
+    this.world.traffic?.update(frameDt, g.traffic && g.state !== 'menu' ? g.traffic.list : null, this.eye, this.world.camera.fov);
     this.world.update(frameDt, st, this.eye);
     // keep the camera's matrices current even on frames that are not drawn (the Flight School
     // highlights project flight-deck parts onto the screen)

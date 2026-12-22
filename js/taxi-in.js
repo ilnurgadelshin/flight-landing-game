@@ -201,7 +201,7 @@ export function evaluateTaxiIn(taxi, ac, { shutdown = null } = {}) {
   let score = items.reduce((s, i) => s + i.points, 0);
   if (failed) score = Math.min(score, 30);
   const outcome = r.struck ? 'collision' : dmg.destroyed ? 'crash' : dmg.gearCollapsed ? 'collapse' : 'parked';
-  const headline = r.struck ? 'Did not stop on the stand: the nose struck the terminal' : failed ? 'The aircraft was damaged on the taxi in' : score >= 90 ? `Parked on the mark at gate ${gate}` : score >= 62 ? `At gate ${gate}` : `At gate ${gate}, but it was untidy`;
+  const headline = r.struck ? 'Did not stop on the stand: the nose struck the terminal' : dmg.collision ? 'Collision with another aircraft on the taxi in' : failed ? 'The aircraft was damaged on the taxi in' : score >= 90 ? `Parked on the mark at gate ${gate}` : score >= 62 ? `At gate ${gate}` : `At gate ${gate}, but it was untidy`;
   return { outcome, success: !failed, score, grade: failed ? 'F' : grade(score), headline, items, notes };
 }
 

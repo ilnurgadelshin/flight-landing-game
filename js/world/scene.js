@@ -34,6 +34,7 @@ import { buildAirportArchitecture } from './airport-architecture.js';
 import { buildLandscape } from './landscape.js';
 import { addRunwayShoulders, runwayGeometry, filterRunwayMaterial } from './runway-surfaces.js';
 import { loadParkedAircraft } from './scenery-models.js';
+import { TrafficView } from './traffic-view.js';
 import { CabinEnvironment } from '../cockpit/lighting.js';
 import {cloudDensityAt,CLOUD_FRINGE,CLOUD_EXTINCTION} from './cloud-layer.js';
 
@@ -182,6 +183,9 @@ export class World {
     window.addEventListener('resize', () => this.resize());
     this.resize();
   }
+
+  /** A stand without its parked airliner: the flight's own, and those the other aircraft use. */
+  standTaken(i) { return i === this.freeStand || !!this.trafficStands?.includes(i); }
 
   /** The detailed scenery loads behind the menu (see prepareScenery). One shared promise
    * also lets graphics tests explicitly wait for the complete scenery. */
@@ -445,6 +449,7 @@ export class World {
     // jet bridges + parked aircraft on the apron
     this.parkedAircraft = new THREE.Group();
     this.scene.add(this.parkedAircraft);
+    this.traffic = new TrafficView(this);
     // localizer antenna array beyond the 09 end, glideslope mast near the TDZ
     const antMat = std({ color: 0xdddddd, roughness: 0.6 });
     for (let i = -7; i <= 7; i++) { const a = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3, 2.5), antMat); a.position.set(-halfL - 300, 1.5, i * 3.2); add(a); }

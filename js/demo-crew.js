@@ -10,6 +10,7 @@
 //   control(name, value) announces a control it moved       cleared(what) a controller has cleared it
 //                        (js/atc.js Atc.cleared); always true without air traffic control
 import { KTS, DEG } from './config.js';
+import { TRAFFIC } from './traffic.js';
 import { TAXI } from './taxi-route.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -61,8 +62,13 @@ export class DemoCrew {
   /** Hold a taxi speed (kt): a little thrust to get there, then idle, and the brakes above it. */
   holdSpeed(want, dt, maxBrake = 0.45) {
     const inp = this.target(), kt = this.ac.state.groundSpeed / KTS;
+    // no closer than a taxiway's spacing to an aircraft ahead
+    const room = (this.crew.gap ? this.crew.gap() : Infinity) - TRAFFIC.spacingM - 8;
+    if (room < 120) { want = Math.min(want, Math.sqrt(2 * 0.25 * Math.max(0, room)) / KTS); if (room <= 0) maxBrake = 0.8; }
     const lever = kt < want - 0.5 ? clamp(0.1 + (want - kt) * 0.04, 0, 0.35) : 0;
     inp.throttle += clamp(lever - inp.throttle, -0.3 * dt, 0.12 * dt);
     inp.brake = kt > want + 1.2 ? clamp((kt - want) * 0.12, 0, maxBrake) : 0;
+    // waiting: stopped on the brakes with the nosewheel straight, not creeping on idle thrust
+    if (want < 0.3 && kt < 3) { inp.throttle = 0; inp.brake = Math.max(inp.brake, 0.5); if (kt < 1) inp.yaw = 0; }
   }
 }

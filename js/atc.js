@@ -12,6 +12,8 @@
 //   an arrival      the approach clearance, then the tower's with the wind
 //   after landing   the exit, over to ground, the way to the stand
 //   and             a go-around, a rejected take-off, an engine failure after V1
+//   with traffic    the wait for an aircraft that is landing or taking off first; and the other
+//                   aircraft's own calls (js/traffic.js), while the flight is on the tower's frequency
 //
 // PHRASES holds everything that can be said: the words spoken (`say`, numbers digit by digit, as
 // they are recorded in audio/radio/ by tools/make-voice.py) and shown (`show`). The winds are the
@@ -29,7 +31,9 @@ const RWY = { say: `runway ${digits(RUNWAY.ident)}`, show: `runway ${RUNWAY.iden
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 /** Who speaks, as the subtitle names them. */
-export const SPEAKERS = { ground: 'GROUND', tower: 'TOWER', approach: 'APPROACH', crew: 'CREW' };
+export const SPEAKERS = { ground: 'GROUND', tower: 'TOWER', approach: 'APPROACH', crew: 'CREW', falcon: 'FALCON 88', osprey: 'OSPREY 315', heron: 'HERON 62', merlin: 'MERLIN 74' };
+/** The other aircraft's callsigns (js/traffic.js), and what each may be told. */
+export const OTHERS = { falcon: ['Falcon', 88, ['takeoff']], osprey: ['Osprey', 315, ['land', 'exit', 'around']], heron: ['Heron', 62, ['takeoff']], merlin: ['Merlin', 74, ['land', 'exit', 'around']] };
 
 /** A scenario's wind as the tower gives it. */
 export function windReport(s) {
@@ -65,6 +69,22 @@ export const PHRASES = (() => {
   }
   add('stopping', 'crew', `Tower, ${k}, stopping.`);
   add('stopping-ok', 'tower', `${k}, roger. Do you require assistance?`);
+  // ---- behind and between the other aircraft
+  add('taxi-behind', 'ground', `${k}, follow the Airbus ahead, taxi to holding point ${last}, ${rwy}, via ${via}.`);
+  add('taxi-behind-read', 'crew', `Behind the Airbus, holding point ${last}, ${rwy}, via ${via}, ${k}.`);
+  add('hold-final', 'tower', `${k}, hold short of ${rwy}, traffic is landing.`);
+  add('hold-ahead', 'tower', `${k}, hold short of ${rwy}, one departure ahead.`);
+  add('hold-read', 'crew', `Holding short, ${rwy}, ${k}.`);
+  add('continue', 'tower', `${k}, continue approach, number two. Traffic ahead is landing.`);
+  add('continue-read', 'crew', `Continue approach, number two, ${k}.`);
+  add('order-around', 'tower', `${k}, go around. I say again, go around. Traffic on the runway.`);
+  for (const [id, [name, number, may]] of Object.entries(OTHERS)) {
+    const o = both(`${name} ${digits(number)}`, `${name} ${number}`), pair = (what, ask, read) => { if (may.includes(what)) { add(`${id}-${what}`, 'tower', `${o}, ${ask}.`); add(`${id}-${what}-read`, id, `${read}, ${o}.`); } };
+    pair('takeoff', `${rwy}, cleared for take-off`, `Cleared for take-off, ${rwy}`);
+    pair('land', `${rwy}, cleared to land`, `Cleared to land, ${rwy}`);
+    pair('exit', `vacate left at ${exit(1)}, contact Ground, ${f('ground')}`, `Left at ${exit(1)}, ${f('ground')}`);
+    pair('around', `go around, the runway is not clear`, 'Going around');
+  }
   // ---- in the air
   add('to-departure', 'tower', `${k}, contact Departure, ${f('departure')}. Good day.`);
   add('to-departure-read', 'crew', `${both(cap(digits(FREQ.departure)), FREQ.departure)}, ${k}. Good day.`);
@@ -141,6 +161,19 @@ export class Atc {
   /** The crew asks to push back (the step control at the gate). Returns whether that was new. */
   askPush() { return this.exchange('push', ['push-ask', 'push', 'push-read'], { wait: 0.2, gives: 'push' }); }
 
+  /** Which frequency the flight is on: the other aircraft are heard on the tower's only. */
+  get onTower() {
+    const S = this.said, last = [...this.history].reverse().find((h) => ['to-tower-read', 'to-departure-read', 'intercept-read', 'approach-read', 'inbound', 'clear'].includes(h.id));
+    if (last) return !['to-departure-read', 'clear'].includes(last.id);
+    return !!this.start.lineUp || (!this.start.ground && !S.has('descend') && !S.has('approach'));
+  }
+  /** Another aircraft's exchange with the tower: heard if the frequency is this flight's own, and free. */
+  overhear(ids) {
+    if (this.quiet || !this.onTower || this.busy) return false;
+    ids.forEach((id, i) => this.queue.push({ id, gap: i ? GAP.read : 0.3, from: this.t, gives: null }));
+    return true;
+  }
+
   /** Someone is speaking, or about to. */
   get busy() { return !!this.now || this.queue.length > 0; }
 
@@ -169,8 +202,9 @@ export class Atc {
   /** What the flight has come to that needs saying. */
   listen(f) {
     const st = f.st, d = f.departure, T = f.takeoff, sc = this.scenarioId, aglFt = st.agl / FT;
-    const started = !!T && T.started, rejected = started && !!T.rec.rejected, failed = st.engineFailed.some(Boolean);
-    if (d && !started) this.departing(f, d, st);
+    const started = !!T && T.started, rejected = started && !!T.rec.rejected, failed = st.engineFailed.some(Boolean), traffic = f.traffic || null;
+    this.quiet = (started && !T.done && aglFt < 500) || (!st.onGround && !d && aglFt < 500) || (st.onGround && st.groundSpeed > 30);   // the crew's own business
+    if (d && !started) this.departing(d, st, traffic);
     // the roll and the climb
     if (rejected) this.exchange('stopping', ['stopping', 'stopping-ok'], { wait: 2, urgent: true });
     if (started && !st.onGround && !T.done && !rejected) {
@@ -185,24 +219,28 @@ export class Atc {
     // a go-around: the landing clearance has gone with it
     if (f.goingAround !== this.around) {
       this.around = f.goingAround;
-      if (this.around) { this.cleared.land = false; for (const n of ['land', 'around', 'approach']) this.said.delete(n); this.exchange('around', ['around', 'around-ok', 'around-read'], { wait: 1.5, urgent: true }); }
+      if (this.around) { this.cleared.land = false; for (const n of ['land', 'around', 'approach', 'continue', 'order']) this.said.delete(n); this.exchange('around', ['around', 'around-ok', 'around-read'], { wait: 1.5, urgent: true }); }
     }
-    this.arriving(f, st, sc);
+    this.arriving(f, st, sc, traffic);
     if (f.arrival) this.taxiingIn(f.arrival, st);
   }
 
-  departing(f, d, st) {
+  departing(d, st, traffic) {
     const taxiing = d.phase === 'taxi', on = st.onGround && st.surface === 'runway' && Math.abs(st.z) < 8 && Math.abs(st.heading / DEG - RUNWAY.headingDeg) < 12;
     // both engines run and the tug has gone (or the brake is off already): the way to the runway
-    if (d.phase === 'ready' || taxiing) this.exchange('taxi', ['taxi-ask', 'taxi', 'taxi-read'], { wait: 1.5, gives: 'taxi' });
+    if ((d.phase === 'ready' && !(traffic && traffic.blocksTaxi)) || taxiing) { const id = traffic && traffic.lead ? 'taxi-behind' : 'taxi'; this.exchange('taxi', ['taxi-ask', id, `${id}-read`], { wait: 1.5, gives: 'taxi' }); }
     if (taxiing && st.x > ATC.towerX && st.z < 160) this.exchange('to-tower', ['to-tower', 'to-tower-read']);
-    if (taxiing && st.x > ATC.readyX && st.z < 160) this.exchange('lineup', ['ready', 'lineup', 'lineup-read'], { gives: 'lineup' });
+    if (taxiing && st.x > ATC.readyX && st.z < 160 && !this.said.has('lineup')) {
+      const why = traffic ? traffic.holdFor : '', first = this.said.has('hold') ? [] : ['ready'];
+      if (why) this.exchange('hold', ['ready', `hold-${why}`, 'hold-read']);
+      else this.exchange('lineup', [...first, 'lineup', 'lineup-read'], { gives: 'lineup' });
+    }
     // lined up: at the end of the taxi, or as the flight begins
     if (d.phase === 'lineup' || d.phase === 'cleared') { this.cleared.push = this.cleared.taxi = this.cleared.lineup = true; }
-    if (on && this.cleared.lineup) this.exchange('takeoff', [`takeoff-${this.scenarioId}`, 'takeoff-read'], { wait: d.phase === 'taxi' ? 1 : 1.5, gives: 'takeoff' });
+    if (on && this.cleared.lineup && !(traffic && !traffic.canTakeOff)) this.exchange('takeoff', [`takeoff-${this.scenarioId}`, 'takeoff-read'], { wait: d.phase === 'taxi' ? 1 : 1.5, gives: 'takeoff' });
   }
 
-  arriving(f, st, sc) {
+  arriving(f, st, sc, traffic) {
     if (st.onGround || f.goingAround || (f.departure && !(f.takeoff && f.takeoff.done))) return;
     const nm = st.distToThreshold / NM, aligned = Math.abs(((st.heading / DEG - RUNWAY.headingDeg + 540) % 360) - 180) < 45 && Math.abs(st.lateralOffset) < 900;
     if (f.leg && f.leg !== 'established') return;
@@ -212,7 +250,13 @@ export class Atc {
       if (nm > ATC.approachNm) this.exchange('descend', ['descend', 'descend-read'], { wait: 2 });
       else if (nm > ATC.landNm) this.exchange('approach', ['approach', 'approach-read'], { wait: 2 });
     }
-    if (nm > 0.4 && nm < ATC.landNm && aligned) this.exchange('land', ['inbound', `land-${sc}`, 'land-read'], { wait: 1.5, gives: 'land' });
+    if (nm > 0.4 && nm < ATC.landNm && aligned && !this.said.has('land')) {
+      // number two: the clearance comes when the one ahead has left the runway
+      const first = this.said.has('continue') ? [] : ['inbound'];
+      if (!traffic || traffic.canLand && traffic.finalNm() > nm) this.exchange('land', [...first, `land-${sc}`, 'land-read'], { wait: 1.5, gives: 'land' });
+      else this.exchange('continue', ['inbound', 'continue', 'continue-read'], { wait: 1.5 });
+    }
+    if (traffic && nm > 0 && nm < 0.6 && !traffic.canLand) this.exchange('order', ['order-around'], { wait: 0, urgent: true });
   }
 
   taxiingIn(a, st) {
