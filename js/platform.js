@@ -141,12 +141,14 @@ export class ResolutionScaler {
     this.rest = 30;           // how long the next such time is
     this.base = 0;            // the frame time when that was found
     this.free = this.maxCeiling;   // how sharp it may be meanwhile
+    this.capped = false;      // the browser shows fewer frames than there could be
   }
   reduceEffects() {
     this.world.reduceQuality();
     this.slow = 0; this.probe = null; this.trial = null; this.hold = 0; this.ceiling = this.maxCeiling;   // a cheaper scene may afford more pixels
   }
-  frame(dtMs, active) {
+  /** @param wholeMs how long a frame takes until it is drawn (WholeFrame), 0: not known @param limitMs what the browser itself keeps to (FramePacer.limit) */
+  frame(dtMs, active, wholeMs = 0, limitMs = 0) {
     if (!this.enabled || !active) {this.stalls=0;return;}
     const highEffects = this.world.autoQuality && this.world.quality === 'high';
     const filter = !!this.world.edgeFilter?.enabled && this.world.quality !== 'high';
@@ -168,6 +170,16 @@ export class ResolutionScaler {
       } else if (avg >= this.upMs) { this.ceiling = Math.min(this.ceiling, p.ratio); this.set(p.ratio); this.good = 0; return; }
     }
     const floor = highEffects ? this.effectsFloor : this.min;
+    // Safari shows 30 frames a second while the phone saves power, however soon they are drawn. That is known from
+    // the menu, or by frames that would easily make 60. Fewer pixels change nothing then, and the time left goes
+    // to a sharper picture. (22 ms of 33 alone is no proof: a frame that misses a refresh waits for the next.)
+    if (avg <= this.downMs) this.capped = false; else if (wholeMs && (wholeMs < 14 || limitMs > 28)) this.capped = true;
+    if (this.capped && !this.paced && wholeMs) {
+      this.slow = 0; this.good = 0; this.trial = null; this.hold = 0; this.ceiling = this.maxCeiling;
+      if (wholeMs > 0.9 * avg && this.ratio > floor) this.set(Math.max(floor, this.ratio * 0.9));
+      else if (this.ratio * 1.03 < this.maxCeiling && wholeMs * 1.32 < 0.8 * avg) this.set(Math.min(this.maxCeiling, this.ratio * 1.15));
+      return;
+    }
     // Did fewer pixels help? Where something else takes the time (our own thread, the browser, the shapes)
     // they only spoil the picture: they come back, and are left alone for a while. A display can hide the gain
     // of one step (a frame waits for its next refresh), so two steps are tried before that is said.
@@ -219,6 +231,13 @@ export class ResolutionScaler {
  * goes to a sharper picture. skip(now): leave this animation frame out.
  */
 export class FramePacer {
+  /** The time since a frame in which nothing was drawn (a phone's menu draws 15 a second): what the browser itself keeps to. */
+  idle(ms) {
+    if (!(ms > 4 && ms < 100)) return;
+    (this.quiet ??= []).push(ms); if (this.quiet.length < 24) return;
+    const s = this.quiet.sort((a, b) => a - b); this.limit = s[s.length >> 1]; this.quiet = [];
+  }
+
   constructor() { this.raw = []; this.last = null; this.drawn = null; this.every = 1; this.period = null; }
   skip(now) {
     if (this.last !== null && now > this.last && now - this.last < 100) {
@@ -237,23 +256,43 @@ export class FramePacer {
   }
 }
 
+/**
+ * How long a frame takes from its start until the graphics chip has drawn it. The time between frames does not
+ * tell: a browser shows one at a refresh or not at all, and Safari only every second one while the phone saves
+ * power. Reading a pixel back waits for the end; that costs a little, so it is done now and then.
+ */
+export class WholeFrame {
+  constructor(renderer) { this.renderer = renderer; this.gl = renderer.getContext(); this.pixel = new Uint8Array(4); this.next = 0; this.list = []; this.ms = 0; }
+  /** After a frame was drawn. @param start when its work began @param often the frames come slowly: find out why */
+  check(start, often) {
+    if (start < this.next) return;
+    const gl = this.gl; this.next = start + (often ? 450 : 2500);
+    this.renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pixel);
+    this.list.push(performance.now() - start); if (this.list.length > 5) this.list.shift();
+    this.ms = [...this.list].sort((a, b) => a - b)[this.list.length >> 1];
+  }
+  /** Another resolution: another cost. */
+  forget() { this.list = []; this.ms = 0; }
+}
+
 /** The numbers behind the picture, in a corner (`?stats` in the address): for finding out what a device can do. */
 export class FrameStats {
-  constructor(world, pacer) {
-    this.world = world; this.pacer = pacer; this.t = 0; this.ms = []; this.code = []; this.shown = 0; this.draws = 0;
+  constructor(world, pacer, whole) {
+    this.world = world; this.pacer = pacer; this.whole = whole; this.t = 0; this.ms = []; this.code = []; this.draws = 0;
     world.renderer.info.autoReset = false;      // (a frame is several renderings: they are counted together)
     this.el = document.createElement('div'); this.el.id = 'frame-stats'; document.body.append(this.el);
   }
-  /** @param ms the frame's length; @param code what the game's own work took of it (ms); @param displays copying the flight deck's displays, of that */
-  frame(ms, code, displays) {
-    this.ms.push(ms); this.code.push(code); this.t += ms; this.shown += displays;
+  /** @param ms the frame's length; @param code what the game's own work took of it (ms) */
+  frame(ms, code) {
+    this.ms.push(ms); this.code.push(code); this.t += ms;
     const info = this.world.renderer.info; this.draws += info.render.calls; info.reset();
     if (this.t < 2000) return;
     const s = [...this.ms].sort((a, b) => a - b), mid = s[s.length >> 1], c = [...this.code].sort((a, b) => a - b), w = this.world;
     const late = this.ms.filter((x) => x > mid * 1.4).length / this.ms.length;
-    const screen = this.pacer.period && this.pacer.period < 20 ? Math.round(1000 / this.pacer.period) : '?';   // (a slow picture hides it)
-    this.el.textContent = `${Math.round(1000 * this.ms.length / this.t)} fps · uneven ${(100 * late).toFixed(0)} % · longest ${Math.round(s[s.length - 1])} ms · work ${c[c.length >> 1].toFixed(1)} ms (displays ${(this.shown / this.ms.length).toFixed(1)}) · ${Math.round(this.draws / this.ms.length)} draws · `
-      + `${w.quality} · ${w.renderer.domElement.width}×${w.renderer.domElement.height} (${w.pixelRatio.toFixed(2)}×) · screen ${screen} Hz`;
-    this.t = 0; this.ms = []; this.code = []; this.shown = 0; this.draws = 0;
+    const limit = this.pacer.limit, avg = this.t / this.ms.length, saving = avg > 31 && avg < 36 && (limit > 28 || (this.whole?.ms && this.whole.ms < 14));
+    const screen = saving ? '30 Hz (saving power)' : this.pacer.period && this.pacer.period < 20 ? `${Math.round(1000 / this.pacer.period)} Hz` : '? Hz';   // (a slow picture hides it)
+    this.el.textContent = `${Math.round(1000 * this.ms.length / this.t)} fps · uneven ${(100 * late).toFixed(0)} % · longest ${Math.round(s[s.length - 1])} ms · drawn in ${this.whole?.ms ? this.whole.ms.toFixed(0) : '?'} ms, our work ${c[c.length >> 1].toFixed(0)} · ${Math.round(this.draws / this.ms.length)} draws · `
+      + `${w.quality} · ${w.renderer.domElement.width}×${w.renderer.domElement.height} (${w.pixelRatio.toFixed(2)}×) · screen ${screen}`;
+    this.t = 0; this.ms = []; this.code = []; this.draws = 0;
   }
 }

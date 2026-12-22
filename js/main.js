@@ -17,7 +17,7 @@ import { HeadUpDisplay } from './hud.js';
 import { Presentation } from './presentation.js';
 import { SCENARIOS, APPROACH_STARTS } from './config.js';
 import { TouchControls } from './touch.js';
-import { Platform, ResolutionScaler, FramePacer, FrameStats, touchFirst, phone, isIOS } from './platform.js';
+import { Platform, ResolutionScaler, FramePacer, FrameStats, WholeFrame, touchFirst, phone, isIOS } from './platform.js';
 import { TiltControl, TILT } from './tilt.js';
 import { Haptics } from './haptics.js';
 import { GamepadInput, PAD } from './gamepad.js';
@@ -209,18 +209,23 @@ async function boot() {
   // tests without a graphics card switch the 3D drawing off (software rendering is ~95% of a
   // frame) and draw on demand when they look at pixels; everything else runs as usual
   let drawing = true;
-  const pacer = new FramePacer(), readout = params.has('stats') ? new FrameStats(world, pacer) : null;
+  const pacer = new FramePacer(), whole = scaler.enabled && touchFirst || params.has('stats') ? new WholeFrame(world.renderer) : null;
+  const readout = params.has('stats') ? new FrameStats(world, pacer, whole) : null;
+  let sharpness = world.pixelRatio, quiet = false;
   function frame(now) {
     if (pacer.skip(now)) { requestAnimationFrame(frame); return; }   // a fast display: every second refresh
     let dt = (now - last) / 1000; last = now;
     stats.wallTime += dt;
     if (dt > 1.0) dt = 1.0;                 // tab was hidden etc. — never integrate a huge step
     if (game.state === 'flying') stats.frameTime += dt;
-    scaler.frame(dt * 1000, game.state === 'flying');
+    scaler.frame(dt * 1000, game.state === 'flying', whole?.ms, pacer.limit);
+    if (whole && world.pixelRatio !== sharpness) { sharpness = world.pixelRatio; whole.forget(); }
     // touch devices draw a still screen (menu, pause, results) at ~15 fps to spare the battery
     const still = touchFirst && (game.state === 'menu' || game.state === 'paused' || game.state === 'finished');
     const draw = !still || now - lastDraw > 66;
     if (draw) lastDraw = now;
+    if (quiet) pacer.idle(dt * 1000);      // (nothing was drawn since the last frame: this is the browser's own pace)
+    quiet = !draw;
     if (tilt.enabled) tilt.update();       // a sensor that stops reporting lets go of the controls
     pad.poll(now / 1000);
     presentation.soundHint(dt);
@@ -238,7 +243,8 @@ async function boot() {
       view.draw();
     }
     stats.frameMs = performance.now() - t0;
-    if (readout) readout.frame(dt * 1000, stats.frameMs, view.displayMs || 0);
+    if (whole && draw && drawing && game.state === 'flying') whole.check(t0, stats.fps < 45);
+    if (readout) readout.frame(dt * 1000, stats.frameMs);
     stats.onFrame?.(dt * 1000, stats.frameMs);
     stats.frames++;
     frames++; fpsT += dt; if (fpsT >= 1) { stats.fps = frames / fpsT; frames = 0; fpsT = 0; }
