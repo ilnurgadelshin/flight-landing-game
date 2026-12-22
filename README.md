@@ -789,8 +789,8 @@ sun, glints, the lights at night) before tone mapping. A phone starts
 with it too, with fewer trees and lighter models, unless a short check at the start finds it slower than 30 ms a frame;
 it drops to the **low** tier when it cannot keep up at its lowest resolution: the same sky, haze and lighting, without
 shadows or bloom. A tablet starts with it as well.
-By day the sun is 25° up behind the aircraft's right shoulder: the landscape ahead is
-front-lit and the sky ahead is a deep blue. The outside world and the flight deck have
+By day the sun is 25° up and square to the runway: hills, woods and buildings have a lit and
+a shaded side on either approach. The outside world and the flight deck have
 separate exposures per time of day (the world's opens up by a quarter under a cloud
 deck, eased on the way down through it): the flight deck is darker than the windows by
 day and a little darker at night, and its displays keep their exact colours. The high tier
@@ -934,6 +934,10 @@ The visual assets are bundled locally and need no map service, account or API ke
   site assets fail to load.
   Two imagery-checked valley roads use public-domain Census centerlines, terrain-following
   pavement and roadside markers. Woodland crowns leave clearance around buildings and roads.
+- **Paved ground** (`js/world/pavement.js`) has the grain of a scan, paving joints, sealed cracks, repairs, worn
+  paint and oil, and the aprons are concrete slabs, all in metres and from one seamless map drawn at the start.
+  The scans of asphalt and grass give only their grain: their own colours (purple, and more red than green) are
+  taken out.
 - **Scanned grass and asphalt materials** add surface detail around the runway,
   taxiways and apron. Runway shoulders share the asphalt scans and feather through a soil
   margin into the turf; subtle resurfacing, repairs and tyre deposits replace the repeating

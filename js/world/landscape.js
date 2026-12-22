@@ -11,7 +11,8 @@ import { GROUND_DETAIL_GLSL, groundDetailUniforms, loadGroundDetail } from './gr
 import {addGroundCover} from './ground-cover.js';
 import {CORRIDOR_GLSL,corridorUniforms,loadApproachCorridor} from './approach-corridor.js';
 import {GROUND_MATERIAL_GLSL,groundMaterialUniforms,loadGroundMaterials} from './ground-materials.js';
-import {AIRPORT_GROUND_GLSL,HANGAR_APRON_GLSL} from './airport-ground.js';
+import {AIRPORT_GROUND_GLSL} from './airport-ground.js';
+import {detailPavement,wearTexture} from './pavement.js';
 import {compressedPhotos} from './compressed-photos.js';
 
 const source = (name) => new URL(`../../assets/scenery/${name}.${/^(region|approach|airport|final-approach)(-low|-preview)?$/.test(name)?'webp':'jpg'}`, import.meta.url).href;
@@ -66,6 +67,7 @@ export function buildLandscape(world) {
       under(land,open,uFinal,finalUV,coverage(finalUV),groundDx,groundDy,8000.);
       under(land,open,uApproach,approach,coverage(approach),groundDx,groundDy,24000.);
       under(land,open,uRegion,region,1.,groundDx,groundDy,80000.);
+      land*=vec3(.96,1.05,.92);                 // (photographed in a dry month)
       vec3 surveyedAlbedo=land;
       // Uneven rough grass margins blend the maintained airfield into real fields.
       float margin=sin(vGroundXZ.x*.024)*8.0+sin(vGroundXZ.y*.035)*6.0;
@@ -113,7 +115,9 @@ export function buildLandscape(world) {
       surfaceMask=max(surfaceMask,coverTotal);
       if(airfield>.001){
         vec3 grass=textureGrad(uGrass,vGroundXZ/18.0,groundDx/18.,groundDy/18.).rgb;
-        vec3 turf=mix(vec3(0.13,0.155,0.065),grass*vec3(0.75,0.9,0.65),nearGround*0.72);
+        // the scan's tufts without its colour, which has more red than green
+        float tuft=clamp(dot(grass,vec3(.3,.6,.1))*7.8,.35,1.9);
+        vec3 turf=vec3(.088,.128,.044)*mix(1.,tuft,nearGround*.8);
         turf=airportTurf(turf,vGroundXZ,1.-smoothstep(1000.,2200.,length(vViewPosition)));
         land=mix(land,turf,airfield*uReady);
       }
@@ -245,44 +249,15 @@ export function buildLandscape(world) {
     // aggregate constant on a runway, a connector, and the apron.
     jobs.push(Promise.all([load('asphalt-color',true,true),load('asphalt-normal',false,true),load('asphalt-rough',false,true)])
       .then(async([color,normal,rough])=>{
-        world.pavementTextures={color,normal,rough};
+        world.pavementTextures={color,normal,rough,wear:wearTexture(world.maxAniso)};
         world.runwayShoulders.setTextures(world.pavementTextures);
         await roads.catch(()=>{});
-        for(const mat of [world.runwayMat,...world.pavementMats,world.approachRoadMaterial].filter(Boolean)) detailPavement(mat,{color,normal,rough});
+        for(const mat of [world.runwayMat,...world.pavementMats,world.approachRoadMaterial].filter(Boolean)) detailPavement(mat,world.pavementTextures,{painted:!!mat.map,wet:uniforms.uWet});
       }));
     jobs.push(Promise.allSettled([buildings,roads,corridor,grass]).then(()=>addGroundCover(world)));
     const progress=world.sceneryProgress;progress.total+=jobs.length;   // the loading screen's finer steps
     const results=await Promise.allSettled(jobs.map(job=>job.finally(()=>progress.done++)));
-    if(world.valleyRoadMaterial&&world.pavementTextures)detailPavement(world.valleyRoadMaterial,world.pavementTextures);
+    if(world.valleyRoadMaterial&&world.pavementTextures)detailPavement(world.valleyRoadMaterial,world.pavementTextures,{wet:uniforms.uWet});
     world.assetErrors.push(...results.filter(r=>r.status==='rejected').map(r=>String(r.reason)));
   });
-}
-
-function detailPavement(mat, textures) {
-  mat.normalMap=textures.normal;mat.normalScale.set(.3,.3);
-  const previous=mat.onBeforeCompile;
-  mat.onBeforeCompile=(sh,r)=>{
-    previous.call(mat,sh,r);
-    Object.assign(sh.uniforms,{uAsphalt:{value:textures.color},uAsphaltRough:{value:textures.rough}});
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vPavement;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nvPavement=(modelMatrix*vec4(position,1.0)).xz;');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vPavement; uniform sampler2D uAsphalt, uAsphaltRough;\n'+HANGAR_APRON_GLSL)
-      // Runway filtering owns its map lookup; grain still follows its base colour.
-      .replace('#include <color_fragment>',`#include <color_fragment>
-        vec3 aggregate=texture2D(uAsphalt,vPavement/7.0).rgb;
-        diffuseColor.rgb*=mix(vec3(0.65),vec3(1.18),clamp(aggregate*1.8,0.0,1.0));
-        vec2 slab=floor(vPavement/6.0);
-        float variation=fract(sin(dot(slab,vec2(12.9898,78.233)))*43758.5453);
-        // Concrete apron slabs and expansion joints; retain the painted stand lines above.
-        float apron=step(abs(vPavement.x),699.0)*step(151.0,vPavement.y)*step(vPavement.y,419.0);
-        apron=max(apron,hangarApronMask(vPavement));
-        vec2 seam=abs(fract(vPavement/6.0)-.5);
-        float joint=smoothstep(.485,.497,max(seam.x,seam.y));
-        diffuseColor.rgb*=mix(1.0,(.96+variation*.08)*(1.0-joint*.15),apron);`)
-      .replace('#include <normal_fragment_begin>', '#define vNormalMapUv (vPavement/7.0)\n#include <normal_fragment_begin>')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#undef vNormalMapUv')
-      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor*=0.78+0.22*texture2D(uAsphaltRough,vPavement/7.0).g;`);
-  };
-  mat.needsUpdate=true;
 }
