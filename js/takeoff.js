@@ -301,15 +301,21 @@ export function evaluateTakeoff(monitor, ac) {
 
 /**
  * The debrief of a whole flight: the landing's, with the take-off's result as its first line and
- * the two scores averaged. A landing that fails fails the flight.
+ * the two scores averaged. A landing that fails fails the flight. A flight back to the gate has a
+ * line and items for the taxi in too (js/taxi-in.js evaluateTaxiIn), which counts a fifth; one ended
+ * before the stand is not marked down for it.
  */
-export function wholeFlightResult(takeoff, landing) {
-  const score = landing.success ? Math.round((takeoff.score + landing.score) / 2) : Math.min(landing.score, 30);
+export function wholeFlightResult(takeoff, landing, taxi = null) {
+  const taxied = !!taxi && taxi.score !== null;
+  const mean = taxied ? 0.4 * takeoff.score + 0.4 * landing.score + 0.2 * taxi.score : (takeoff.score + landing.score) / 2;
+  const ok = landing.success && (!taxi || taxi.success), score = ok ? Math.round(mean) : Math.min(landing.success ? taxi.score : landing.score, 30);
   const first = { label: 'Take-off', value: `${takeoff.headline}: ${takeoff.score} / 100 (grade ${takeoff.grade})`, points: takeoff.score, max: 100,
     note: takeoff.items.filter((i) => !i.ok).map((i) => i.label).join(', ') || 'Every item to the book.', ok: takeoff.success && takeoff.score >= 62 };
   const second = { label: 'Landing', value: `${landing.headline}: ${landing.score} / 100 (grade ${landing.grade})`, points: landing.score, max: 100, note: 'Its items follow.', ok: landing.success };
-  return Object.assign({}, landing, { score, grade: landing.success ? grade(score) : 'F', items: [first, second, ...landing.items],
-    headline: landing.success ? `Flight complete — take-off ${takeoff.score}, landing ${landing.score}` : landing.headline, wholeFlight: { takeoff, landing } });
+  const third = taxi ? [{ label: 'Taxi to the gate', value: taxied ? `${taxi.headline}: ${taxi.score} / 100 (grade ${taxi.grade})` : `Not flown: ${taxi.headline}`, points: taxied ? taxi.score : 0, max: taxied ? 100 : 0, note: taxied ? 'Its items come last.' : 'Not counted.', ok: taxi.success }] : [];
+  return Object.assign({}, landing, { score, grade: ok ? grade(score) : 'F', success: ok, items: [first, second, ...third, ...landing.items, ...(taxied ? taxi.items : [])],
+    outcome: taxied && landing.success ? taxi.outcome : landing.outcome, notes: [...landing.notes, ...(taxi ? taxi.notes : [])],
+    headline: !landing.success ? landing.headline : !ok ? taxi.headline : `Flight complete — take-off ${takeoff.score}, landing ${landing.score}${taxied ? `, taxi in ${taxi.score}` : ''}`, wholeFlight: { takeoff, landing, taxi } });
 }
 
 export { RUNWAY };

@@ -19,7 +19,8 @@
 // director's: until the take-off is complete its bars command the climb, not an approach.
 import { RUNWAY, KTS, FT, DEG, AIRCRAFT as AC } from './config.js';
 import { TAKEOFF, stallSpeed, cleanSpeed, configProblems } from './takeoff.js';
-import { taxiRoute, routeProgress, TAXI } from './taxi-route.js';
+import { taxiRoute, routeProgress } from './taxi-route.js';
+import { DemoCrew } from './demo-crew.js';
 import { MISSED } from './nav.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -28,7 +29,6 @@ const wrapDeg = (a) => ((a + 540) % 360 + 360) % 360 - 180;
 export const DEPARTURE = {
   briefS: 5,             // s on the stand (or lined up) before the first step, to read the first message
   stepS: 3,              // s between the later steps
-  switchS: 1.2,          // s between two switches on the overhead panel
   setN1: 0.4,            // both engines past this before take-off thrust is set, so they spool up together
   climbKt: 17,           // above V2 in the climb (the band graded is V2 + 10 to 25)
   engineOutKt: [0, 20],  // above V2 on one engine: the speed it has when clear of the runway, within these
@@ -54,28 +54,21 @@ const FLOWS = {
   runway: [['strobe'], ['landingLights']],
 };
 
-export class DeparturePilot {
+export class DeparturePilot extends DemoCrew {
   /**
-   * @param crew what it needs from the rules (js/game.js): { departure() the step the departure is at,
-   *   takeoff() the take-off's monitor, systems() the full procedures' systems or null, step() the
-   *   step control, set(id, to) a panel switch, control(name, value) announces a control it moved }
+   * @param crew what it needs from the rules (js/demo-crew.js)
    * @param opts { guidance: true } the climb law alone, for the flight director
    */
   constructor(aircraft, crew, { guidance = false } = {}) {
-    this.ac = aircraft; this.crew = crew; this.guidance = guidance;
-    this.departure = true;           // which demo this is (the autoland has none of it)
+    super(aircraft, crew);
+    this.guidance = guidance;
+    this.departure = true;           // which demo this is
     this.phase = 'gate';
-    this.t = 0; this.stepPhase = null; this.stepT = 0;
-    this.flow = null; this.flowI = 0; this.flowT = 0;
+    this.stepPhase = null; this.stepT = 0;
     this.route = taxiRoute(); this.routeI = 0; this.stopped = false;
     this.pitchCmd = 0; this.rolling = false; this.thrustSet = false; this.positive = 0; this.rejecting = false;
     this.climbI = 0; this.outSpeed = null; this.ias = null; this.xw = null;
-    this.log = [];
   }
-
-  /** The controls it writes: the aircraft's, or the flight director's copy. */
-  target() { return this.inputTarget || this.ac.input; }
-  note(msg) { this.log.push({ t: this.t, msg }); }
 
   update(dt) {
     const st = this.ac.state, T = this.crew.takeoff();
@@ -96,16 +89,16 @@ export class DeparturePilot {
     switch (d.phase) {
       case 'gate':
         this.phase = 'gate';
-        if (this.stepT > DEPARTURE.briefS && this.runFlow('gate', dt)) this.crew.step();
+        if (this.stepT > DEPARTURE.briefS && this.runFlow(FLOWS.gate, dt)) this.crew.step();
         break;
       case 'push': case 'pushed':
         this.phase = 'push';
-        if (this.crew.systems()) { if (this.stepT > DEPARTURE.stepS || d.phase === 'pushed') this.runFlow('push', dt); }
+        if (this.crew.systems()) { if (this.stepT > DEPARTURE.stepS || d.phase === 'pushed') this.runFlow(FLOWS.push, dt); }
         else if (!d.enginesAsked && this.stepT > DEPARTURE.stepS) this.crew.step();
         break;
       case 'ready':
         this.phase = 'ready';
-        if (this.stepT > DEPARTURE.stepS && this.runFlow('ready', dt) && this.configure(dt, T) && this.aligned()) this.crew.step();
+        if (this.stepT > DEPARTURE.stepS && this.runFlow(FLOWS.ready, dt) && this.configure(dt, T) && this.aligned()) this.crew.step();
         break;
       case 'lineup':
         this.phase = 'lineup';
@@ -119,20 +112,6 @@ export class DeparturePilot {
   }
 
   // ------------------------------------------------------------------ on the stand
-  /** Work a flow of panel switches one at a time. Returns true once it is done (at once without the systems). */
-  runFlow(name, dt) {
-    const sys = this.crew.systems(); if (!sys) return true;
-    if (this.flow !== name) { this.flow = name; this.flowI = 0; this.flowT = 0; }
-    const F = FLOWS[name];
-    if (this.flowI >= F.length) return true;
-    this.flowT += dt;
-    const [id, to = null, ready = null] = F[this.flowI];
-    if (this.flowT < DEPARTURE.switchS || (ready && !ready(sys))) return false;
-    if (to !== null || !sys.on(id)) this.crew.set(id, to);
-    this.note(`${id} ${to || 'ON'}`);
-    this.flowI++; this.flowT = 0;
-    return this.flowI >= F.length;
-  }
   aligned() { const sys = this.crew.systems(); return !sys || sys.takeoffProblems().length === 0; }
 
   /** Flaps 5, the trim for them, the autobrake at RTO. Returns true once it is all set. */
@@ -148,26 +127,15 @@ export class DeparturePilot {
   taxi(dt) {
     const st = this.ac.state, inp = this.target(), route = this.route;
     const pr = routeProgress(route, st.x, st.z, this.routeI); this.routeI = pr.i;
-    const kt = st.groundSpeed / KTS;
-    if (st.surface === 'runway') this.runFlow('runway', dt);
+    if (st.surface === 'runway') this.runFlow(FLOWS.runway, dt);
     if (pr.left < 4) {
       // lined up: stop, and hold on the brakes
       inp.throttle = 0; inp.brake = 1; inp.yaw = 0;
-      if (st.groundSpeed < 0.2 && this.runFlow('runway', dt)) { this.stopped = true; this.stepT = 0; this.note('lined up'); }
+      if (st.groundSpeed < 0.2 && this.runFlow(FLOWS.runway, dt)) { this.stopped = true; this.stepT = 0; this.note('lined up'); }
       return;
     }
-    // steer for a point ahead on the line, further ahead the faster it rolls
-    const look = Math.max(12, st.groundSpeed * 3.5);
-    let j = pr.i; while (j < route.length - 1 && route[j].s - route[pr.i].s < look) j++;
-    const bearing = Math.atan2(route[j].x - st.x, -(route[j].z - st.z)) / DEG;
-    inp.yaw = clamp(wrapDeg(bearing - st.heading / DEG) * DEG * 2.2, -1, 1);
-    // 15 kt, 8 kt from 60 m before a turn, slower to the stop on the runway
-    let turn = false;
-    for (let k = pr.i; k < route.length && route[k].s - route[pr.i].s < 60; k++) if (route[k].turn) turn = true;
-    const want = (turn ? TAXI.turnKt : TAXI.straightKt) * (pr.left < 40 ? 0.4 : 1);
-    const lever = kt < want - 0.5 ? clamp(0.1 + (want - kt) * 0.04, 0, 0.35) : 0;
-    inp.throttle += clamp(lever - inp.throttle, -0.3 * dt, 0.12 * dt);
-    inp.brake = kt > want + 1.2 ? clamp((kt - want) * 0.12, 0, 0.45) : 0;
+    this.steerAlong(route, pr.i);
+    this.holdSpeed(this.taxiSpeed(route, pr.i) * (pr.left < 40 ? 0.4 : 1), dt);   // slower to the stop on the runway
   }
 
   // ------------------------------------------------------------------ the take-off

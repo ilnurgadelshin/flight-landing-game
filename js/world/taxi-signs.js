@@ -6,11 +6,8 @@
 //    with its arrow.
 // Internally lit, like the real ones, so they read at night.
 import * as THREE from 'three';
-import { TAXIWAY_CONNECTORS } from '../airport-layout.js';
+import { TAXIWAY_CONNECTORS, TAXIWAY_NAME, connectorName } from '../airport-layout.js';
 import { TAXI } from '../taxi-route.js';
-
-export const TAXIWAY_NAME = 'A';
-export const connectorName = (i) => `${TAXIWAY_NAME}${i + 1}`;
 
 const CELL_W = 256, CELL_H = 96, PANEL_H = 0.9;    // one sign panel in the atlas (px), and its height (m)
 

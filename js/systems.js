@@ -220,6 +220,23 @@ export class Systems {
     this.hyd.a += ((a ? SYS.hydPsi : 0) - this.hyd.a) * k; this.hyd.b += ((b ? SYS.hydPsi : 0) - this.hyd.b) * k;
   }
 
+  /** Back on the stand: its power unit is there to be used. */
+  connectGroundPower() { this.groundPowerAvailable = true; this.derive(); }
+  /** After a landing: the checklists for the taxi in and the stand. `ctx`: { flapsUp, speedbrakeDown, autobrakeOff, parked }. */
+  arrivalChecklists(ctx = {}) {
+    const s = this.sw, off = (i) => this.eng[i].phase === 'off', A = this.apu, stopped = off(0) && off(1);
+    const it = (text, done) => ({ text, done: !!done });
+    return [
+      { title: 'AFTER LANDING', items: [
+        it('Speedbrake down', ctx.speedbrakeDown), it('Flaps up', ctx.flapsUp), it('Autobrake OFF', ctx.autobrakeOff),
+        it('Strobe and landing lights OFF', !s.strobe && !s.landingLights), it('Probe heat OFF', !s.probeHeat), it('APU START, or ground power on the stand', A.state === 'running' || (s.groundPower && this.groundPowerAvailable)) ] },
+      { title: 'SHUTDOWN', items: [
+        it('Parking brake SET', ctx.parked), it('APU generator or ground power ON', (s.apuGen && A.state === 'running') || (s.groundPower && this.groundPowerAvailable)),
+        it('Start levers 1 and 2 to CUTOFF', !s.lever1 && !s.lever2 && stopped), it('Anti-collision light OFF, the engines stopped', !s.beacon && stopped),
+        it('Fuel pumps OFF', !s.fuelPump1 && !s.fuelPump2), it('Electric hydraulic pumps OFF', !s.hydElec1 && !s.hydElec2), it('Window heat OFF', !s.windowHeat) ] },
+    ];
+  }
+
   /** The stand's power unit is unplugged (the pushback begins). */
   disconnectGroundPower() { this.groundPowerAvailable = false; this.sw.groundPower = 0; this.derive(); }
 

@@ -1,6 +1,7 @@
-// What a departure adds to the airport: the taxi route drawn on the pavement as a line to follow
-// (a training aid, not a real marking) and the pushback tug, seen as it drives clear of the nose
-// once it has disconnected.
+// What a departure and a taxi back in add to the airport: the route drawn on the pavement as a line
+// to follow (a training aid, not a real marking), the pushback tug, seen as it drives clear of the
+// nose once it has disconnected, and stand 4's jet bridge, which pulls back for the pushback and
+// comes out again once the engines have stopped.
 import * as THREE from 'three';
 import { taxiRoute } from '../taxi-route.js';
 
@@ -8,18 +9,23 @@ const NOSE = 16.5;           // m ahead of the centre of gravity: where the tug 
 
 export function addTaxiGuidance(world) {
   const group = new THREE.Group(); group.name = 'Taxi guidance';
-  // ---- the route: a flat ribbon just above the pavement, with chevrons along it
-  const route = taxiRoute(), half = 0.45, pos = [], idx = [];
-  for (let i = 0; i < route.length; i++) {
-    const a = route[Math.max(0, i - 1)], b = route[Math.min(route.length - 1, i + 1)];
-    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
-    pos.push(route[i].x + nx * half, 0.06, route[i].z + nz * half, route[i].x - nx * half, 0.06, route[i].z - nz * half);
-    // gaps make it read as a guide line, not paint: 6 m drawn, 2 m clear
-    if (i && Math.floor(route[i].s / 8) === Math.floor(route[i - 1].s / 8) && route[i].s % 8 < 6) { const k = (i - 1) * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
-  const line = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xff5cf0, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide,
+  // ---- the route: a flat ribbon just above the pavement, in dashes. The taxi in has its own route,
+  // which can change on the way: the ribbon is built again for a new one
+  const ribbon = (route) => {
+    const half = 0.45, pos = [], idx = [];
+    for (let i = 0; i < route.length; i++) {
+      const a = route[Math.max(0, i - 1)], b = route[Math.min(route.length - 1, i + 1)];
+      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
+      pos.push(route[i].x + nx * half, 0.06, route[i].z + nz * half, route[i].x - nx * half, 0.06, route[i].z - nz * half);
+      // gaps make it read as a guide line, not paint: 6 m drawn, 2 m clear
+      if (i && Math.floor(route[i].s / 8) === Math.floor(route[i - 1].s / 8) && route[i].s % 8 < 6) { const k = (i - 1) * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    return geo;
+  };
+  const out = taxiRoute(); let drawn = out;
+  const line = new THREE.Mesh(ribbon(out), new THREE.MeshBasicMaterial({ color: 0xff5cf0, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
   line.name = 'Taxi route'; line.renderOrder = 2; line.visible = false; group.add(line);
 
@@ -55,12 +61,16 @@ export function addTaxiGuidance(world) {
   tug.visible = false; group.add(tug);
   world.scene.add(group);
 
-  let leaving = -1;
+  let leaving = -1, bridge = 1;
   world.taxiGuidance = {
     line, tug, beacon,
-    /** @param s { route (show the line), towed, pushed (the push has ended), x, z, heading (rad), dt } */
+    /** @param s { route (true: the departure's; an array of points: another one; false: none), bridge (the jet bridge at the aircraft), towed, pushed (the push has ended), x, z, heading (rad), dt } */
     update(s) {
       line.visible = !!s.route;
+      const route = Array.isArray(s.route) ? s.route : out;
+      if (s.route && route !== drawn) { line.geometry.dispose(); line.geometry = ribbon(route); drawn = route; }
+      // the bridge's head moves its 2 m in about 5 s
+      if (world.jetBridge) { bridge += Math.max(-s.dt * 0.2, Math.min(s.dt * 0.2, (s.bridge ? 1 : 0) - bridge)); world.jetBridge.position.x = -2 * (1 - bridge); }
       const fx = Math.sin(s.heading), fz = -Math.cos(s.heading), rx = -fz, rz = fx;
       if (s.towed) { leaving = -1; tug.visible = true; tug.position.set(s.x + fx * (NOSE + 6), 0, s.z + fz * (NOSE + 6)); tug.rotation.y = -s.heading + Math.PI; }
       else if (s.pushed && leaving < 0 && tug.visible) { leaving = 0; tug.userData.from = { x: tug.position.x, z: tug.position.z, fx, fz, rx, rz, heading: s.heading }; }
@@ -75,6 +85,8 @@ export function addTaxiGuidance(world) {
       if (!s.towed && !s.pushed) { tug.visible = false; leaving = -1; }
       beacon.visible = tug.visible && Math.floor(performance.now() / 350) % 2 === 0;
     },
+    /** A new flight: the bridge is out at the aircraft on the stand, the player's or the parked one. */
+    reset() { bridge = 1; },
   };
   return world.taxiGuidance;
 }
