@@ -59,7 +59,7 @@ export const SCHOOL_STEPS = [
 // are the gate's: a take-off from the runway starts at the third (DEPARTURE_FROM_RUNWAY).
 export const DEPARTURE_STEPS = [
   { title: 'From the gate', anchor: 'windshield', touch: { anchor: '#hgs' },
-    body: `You are parked on stand 4, nose to the terminal, engines off and the parking brake set. One control takes each step: [[departure]].<ul><li><b>Pushback</b>: the tug pushes you back and turns your nose to the east. Hands off: it takes about 75 seconds.</li><li><b>Engine start</b>, during the push or after it: engine 2, then engine 1, about half a minute each. Watch N1 rise to <b>21 %</b>.</li><li><b>Parking brake</b> released, and you taxi.</li></ul>Press [[help]] any time to reopen this school.` },
+    body: `You are parked on stand 4, nose to the terminal, engines off and the parking brake set. One control takes each step: [[departure]]. With air traffic control on (the menu's settings) your first officer asks for each clearance and reads it back; the tug, the taxi and the take-off wait for it.<ul><li><b>Pushback</b>: the tug pushes you back and turns your nose to the east. Hands off: it takes about 75 seconds.</li><li><b>Engine start</b>, during the push or after it: engine 2, then engine 1, about half a minute each. Watch N1 rise to <b>21 %</b>.</li><li><b>Parking brake</b> released, and you taxi.</li></ul>Press [[help]] any time to reopen this school.` },
   { title: 'Taxi', anchor: 'rudder', look: 1, touch: { anchor: '#t-rudder' },
     body: `Follow the dashed magenta line to runway 27: left to the taxiway, right along it to its far end, left again to the runway.<ul><li>[[rudder]]: steers the nosewheel. It turns far at walking pace and less as you speed up, so <b>slow down before a turn</b>.</li><li>[[thrust]]: idle thrust keeps you rolling; a little thrust gets you moving, then take it off.</li><li>[[brakes]]: hold about <b>15 kt</b> on the straights and <b>8 kt</b> in the turns (GS in the bottom bar).</li><li>The yellow bars across the last connector are the holding point: you are cleared to line up as you reach them.</li></ul>` },
   { title: 'Before take-off', anchor: 'flapLever', look: 1, touch: { anchor: '#t-flaps' },
@@ -194,6 +194,7 @@ export class UI {
       taxiIn: (start.ground ? after : $('opt-after').value) === 'gate',
       procedures: $('opt-procedures').value === 'full' ? 'full' : 'simple',
       sound: $('opt-sound').checked,
+      atc: $('opt-atc').checked,
       mouseSensitivity: parseFloat($('opt-mouse').value),
     };
   }
@@ -474,6 +475,12 @@ export class UI {
 
   /** The departure's next step as a button (js/game.js departureStep), or none. */
   setStep(label) { const e = $('btn-step'); e.textContent = label ? `▶ ${label}` : ''; e.classList.toggle('hidden', !label); }
+  /** What is being said on the radio: who, and the words ('' to clear). */
+  setRadio(who, text = '', kind = '') {
+    const e = $('radio'); e.classList.toggle('hidden', !who); document.body.classList.toggle('on-air', !!who);
+    if (!who) return;
+    e.className = kind; e.firstElementChild.textContent = who; e.lastElementChild.textContent = text;
+  }
   setModeMessage(text, cls = '') { const e = this.el.modeMsg; const t = controlsText(text); if (e.textContent !== t) e.textContent = t; e.className = cls; }
   /** Checklist overlay (training mode; js/game.js checklist): [{ text, done }] or null to hide. */
   setChecklist(items) { const e = this.el.checklist; if (!items) { e.classList.add('hidden'); return; } e.classList.remove('hidden'); const html = items.map((c) => `<div class="${c.done ? 'done' : 'todo'}">${c.done ? '✓' : '□'} ${c.text}</div>`).join(''); if (e.innerHTML !== html) e.innerHTML = html; }

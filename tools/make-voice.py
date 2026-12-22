@@ -19,6 +19,11 @@ espeakng_loader/espeak-ng-data directory.
 
 Each clip is trimmed, band-limited like a flight-deck speaker (about 250 Hz to 5 kHz, which also
 keeps it clear on a phone speaker), normalised, and encoded as 24 kHz mono MP3 at 48 kbit/s.
+
+--radio records the radio instead: audio/radio/phrases.json (written by tools/radio-phrases.mjs from
+js/atc.js), one <id>.mp3 for each phrase in its speaker's voice. The controllers are heard as over a
+VHF radio (300 Hz to 3 kHz, compressed, a little static, the squelch closing after them), the crew
+as in their own headsets. 16 kHz mono MP3 at 24 kbit/s.
 """
 import argparse, json, math, os, re
 import numpy as np
@@ -65,14 +70,70 @@ def trim(x, fs, floor_db=-42, pad=0.03):
     return x[a:b]
 
 
+def resample(x, fs, to):
+    """Band-limited resampling through the spectrum."""
+    n = int(round(len(x) * to / fs)); X = np.fft.rfft(x); Y = np.zeros(n // 2 + 1, dtype=complex)
+    m = min(len(X), len(Y)); Y[:m] = X[:m]
+    return np.fft.irfft(Y, n) * (n / len(x))
+
+
+def on_the_radio(x, fs, rng):
+    """A controller as a VHF receiver plays them: a narrow band, levelled, on a bed of static."""
+    x = biquad(biquad(x, 'hp', 330, fs), 'lp', 2900, fs)
+    x = x / (np.abs(x).max() + 1e-9)
+    x = np.tanh(x * 3.2) / math.tanh(3.2)                          # the transmitter's compression
+    x = biquad(x, 'lp', 3200, fs)
+    lead, tail, squelch = int(0.09 * fs), int(0.05 * fs), int(0.07 * fs)
+    x = np.concatenate([np.zeros(lead), x, np.zeros(tail)])
+    static = biquad(biquad(rng.standard_normal(len(x) + squelch), 'hp', 500, fs), 'lp', 3000, fs)
+    static /= np.abs(static).max()
+    y = np.concatenate([x * 0.85, np.zeros(squelch)]) + static * 0.028
+    y[-squelch:] += static[-squelch:] * 0.32 * np.linspace(1, 0.2, squelch)   # the squelch tail
+    return y
+
+
+def in_the_headset(x, fs):
+    """The pilot beside you, on the intercom."""
+    x = biquad(biquad(x, 'hp', 220, fs), 'lp', 4200, fs)
+    x = x / (np.abs(x).max() + 1e-9)
+    return np.tanh(x * 1.6) / math.tanh(1.6)
+
+
+def record_radio(tts, missing):
+    out = os.path.join(ROOT, 'audio', 'radio')
+    spec = json.load(open(os.path.join(out, 'phrases.json')))
+    rng, total = np.random.default_rng(421), 0
+    for p in spec['phrases']:
+        path = os.path.join(out, p['id'] + '.mp3')
+        if missing and os.path.exists(path):
+            continue
+        samples, fs = tts.create(p['say'], voice=spec['voices'][p['who']], speed=spec['speed'], lang='en-us')
+        x = trim(np.asarray(samples, dtype=np.float64), fs)
+        x = in_the_headset(x, fs) if p['who'] == 'crew' else on_the_radio(x, fs, rng)
+        x = resample(x, fs, 16000); fs = 16000
+        x = x / (np.abs(x).max() + 1e-9) * (0.7 if p['who'] == 'crew' else 0.8)
+        fade = int(0.008 * fs); ramp = np.linspace(0, 1, fade)
+        x[:fade] *= ramp; x[-fade:] *= ramp[::-1]
+        enc = lameenc.Encoder()
+        enc.set_bit_rate(24); enc.set_in_sample_rate(fs); enc.set_channels(1); enc.set_quality(2)
+        mp3 = enc.encode((np.clip(x, -1, 1) * 32767).astype('<i2').tobytes()) + enc.flush()
+        open(path, 'wb').write(mp3); total += len(mp3)
+        print(f"{p['id']:22s} {len(x) / fs:5.2f} s  {len(mp3) / 1024:5.1f} KB", flush=True)
+    print(f'{total / 1024:.0f} KB')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--model', required=True)
     ap.add_argument('--voices', required=True)
     ap.add_argument('--missing', action='store_true', help='only the phrases without a clip yet')
+    ap.add_argument('--radio', action='store_true', help='record the radio (audio/radio) instead')
     args = ap.parse_args()
-    spec = json.load(open(os.path.join(OUT, 'phrases.json')))
     tts = Kokoro(args.model, args.voices)
+    if args.radio:
+        record_radio(tts, args.missing)
+        return
+    spec = json.load(open(os.path.join(OUT, 'phrases.json')))
     for text in spec['phrases']:
         if args.missing and os.path.exists(os.path.join(OUT, slug(text) + '.mp3')):
             continue

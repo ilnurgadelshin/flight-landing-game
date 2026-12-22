@@ -31,7 +31,7 @@ an ordinary laptop, phone or tablet:
   flare, and ground handling from the tiller's tight turns to a roll-out that
   weathervanes in a crosswind.
 - **Real procedures.** Pushback, engine start, taxi and take-off as a crew does
-  them, from one control for each step to a cold and dark aircraft and its
+  them, cleared by controllers on the radio, from one control for each step to a cold and dark aircraft and its
   overhead panel; V-speeds, calls, a rejected take-off and an engine failure.
 - **Conditions that change the physics, not just the scenery.** Each scenario
   sets the wind, gusts, turbulence, visibility, cloud, rain and runway friction
@@ -984,8 +984,8 @@ scrape), and thunder follows lightning. The warnings and impacts are pitched
 and set so that a phone speaker, which plays almost nothing below 400 Hz, still
 plays them well above the engines.
 
-The voice is a set of short recordings in `audio/voice/` (27 phrases, about
-160 KB), played through Web Audio like every other sound. Browsers' built-in
+The flight deck's voice is a set of short recordings in `audio/voice/` (31 phrases, about
+180 KB), played through Web Audio like every other sound. Browsers' built-in
 speech sounds different on each device and often stays silent on iPhone, so it
 is used only for a phrase whose recording failed to load. The phrase list is
 `audio/voice/phrases.json`. `tools/make-voice.py` renders the clips with the
@@ -1253,6 +1253,43 @@ on two engines and one, with both sets of procedures, it parked within 0.3 m of 
 and so did the autoland demo in 24 arrivals from the three finals. From gate to gate takes about 27
 minutes, four to eight of them taxiing in.
 
+### Air traffic control
+
+The controllers are heard on the radio, and the first officer calls them and reads their clearances
+back (`js/atc.js`). Your callsign is Kestrel 421. **Air traffic control** in the menu's settings turns
+it off; then nothing is said and nothing is waited for. The words are on the screen as they are
+spoken, so it works without sound.
+
+- **At the gate** the pushback step asks for the pushback; the tug comes with the approval, about
+  ten seconds later. With both engines running the first officer asks for the taxi, and the step to
+  release the parking brake comes with the clearance.
+- **On the taxi** you are passed to the tower along taxiway A, and told to line up and wait before you
+  reach the holding point.
+- **On the runway,** lined up, you are cleared for take-off with the wind. Going on to the runway or
+  setting take-off thrust before the clearance is told at once and noted in the debrief; it costs no
+  points.
+- **In the air** you are passed to departure at 1,200 ft. A whole flight has its vectors round the
+  circuit, and the ILS clearance with the last one. An arrival is cleared for the ILS, from the full
+  approach first down to 3,000 ft, and the tower clears you to land with the wind inside 7 nm.
+- **After the landing,** when you taxi in, the tower gives the exit (another, if you roll past it)
+  and ground the way to the stand.
+- **When things go wrong:** a go-around takes the landing clearance with it, and there is a new one on
+  the next approach; a rejected take-off is reported; an engine failure after V1 is a mayday once
+  the aircraft is climbing.
+
+There are four voices: ground, tower, the approach and departure controller, and the first officer,
+whose voice is the one of the flight deck's callouts. Nobody speaks between 80 knots and 500 ft on a
+take-off that waited for its clearance. The radio has a channel of its own: a callout or a warning is
+never held up by it, and turns it down while it is spoken.
+
+All that can be said is 58 phrases, whole sentences recorded one by one (`audio/radio/`, 845 KB,
+loaded after the callouts on the first tap). The winds and headings in them come from the scenarios'
+and the circuit's own data. After changing a phrase, run `node tools/radio-phrases.mjs`, delete its
+clip and run `tools/make-voice.py --radio --missing`; `test/atc.test.mjs` fails while the list, the
+recordings and the code differ. As a check that they can be understood, a speech recogniser (Whisper
+small.en) was given every clip with its radio effect: it heard 98.7 % of the words, and most of the
+rest were its spellings of Westhaven.
+
 ### The departure demo
 
 **Watch a departure demo** in the menu flies the departure that is selected there, with its
@@ -1422,7 +1459,8 @@ a module to what it uses; nothing points back up.
 | `js/world/` | Terrain, airport, runway textures, airfield lights and PAPI, weather; the sky and haze model (`sky.js`); lighting, shadows and post-processing (`scene.js`) |
 | `js/cockpit/` | 3D flight deck and the canvas-drawn displays |
 | `js/input.js`, `js/audio.js`, `js/gpws.js` | Keyboard, mouse yoke and touch input, synthesised sound and the recorded voice, warning system |
-| `audio/voice/`, `tools/make-voice.py` | The voice callouts and warnings (MP3 clips and their phrase list), and the script that records them |
+| `audio/voice/`, `audio/radio/`, `tools/make-voice.py`, `tools/radio-phrases.mjs` | The voice callouts and warnings, and the radio (MP3 clips and their phrase lists), and the scripts that record them |
+| `js/atc.js` | Air traffic control: the phrases, who says what when, the clearances |
 | `js/touch.js`, `js/platform.js`, `js/controls.js` | On-screen touch controls; phone support (orientation, full screen, pausing, wake lock, adaptive resolution); the control glossary that words hints for keys, touch or tilt |
 | `js/tilt.js`, `js/haptics.js`, `js/gamepad.js` | Tilt steering from the motion sensor; vibration and controller rumble; game controllers |
 | `manifest.webmanifest`, `icons/`, `tools/make-icons.mjs` | Home-screen app: manifest, icons, and the script that renders the icons |

@@ -1,0 +1,11 @@
+// Writes audio/radio/phrases.json, the list tools/make-voice.py --radio records, from js/atc.js.
+//   node tools/radio-phrases.mjs
+import fs from 'node:fs';
+import { PHRASES } from '../js/atc.js';
+
+const file = new URL('../audio/radio/phrases.json', import.meta.url);
+fs.mkdirSync(new URL('.', file), { recursive: true });
+// the crew's voice is the flight deck's (audio/voice/phrases.json)
+const voices = { crew: 'am_michael', ground: 'am_fenrir', tower: 'af_sarah', approach: 'am_puck' };
+fs.writeFileSync(file, JSON.stringify({ voices, speed: 1.12, phrases: Object.entries(PHRASES).map(([id, p]) => ({ id, who: p.who, say: p.say })) }, null, 1) + '\n');
+console.log(`${Object.keys(PHRASES).length} phrases`);

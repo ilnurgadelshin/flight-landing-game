@@ -1,0 +1,301 @@
+{
+ "voices": {
+  "crew": "am_michael",
+  "ground": "am_fenrir",
+  "tower": "af_sarah",
+  "approach": "am_puck"
+ },
+ "speed": 1.12,
+ "phrases": [
+  {
+   "id": "push-ask",
+   "who": "crew",
+   "say": "Westhaven Ground, Kestrel four two one, stand four, request push and start."
+  },
+  {
+   "id": "push",
+   "who": "ground",
+   "say": "Kestrel four two one, push and start approved, face east."
+  },
+  {
+   "id": "push-read",
+   "who": "crew",
+   "say": "Push and start approved, face east, Kestrel four two one."
+  },
+  {
+   "id": "taxi-ask",
+   "who": "crew",
+   "say": "Ground, Kestrel four two one, request taxi."
+  },
+  {
+   "id": "taxi",
+   "who": "ground",
+   "say": "Kestrel four two one, taxi to holding point Alpha five, runway two seven, via Alpha."
+  },
+  {
+   "id": "taxi-read",
+   "who": "crew",
+   "say": "Holding point Alpha five, runway two seven, via Alpha, Kestrel four two one."
+  },
+  {
+   "id": "to-tower",
+   "who": "ground",
+   "say": "Kestrel four two one, contact Tower, one one eight decimal three."
+  },
+  {
+   "id": "to-tower-read",
+   "who": "crew",
+   "say": "One one eight decimal three, Kestrel four two one."
+  },
+  {
+   "id": "ready",
+   "who": "crew",
+   "say": "Westhaven Tower, Kestrel four two one, approaching Alpha five, ready for departure."
+  },
+  {
+   "id": "lineup",
+   "who": "tower",
+   "say": "Kestrel four two one, runway two seven, line up and wait."
+  },
+  {
+   "id": "lineup-read",
+   "who": "crew",
+   "say": "Runway two seven, line up and wait, Kestrel four two one."
+  },
+  {
+   "id": "takeoff-read",
+   "who": "crew",
+   "say": "Runway two seven, cleared for take-off, Kestrel four two one."
+  },
+  {
+   "id": "land-read",
+   "who": "crew",
+   "say": "Runway two seven, cleared to land, Kestrel four two one."
+  },
+  {
+   "id": "takeoff-clear",
+   "who": "tower",
+   "say": "Kestrel four two one, wind two six zero, six knots, runway two seven, cleared for take-off."
+  },
+  {
+   "id": "land-clear",
+   "who": "tower",
+   "say": "Kestrel four two one, wind two six zero, six knots, runway two seven, cleared to land."
+  },
+  {
+   "id": "takeoff-tailwind",
+   "who": "tower",
+   "say": "Kestrel four two one, wind zero niner zero, one eight knots, gusting two two, runway two seven, cleared for take-off."
+  },
+  {
+   "id": "land-tailwind",
+   "who": "tower",
+   "say": "Kestrel four two one, wind zero niner zero, one eight knots, gusting two two, runway two seven, cleared to land."
+  },
+  {
+   "id": "takeoff-crosswind",
+   "who": "tower",
+   "say": "Kestrel four two one, wind three five zero, two eight knots, gusting three six, runway two seven, cleared for take-off."
+  },
+  {
+   "id": "land-crosswind",
+   "who": "tower",
+   "say": "Kestrel four two one, wind three five zero, two eight knots, gusting three six, runway two seven, cleared to land."
+  },
+  {
+   "id": "takeoff-storm",
+   "who": "tower",
+   "say": "Kestrel four two one, wind three two zero, two two knots, gusting three six, runway two seven, cleared for take-off."
+  },
+  {
+   "id": "land-storm",
+   "who": "tower",
+   "say": "Kestrel four two one, wind three two zero, two two knots, gusting three six, runway two seven, cleared to land."
+  },
+  {
+   "id": "stopping",
+   "who": "crew",
+   "say": "Tower, Kestrel four two one, stopping."
+  },
+  {
+   "id": "stopping-ok",
+   "who": "tower",
+   "say": "Kestrel four two one, roger. Do you require assistance?"
+  },
+  {
+   "id": "to-departure",
+   "who": "tower",
+   "say": "Kestrel four two one, contact Departure, one two four decimal niner. Good day."
+  },
+  {
+   "id": "to-departure-read",
+   "who": "crew",
+   "say": "One two four decimal niner, Kestrel four two one. Good day."
+  },
+  {
+   "id": "mayday",
+   "who": "crew",
+   "say": "Mayday, mayday, mayday, Kestrel four two one, engine failure, maintaining runway heading."
+  },
+  {
+   "id": "mayday-ok",
+   "who": "tower",
+   "say": "Kestrel four two one, roger your mayday. Climb and maintain three thousand. The runway is yours when you are ready."
+  },
+  {
+   "id": "crosswind",
+   "who": "approach",
+   "say": "Kestrel four two one, radar contact. Turn left heading one eight zero, climb and maintain three thousand."
+  },
+  {
+   "id": "crosswind-read",
+   "who": "crew",
+   "say": "Left heading one eight zero, climbing three thousand, Kestrel four two one."
+  },
+  {
+   "id": "downwind",
+   "who": "approach",
+   "say": "Kestrel four two one, turn left heading zero niner zero, maintain three thousand, speed one eight zero knots."
+  },
+  {
+   "id": "downwind-read",
+   "who": "crew",
+   "say": "Left heading zero niner zero, speed one eight zero, Kestrel four two one."
+  },
+  {
+   "id": "base",
+   "who": "approach",
+   "say": "Kestrel four two one, turn left heading three six zero."
+  },
+  {
+   "id": "base-read",
+   "who": "crew",
+   "say": "Left heading three six zero, Kestrel four two one."
+  },
+  {
+   "id": "intercept",
+   "who": "approach",
+   "say": "Kestrel four two one, turn left heading three zero zero, maintain three thousand until established, cleared I L S approach runway two seven."
+  },
+  {
+   "id": "intercept-read",
+   "who": "crew",
+   "say": "Left heading three zero zero, cleared I L S runway two seven, Kestrel four two one."
+  },
+  {
+   "id": "descend",
+   "who": "approach",
+   "say": "Kestrel four two one, Westhaven Approach, radar contact. Descend and maintain three thousand, expect the I L S runway two seven."
+  },
+  {
+   "id": "descend-read",
+   "who": "crew",
+   "say": "Descending three thousand, expecting the I L S runway two seven, Kestrel four two one."
+  },
+  {
+   "id": "approach",
+   "who": "approach",
+   "say": "Kestrel four two one, cleared I L S approach runway two seven. Contact Tower, one one eight decimal three."
+  },
+  {
+   "id": "approach-read",
+   "who": "crew",
+   "say": "Cleared I L S runway two seven, one one eight decimal three, Kestrel four two one."
+  },
+  {
+   "id": "inbound",
+   "who": "crew",
+   "say": "Westhaven Tower, Kestrel four two one, I L S runway two seven."
+  },
+  {
+   "id": "around",
+   "who": "crew",
+   "say": "Kestrel four two one, going around."
+  },
+  {
+   "id": "around-ok",
+   "who": "tower",
+   "say": "Kestrel four two one, roger. Fly runway heading, climb and maintain three thousand."
+  },
+  {
+   "id": "around-read",
+   "who": "crew",
+   "say": "Runway heading, climbing three thousand, Kestrel four two one."
+  },
+  {
+   "id": "exit-A1",
+   "who": "tower",
+   "say": "Kestrel four two one, vacate left at Alpha one. When clear, contact Ground, one two one decimal seven."
+  },
+  {
+   "id": "exit-A1-read",
+   "who": "crew",
+   "say": "Left at Alpha one, then one two one decimal seven, Kestrel four two one."
+  },
+  {
+   "id": "exit-A2",
+   "who": "tower",
+   "say": "Kestrel four two one, vacate left at Alpha two. When clear, contact Ground, one two one decimal seven."
+  },
+  {
+   "id": "exit-A2-read",
+   "who": "crew",
+   "say": "Left at Alpha two, then one two one decimal seven, Kestrel four two one."
+  },
+  {
+   "id": "exit-A3",
+   "who": "tower",
+   "say": "Kestrel four two one, vacate left at Alpha three. When clear, contact Ground, one two one decimal seven."
+  },
+  {
+   "id": "exit-A3-read",
+   "who": "crew",
+   "say": "Left at Alpha three, then one two one decimal seven, Kestrel four two one."
+  },
+  {
+   "id": "exit-A4",
+   "who": "tower",
+   "say": "Kestrel four two one, vacate left at Alpha four. When clear, contact Ground, one two one decimal seven."
+  },
+  {
+   "id": "exit-A4-read",
+   "who": "crew",
+   "say": "Left at Alpha four, then one two one decimal seven, Kestrel four two one."
+  },
+  {
+   "id": "backtrack",
+   "who": "tower",
+   "say": "Kestrel four two one, turn around on the runway, backtrack, and vacate at Alpha two."
+  },
+  {
+   "id": "backtrack-read",
+   "who": "crew",
+   "say": "Backtrack, vacate at Alpha two, Kestrel four two one."
+  },
+  {
+   "id": "clear",
+   "who": "crew",
+   "say": "Westhaven Ground, Kestrel four two one, clear of runway two seven."
+  },
+  {
+   "id": "stand",
+   "who": "ground",
+   "say": "Kestrel four two one, taxi to stand four via Alpha."
+  },
+  {
+   "id": "stand-read",
+   "who": "crew",
+   "say": "Stand four via Alpha, Kestrel four two one."
+  },
+  {
+   "id": "stand-across",
+   "who": "ground",
+   "say": "Kestrel four two one, cross Alpha, taxi to stand four."
+  },
+  {
+   "id": "stand-across-read",
+   "who": "crew",
+   "say": "Cross Alpha, stand four, Kestrel four two one."
+  }
+ ]
+}

@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { getScheme } from './controls.js';
 import { SCHOOL_STEPS, DEPARTURE_STEPS, DEPARTURE_FROM_RUNWAY, TAXI_IN_STEP } from './ui.js';
 import { PANEL } from './systems.js';
+import { SPEAKERS, spokenSeconds } from './atc.js';
 
 const CONTROL_SOUNDS = { systemSwitch: 'click', departure: 'click', parkingBrake: 'click', gear: 'gear', flapsDown: 'flaps', flapsUp: 'flaps', speedbrake: 'click', armSpeedbrake: 'click', autobrake: 'click', autothrottle: 'click', toga: 'chime', ndRange: 'click', ndMode: 'click' };
 const ND_PERIOD = 1 / 15;            // s between redraws of the ND view's sharp copy of the display
@@ -54,6 +55,7 @@ export class Presentation {
       input.opts.invertPitch = !!opts.invertPitch;
       input.opts.mouseSensitivity = opts.mouseSensitivity || 1;
       audio.setEnabled(opts.sound !== false);
+      if (opts.atc) audio.loadRadio();
       audio.log.length = 0;
       this.raining = scenario.rain > 0;
       ui.show('menu', false); ui.show('results', false); ui.show('pause', false);
@@ -82,7 +84,7 @@ export class Presentation {
       ui.show('pause', s === 'paused');
       if (s === 'menu') { ui.showMenu(); audio.setConfigHorn(false); audio.stopStickShaker(); }
       if (s === 'menu' || s === 'school' || s === 'finished') this.setChart(false);
-      if (s === 'menu' || s === 'finished') ui.setStep('');
+      if (s === 'menu' || s === 'finished') { ui.setStep(''); audio.radio(null); ui.setRadio(''); this.radioLeft = 0; }
     });
     on('school', () => {
       const start = game.sim.start, steps = !start.ground ? (game.taxiesIn ? [...SCHOOL_STEPS.slice(0, -1), TAXI_IN_STEP, SCHOOL_STEPS.at(-1)] : undefined) : start.stand ? DEPARTURE_STEPS.concat(game.taxiesIn ? TAXI_IN_STEP : []) : DEPARTURE_STEPS.slice(DEPARTURE_FROM_RUNWAY).concat(game.taxiesIn ? TAXI_IN_STEP : []);
@@ -95,6 +97,8 @@ export class Presentation {
     on('instructor', ({ html }) => ui.setInstructor(html));
     on('control', ({ name }) => audio.play(CONTROL_SOUNDS[name]));
     on('goaround', () => audio.say('Go around, flaps fifteen', { priority: 1 }));
+    // air traffic control: the recording, and its words on the screen for as long
+    on('radio', ({ id, who, show }) => { audio.radio(id); ui.setRadio(id ? SPEAKERS[who] : '', show, who); this.radioLeft = id ? spokenSeconds(id) + 1.5 : 0; });
     on('sixtyKnots', () => audio.say('Sixty knots'));        // the pilot monitoring's call on the roll-out
     // the pilot monitoring's calls on the take-off (js/takeoff.js)
     on('takeoffCall', ({ call }) => audio.say({ eighty: 'Eighty knots', v1: 'Vee one', rotate: 'Rotate', positive: 'Positive rate' }[call], { priority: 1 }));
@@ -195,6 +199,7 @@ export class Presentation {
   frame(frameDt, simDt) {
     const g = this.game, st = g.sim.state, inp = g.sim.aircraft.input;
     if (this.haptics && simDt > 0 && g.state === 'flying') this.haptics.update(simDt, st);
+    if (this.radioLeft > 0 && g.state === 'flying' && (this.radioLeft -= frameDt) <= 0) this.ui.setRadio('');
     // the ground scene of a departure and of the taxi back in: the route to follow, the tug while it
     // pushes and leaves, the jet bridge at the parked aircraft, the docking display on the stand
     const dep = g.ctx.departure, push = g.pushback, arr = g.ctx.arrival, taxiing = arr && (arr.phase === 'runway' || arr.phase === 'taxi' || arr.phase === 'stand');

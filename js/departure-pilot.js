@@ -19,7 +19,7 @@
 // director's: until the take-off is complete its bars command the climb, not an approach.
 import { RUNWAY, KTS, FT, DEG, AIRCRAFT as AC } from './config.js';
 import { TAKEOFF, stallSpeed, cleanSpeed, configProblems } from './takeoff.js';
-import { taxiRoute, routeProgress } from './taxi-route.js';
+import { taxiRoute, routeProgress, TAXI, TAXI_CONNECTOR } from './taxi-route.js';
 import { DemoCrew } from './demo-crew.js';
 import { MISSED } from './nav.js';
 
@@ -98,13 +98,13 @@ export class DeparturePilot extends DemoCrew {
         break;
       case 'ready':
         this.phase = 'ready';
-        if (this.stepT > DEPARTURE.stepS && this.runFlow(FLOWS.ready, dt) && this.configure(dt, T) && this.aligned()) this.crew.step();
+        if (this.stepT > DEPARTURE.stepS && this.runFlow(FLOWS.ready, dt) && this.configure(dt, T) && this.aligned() && this.crew.cleared('taxi')) this.crew.step();
         break;
       case 'lineup':
         this.phase = 'lineup';
         if (this.configure(dt, T) && this.stepT > DEPARTURE.briefS) this.crew.step();
         break;
-      case 'taxi': if (!this.stopped) { this.phase = 'taxi'; this.taxi(dt); this.configure(dt, T); break; }
+      case 'taxi': if (!this.stopped) { this.phase = 'taxi'; if (this.holdingShort()) this.holdSpeed(0, dt); else this.taxi(dt); this.configure(dt, T); break; }
       // falls through: lined up at the end of the taxi, the same as cleared from the line-up
       case 'cleared': this.setThrust(dt, T); break;
       default: break;
@@ -124,6 +124,8 @@ export class DeparturePilot extends DemoCrew {
   }
 
   // ------------------------------------------------------------------ the taxi
+  /** At the holding point without the clearance to go further. */
+  holdingShort() { const st = this.ac.state; return !this.crew.cleared('lineup') && Math.abs(st.x - TAXI_CONNECTOR) < 20 && st.z < TAXI.holdZ + 24 && st.z > TAXI.holdZ; }
   taxi(dt) {
     const st = this.ac.state, inp = this.target(), route = this.route;
     const pr = routeProgress(route, st.x, st.z, this.routeI); this.routeI = pr.i;
@@ -143,7 +145,7 @@ export class DeparturePilot extends DemoCrew {
   setThrust(dt, T) {
     const st = this.ac.state, inp = this.target();
     this.phase = 'roll';
-    if (!this.configure(dt, T) || this.stepT < DEPARTURE.stepS) { inp.brake = st.groundSpeed < 1 ? 1 : 0; return; }
+    if (!this.configure(dt, T) || this.stepT < DEPARTURE.stepS || !this.crew.cleared('takeoff')) { inp.brake = st.groundSpeed < 1 ? 1 : 0; return; }
     inp.brake = 0;
     const spooled = st.n1.every((n) => n > DEPARTURE.setN1);
     if (spooled && !this.thrustSet) { this.thrustSet = true; this.crew.control('toga', true); }

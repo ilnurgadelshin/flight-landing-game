@@ -7,7 +7,8 @@
 //   arrival()            the taxi in (js/taxi-in.js), or null
 //   systems()            the full procedures' systems, or null
 //   step()               the step control                    set(id, to) a panel switch
-//   control(name, value) announces a control it moved
+//   control(name, value) announces a control it moved       cleared(what) a controller has cleared it
+//                        (js/atc.js Atc.cleared); always true without air traffic control
 import { KTS, DEG } from './config.js';
 import { TAXI } from './taxi-route.js';
 

@@ -412,6 +412,30 @@ if (want('depart')) {
   check('the jet bridge is at the aircraft on the stand, pulls back for the pushback and returns once the engines have stopped', home.gate.bridge > -0.01 && home.push.bridge < -1.9 && home.dock.bridge < -1.9 && home.off.bridge > -0.4, [home.gate, home.push, home.dock, home.off].map((x) => x.bridge.toFixed(1)).join(' → '));
   check('after the landing the line drawn is the way to the gate, and the display counts down on the stand', home.exit.line && home.exit.points !== home.push.points && /vacate left at A\d/.test(home.exit.msg) && /^1\d$/.test(home.dock.face.main) && home.dock.face.top === '737-800' && home.off.face.main === 'OK' && !home.off.line, `${home.exit.msg} | ${home.dock.face.main} | ${home.off.face.main}`);
   check('it ends at the gate with one debrief for the three parts, the landing\'s replay and the word on the landing', home.end.state === 'finished' && home.end.outcome === 'AT THE GATE' && home.end.rows.join() === 'Take-off,Landing,Taxi to the gate' && /gate/.test(home.end.legend) && home.end.replay === 'Watch the landing' && !home.errors.length, JSON.stringify(home.end) + home.errors.join());
+  // air traffic control: the setting, the recordings on their own channel, the words on the screen
+  await page.mouse.click(5, 5);                                          // a gesture: the sound may start
+  const radio = await page.evaluate(async () => {
+    const s = window.__sim, g = s.game, A = s.audio, el = (id) => document.getElementById(id), out = { on: s.ui.getOptions().atc }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    el('opt-atc').checked = false; out.off = s.ui.getOptions().atc; el('opt-atc').checked = true;
+    A.unlock(); out.clips = await A.loadRadio(); out.voices = await A.clipsReady;
+    s.start({ mode: 'game', scenarioId: 'storm', startId: 'runway', seed: 5, sound: true, atc: true }); s.setTimeScale(1);
+    const air = () => A.log.filter((e) => e.kind === 'radio');
+    for (let i = 0; i < 60 && !(air().length && air()[0].via); i++) await wait(100);
+    out.first = { ...air()[0] }; out.playing = !!A.radioNow && A.radioNow.id; out.sub = { shown: !el('radio').classList.contains('hidden'), who: el('radio').firstElementChild.textContent, text: el('radio').lastElementChild.textContent, cls: el('radio').className };
+    // a warning over it: heard at once, the radio turned down and then back up
+    const g0 = A.radioBus.gain.value; A.say('Sink rate', { priority: 2 }); await wait(250); out.duck = { before: g0, during: A.radioBus.gain.value, speaking: A.speaking, radioStill: !!A.radioNow };
+    for (let i = 0; i < 40 && A.speaking; i++) await wait(100); await wait(700); out.duck.after = A.radioBus.gain.value;
+    for (let i = 0; i < 150 && air().length < 2; i++) await wait(100); out.second = air()[1] && air()[1].text;
+    g.quitToMenu(); await wait(50); out.quit = { hidden: el('radio').classList.contains('hidden'), playing: !!A.radioNow };
+    // switched off: no words, no waiting
+    s.start({ mode: 'game', scenarioId: 'clear', startId: 'gate', seed: 5, sound: false, atc: false }); g.action('departure'); out.plain = { towed: !!g.sim.aircraft.tow, sub: !el('radio').classList.contains('hidden') };
+    out.errors = s.errors.slice(); g.quitToMenu(); return out;
+  });
+  check('Air traffic control is a setting, on at first; its 58 recordings load after the callouts', radio.on === true && radio.off === false && radio.clips === 58 && radio.voices >= 30, `${radio.clips} and ${radio.voices}`);
+  check('the tower is heard from its recording, and its words are on the screen with who speaks', radio.first.text === 'takeoff-storm' && radio.first.via === 'clip' && radio.playing === 'takeoff-storm' && radio.sub.shown && radio.sub.who === 'TOWER' && /^Kestrel 421, wind 320\/22 gusting 36, runway 27, cleared for take-off\.$/.test(radio.sub.text) && radio.sub.cls === 'tower', JSON.stringify(radio.sub));
+  check('a warning is not held up by it: spoken at once, the radio turned down under it and back up after', radio.duck.speaking && radio.duck.radioStill && radio.duck.during < radio.duck.before * 0.4 && radio.duck.after > radio.duck.before * 0.8, JSON.stringify(radio.duck));
+  check('the first officer reads it back, and the end of the flight ends the radio', radio.second === 'takeoff-read' && radio.quit.hidden && !radio.quit.playing, radio.second);
+  check('switched off, the tug comes at once and nobody speaks', radio.plain.towed && !radio.plain.sub && !radio.errors.length, JSON.stringify(radio.plain) + radio.errors.join());
   // an arrival that taxies to the gate, by the menu's choice
   const arrival = await page.evaluate(async () => {
     const s = window.__sim, g = s.game, w = s.world, el = (id) => document.getElementById(id), pick = (id) => document.querySelector(`[data-start="${id}"]`).click(), out = {};
@@ -867,6 +891,24 @@ if (want('mobile')) {
   check('a phone is detected as a touch device', await mp.evaluate(() => document.body.classList.contains('touch') && window.__sim.inputManager.touchMode));
   const menu = await mp.evaluate(() => { const t = document.querySelector('.menu-panel h1').getBoundingClientRect(), b = document.getElementById('btn-start').getBoundingClientRect(); return { titleTop: Math.round(t.top), startBottom: Math.round(b.bottom), vh: innerHeight }; });
   check('menu fits a 393 px tall screen: title and Start both visible without scrolling', menu.titleTop >= 0 && menu.startBottom <= menu.vh, `title at ${menu.titleTop} px, Start ends at ${menu.startBottom} of ${menu.vh}`);
+  // the radio's words, the longest call, on three screens: clear of every control and of the speed and altitude
+  const radioFit = [];
+  // (a recent iPhone, the smallest with a notch, an iPhone SE without one, a tablet: size and side insets)
+  const insets = (side, bottom) => mp.evaluate(([l, b]) => { const st = document.documentElement.style; st.setProperty('--sal', l + 'px'); st.setProperty('--sar', l + 'px'); st.setProperty('--sab', b + 'px'); }, [side, bottom]);
+  for (const [width, height, side, bottom] of [[852, 393, 59, 21], [812, 375, 50, 21], [667, 375, 0, 0], [1180, 820, 0, 20], [1024, 768, 0, 0]]) {
+    await mp.setViewportSize({ width, height }); await insets(side, bottom); await mp.waitForTimeout(400);
+    radioFit.push(await mp.evaluate(async () => {
+      const s = window.__sim, { PHRASES } = await import('./js/atc.js'), long = Object.values(PHRASES).reduce((a, b) => (b.show.length > a.show.length ? b : a)).show;
+      s.start({ scenarioId: 'clear', startId: 'standard', mode: 'game', sound: false, seed: 5 }); for (let i = 0; i < 5; i++) s.presentation.frame(1 / 60, 0);
+      s.ui.setRadio('APPROACH', long, 'approach');
+      const box = (e) => e.getBoundingClientRect(), r = box(document.getElementById('radio')), hits = [];
+      for (const e of document.querySelectorAll('#touch .tbtn, #t-lever-body, #t-rudder, #t-stick-zone .tbase, #g-spd, #g-alt')) { const b = box(e); if (b.width && b.height && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top) hits.push(`${e.id || e.className} ${[b.left, b.top, b.right, b.bottom].map(Math.round)}`); }
+      const out = { at: [r.left, r.top, r.right, r.bottom].map(Math.round).join(), h: Math.round(r.height), inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, hits, lines: Math.round(r.height / 17) };
+      s.ui.setRadio(''); s.game.quitToMenu(); return out;
+    }));
+  }
+  await mp.setViewportSize({ width: 852, height: 393 }); await insets(SAFE.l, SAFE.b); await mp.waitForTimeout(400);
+  check('a radio call\'s words fit between the controls on phones and a tablet, clear of the speed and the altitude', radioFit.every((x) => x.inside && !x.hits.length && x.h < 90), JSON.stringify(radioFit));
   await snap(mp, 'e2e-phone-menu');
   await mp.tap('#btn-start'); await mf(4);
   check('tapping Start begins the flight', (await MS()).gameState === 'flying');

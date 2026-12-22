@@ -104,6 +104,12 @@ body.touch #btn-step { font-size: 14px; padding: 11px 18px; }
 #checklist { position: absolute; top: 12px; right: 14px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 6px 10px; font-family: "Consolas", "Menlo", monospace; font-size: 12px; line-height: 1.5; text-align: left; }
 #checklist .done { color: #6f6; } #checklist .todo { color: #fc6; }
 #instructor { background: rgba(0, 40, 70, 0.75); border: 1px solid rgba(63,208,255,0.5); color: #dff6ff; padding: 8px 14px; border-radius: 8px; font-size: 14px; max-width: 640px; text-align: center; }
+/* the radio's words: who speaks, in a colour of their own */
+#radio { max-width: 720px; padding: 5px 12px; border-radius: 8px; background: rgba(6, 12, 18, 0.72); border-left: 3px solid #8fa3b5; color: #e8eef4; font-size: 15px; line-height: 1.35; text-align: left; }
+#radio b { margin-right: 9px; font-size: 11px; letter-spacing: 1.2px; color: #8fa3b5; }
+#radio.ground { border-color: #7fd18b; } #radio.ground b { color: #7fd18b; }
+#radio.tower { border-color: #ffb020; } #radio.tower b { color: #ffb020; }
+#radio.approach { border-color: #6fc7ff; } #radio.approach b { color: #6fc7ff; }
 #gpws-caption { font-size: 20px; font-weight: 700; color: #fff; background: rgba(160, 0, 0, 0.75); padding: 4px 14px; border-radius: 6px; letter-spacing: 2px; opacity: 0; transition: opacity .2s; }
 #gpws-caption.show { opacity: 1; }
 #gpws-caption.info { background: rgba(0, 80, 160, 0.75); }
@@ -222,6 +228,12 @@ body.touch #hud-top { top: calc(var(--sat) + 6px); left: calc(var(--sal) + 146px
 body.touch #mode-msg { font-size: 15px; letter-spacing: 1.5px; min-height: 18px; text-align: center; }
 body.touch #instructor { font-size: 12.5px; padding: 5px 10px; max-width: 100%; }
 body.touch #gpws-caption { font-size: 16px; }
+body.touch #radio { font-size: 12.5px; padding: 4px 9px; max-width: 100%; }
+/* on a phone at the bottom, between the rudder strip and the stick: at the top it covered the speed
+   and the altitude. With the map or the panel leaned in to, that space is theirs and it goes on top,
+   the instructor waiting for it */
+body.touch:not(.nd-view):not(.pfd-view) #radio { position: fixed; bottom: calc(var(--sab) + 8px); left: calc(var(--sal) + 326px * var(--k)); right: calc(var(--sar) + 220px * var(--k)); width: fit-content; margin: 0 auto; max-width: 440px; }
+body.touch.nd-view.on-air #instructor, body.touch.pfd-view.on-air #instructor { display: none; }
 .tc { display: inline-block; padding: 0 5px; border: 1px solid rgba(255,255,255,0.45); border-radius: 5px; background: rgba(255,255,255,0.08); font-size: 0.85em; font-weight: 700; letter-spacing: 0.5px; white-space: nowrap; }
 
 /* head-up display: the landing numbers, large, in the windshield */
@@ -374,6 +386,7 @@ body.touch.view-panel #hgs { display: none; }
   body.touch:not(.view-hud):not(.nd-view) #g-ra { font-size: max(14px, calc(16px * var(--k))); font-weight: 700; }
   /* The enlarged PFD reaches the old MAP button's bottom-row position. Put MAP
      above the rudder beside A/T (TO/GA in the compact layout), clear of both displays. */
+  body.touch:not(.nd-view):not(.pfd-view) #radio { left: calc(var(--sal) + 264px * var(--k)); }   /* MAP is above the rudder here */
   body.touch #t-map { left: calc(136px * var(--k)); bottom: calc(52px * var(--k)); height: calc(44px * var(--k)); }
 }
 
