@@ -21,6 +21,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RUNWAY, DEG } from '../config.js';
+import { TERRAIN } from '../physics/terrain.js';
 import {TAXIWAY_CONNECTORS,HANGAR_APRON} from '../airport-layout.js';
 import {applyTaxiwayMarkings} from './airport-ground.js';
 import { makeRng } from '../physics/atmosphere.js';
@@ -131,7 +132,7 @@ export class World {
     // 'high': shadows, floating-point frame with MSAA and bloom. Compact low
     // uses the display framebuffer plus a bounded edge filter, without HDR.
     this.quality = opts.quality || (this.lowDetail ? 'low' : 'high');
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.antialias ?? !this.lowDetail, logarithmicDepthBuffer: opts.logDepth ?? true, powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.antialias ?? !this.lowDetail, logarithmicDepthBuffer: opts.logDepth ?? !this.lowDetail, powerPreference: 'high-performance' });
     // the high tier needs floating-point render targets
     if (this.quality === 'high' && !renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) this.quality = 'low';
     const high = this.quality === 'high';
@@ -144,6 +145,14 @@ export class World {
     renderer.shadowMap.enabled = high;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer = renderer;
+    // A phone's chip leaves out what is hidden behind something else, unless the shaders write the depth
+    // themselves, as a logarithmic depth buffer makes them: there the depth is a plain one (see renderPlain).
+    this.plainDepth = !renderer.capabilities.logarithmicDepthBuffer;
+    if (this.plainDepth) {
+      // Surfaces laid on others ask for an offset that grows with the slope. At a low angle that is metres, and
+      // hid the lights standing on the runway (a logarithmic depth ignores it): only the fixed part is used.
+      const gl = renderer.getContext(), offset = gl.polygonOffset.bind(gl); gl.polygonOffset = (factor, units) => offset(0, units);
+    }
     this.edgeFilter=this.lowDetail?new EdgeFilter():null;   // (on high too: the flight deck is drawn without MSAA there)
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
@@ -323,6 +332,10 @@ export class World {
     this.sun.position.set(-3000, 4000, 2000);
     this.sun.target.position.set(0, 0, 200);
     this.scene.add(this.sun, this.sun.target);
+    // Sunlit land lights what stands on it: without this a wall facing away from the sun was nearly black.
+    // It comes from below only, so the land itself does not get it.
+    this.bounce = new THREE.HemisphereLight(0x000000, new THREE.Color().setRGB(0.38, 0.34, 0.23), 0);
+    this.scene.add(this.bounce);
     if (this.quality === 'high') {
       // one static shadow map over the airport (the buildings, hangars and airliners never move)
       this.sun.castShadow = true;
@@ -358,6 +371,17 @@ export class World {
     this.windshield=windshield;this.cockpitRoot=root;
     this.edgeFilter?.protectDisplays(root);
     this.cabinEnvironment=new CabinEnvironment(this,root,eyeLocal);
+    if (this.plainDepth) {
+      // the parts that hide the most for the fewest triangles: WorldPass
+      const scale = new THREE.Vector3();
+      root.updateWorldMatrix(true, true);
+      root.traverse((o) => {
+        const g = o.geometry; if (!o.isMesh || o.isInstancedMesh || o.material.transparent || !g) return;
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        const size = g.boundingSphere.radius * Math.max(...o.getWorldScale(scale).toArray().map(Math.abs)), triangles = (g.index ? g.index.count : g.attributes.position.count) / 3;
+        if (size > 0.25 && triangles < 15000) o.layers.enable(3);
+      });
+    }
     if (this.quality !== 'high') return;
     root.traverse((o) => {
       if (!o.isMesh) return;
@@ -513,7 +537,7 @@ export class World {
     const size = r.getDrawingBufferSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(r, rt);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(this.plainDepth ? new WorldPass(this) : new RenderPass(this.scene, this.camera));
     // only really bright things glow: the sun, its glint on water and wet tarmac, lights at night
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.45, 0.5, 1.6);
     this.composer.addPass(this.bloom);
@@ -721,6 +745,7 @@ export class World {
       u.treeSunAmount.value=Math.max(0,(this.daylight*sunF-.08)/.92);
     }
     this.sun.intensity = this.sunI * sunF;
+    this.bounce.intensity = this.sun.intensity * Math.max(0, this.lightDir.y);
     const exposure = this.exposureClear + (this.exposureOvercast - this.exposureClear) * under;
     this.exposure += (exposure - this.exposure) * Math.min(1, dt * 0.8);
     this.cockpitSun.intensity = this.sunI * sunF * (this.cockpitSunScale || 0.6);
@@ -776,6 +801,7 @@ export class World {
     const r = this.renderer;
     r.autoClear = true;
     this.deckSurfaces.render(this.camera);
+    if (this.plainDepth) { this.renderPlain(); return; }
     r.toneMappingExposure = this.exposure || 1;
     if (this.composer) this.composer.render();
     else r.render(this.scene, this.camera);
@@ -793,4 +819,75 @@ export class World {
     r.autoClear = true;
     if(!this.displayFocused)this.edgeFilter?.render(r,this.camera);
   }
+
+  /**
+   * The same picture with a plain depth buffer. It is fine only near its near plane, so for the world that is
+   * put as far out as nothing can be closer, by the eye's height. What the flight deck hides, more than half
+   * of the picture, is never shaded: it is drawn first, with the front of the depth range to itself, or, where
+   * the world has a frame of its own (composer), its largest parts leave their outline there (WorldPass).
+   */
+  renderPlain() {
+    const r = this.renderer, gl = r.getContext(), cam = this.camera, near = cam.near;
+    const deck = this.drawCockpit !== false && !!this.cockpitRoot, shadow = deck ? this.cabinShadow : null;
+    const plane = (n) => { cam.near = n; cam.updateProjectionMatrix(); };
+    const inside = () => { plane(near); r.toneMappingExposure = this.cabinExposure || 1; };
+    const outside = () => { plane(this.worldNear()); r.toneMappingExposure = this.exposure || 1; };
+    try {
+      r.autoClear = false;
+      if (this.composer) {
+        outside(); this.composer.render();
+        if (deck) {
+          r.clearDepth(); inside();
+          if (shadow) shadow.before(this.cockpitRoot, this.lightDir, this.cockpitSunTarget.position, this.cabinParts || []);
+          r.render(this.cockpitScene, cam);
+          if (shadow) shadow.after(this.cockpitRoot);
+        }
+      } else {                                       // (no shadow maps here: they would get this depth range too)
+        r.clear();
+        if (deck) { this.splitGlass(); inside(); gl.depthRange(0, FRONT); cam.layers.mask = SOLID; r.render(this.cockpitScene, cam); cam.layers.mask = 1; }
+        outside(); gl.depthRange(deck ? FRONT : 0, 1); r.render(this.scene, cam);
+        if (deck) { inside(); gl.depthRange(0, FRONT); cam.layers.mask = GLASS; r.render(this.cockpitScene, cam); }
+      }
+    } finally { gl.depthRange(0, 1); r.autoClear = true; cam.layers.mask = 1; plane(near); }
+    if (!deck) this.edgeFilter?.render(r, cam, false);
+    else if (!this.displayFocused) this.edgeFilter?.render(r, cam);
+  }
+
+  /** Nothing of the world is nearer to the eye than this (m): the ground is a third of the eye's height away or more. */
+  worldNear() {
+    const e = this._eyeAt ??= new THREE.Vector3(); this.camera.getWorldPosition(e);
+    if (this.precipitation?.mesh?.visible) return 0.4;       // drops and streaks close by; there is no far view then
+    return Math.max(0.5, Math.min(60, (e.y - TERRAIN.heightAt(e.x, e.z)) * 0.3));
+  }
+
+  /** The flight deck's see-through parts are drawn over the world, the others before it (its lights light both). */
+  splitGlass() {
+    this.cockpitScene.traverse((o) => {
+      if (o.isLight) o.layers.mask = 1 | SOLID | GLASS;
+      else if (o.material) o.layers.mask = 1 | ((Array.isArray(o.material) ? o.material[0] : o.material).transparent ? GLASS : SOLID);
+    });
+  }
+}
+const FRONT = 0.05, SOLID = 2, GLASS = 4, OUTLINE = 8;   // the flight deck's share of the depth range; layer masks
+
+/** The world into its own frame, but for what the flight deck, drawn over it later, hides (see World.renderPlain). */
+class WorldPass extends RenderPass {
+  constructor(world) {
+    super(world.scene, world.camera); this.world = world;
+    // black, and nearer than everything
+    this.outline = new THREE.ShaderMaterial({ side: THREE.DoubleSide, toneMapped: false,
+      vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = -gl_Position.w; }',
+      fragmentShader: 'void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }' });
+  }
+  render(renderer, writeBuffer, readBuffer) {
+    const { world, camera } = this, deck = world.cockpitScene;
+    renderer.setRenderTarget(this.renderToScreen ? null : readBuffer); renderer.clear();
+    if (world.drawCockpit !== false && world.cockpitRoot) {
+      const shadows = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+      deck.overrideMaterial = this.outline; camera.layers.mask = OUTLINE;
+      try { renderer.render(deck, camera); } finally { deck.overrideMaterial = null; camera.layers.mask = 1; renderer.shadowMap.autoUpdate = shadows; }
+    }
+    renderer.render(this.scene, camera);
+  }
+  dispose() { this.outline.dispose(); super.dispose?.(); }
 }

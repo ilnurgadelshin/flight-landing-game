@@ -1,6 +1,7 @@
 // Bounded, local-only imagery: sharper final-approach tiles, no map API at runtime.
 import * as THREE from 'three';
 import { RUNWAY, RUNWAYS, APPROACH_STARTS } from '../config.js';
+import { compressedPhotos } from './compressed-photos.js';
 
 /** The four tiles centre this far ahead of the eye along the view (m): on an approach the ground
  *  first seen is some 200 m ahead, so tiles centred beneath the aircraft are half behind it. */
@@ -12,12 +13,15 @@ export const shortFinalEye=(runway=RUNWAY.ident)=>new THREE.Vector3(RUNWAYS[runw
 export const GROUND_DETAIL_GLSL=/* glsl */`
   uniform sampler2D uDetail0,uDetail1,uDetail2,uDetail3;
   uniform vec4 uDetailRect0,uDetailRect1,uDetailRect2,uDetailRect3;
-  vec3 detailTile(vec3 base,sampler2D tex,vec4 rect,vec2 p){
+  // From the top one down: a tile is read only where the ones laid over it leave some of it open.
+  void detailTile(inout vec3 land,inout float open,sampler2D tex,vec4 rect,vec2 p,vec2 dx,vec2 dy){
     // Tiles are uploaded unflipped (row 0 = the image's north edge, at v=0).
-    vec2 uv=(p-rect.xy)/max(rect.z,1.0)+.5;
+    float side=max(rect.z,1.0);
+    vec2 uv=(p-rect.xy)/side+.5;
     float edge=max(abs(uv.x-.5),abs(uv.y-.5));
     float mask=(1.0-smoothstep(.479,.496,edge))*rect.w;
-    return mix(base,texture2D(tex,uv).rgb,mask);
+    if(open*mask<.004)return;
+    land+=textureGrad(tex,uv,dx/side,dy/side).rgb*open*mask;open*=1.-mask;
   }
 `;
 
@@ -31,7 +35,8 @@ export async function loadGroundDetail(world,uniforms,fallback) {
   const res=await fetch(new URL('../../assets/scenery/detail/manifest.json',import.meta.url));
   if(!res.ok)throw new Error(`Ground detail: HTTP ${res.status}`);
   const {tiles}=await res.json(),low=world.lowDetail||world.quality==='low';
-  const cache=new Map(),errors=new Set(),url=t=>new URL(`../../assets/scenery/detail/${t.id}${low?'-low':''}.webp`,import.meta.url).href;
+  const reader=compressedPhotos(world);     // a phone: the full tiles, compressed (13 MB an approach)
+  const cache=new Map(),errors=new Set(),url=t=>new URL(`../../assets/scenery/detail/${t.id}${reader?'.ktx2':low?'-low.webp':'.webp'}`,import.meta.url).href;
   // Only four tiles are on the graphics card at a time, but every file of an approach is downloaded with
   // the scenery (14 MB, 3 MB on low): during a flight a tile is decoded from memory, not waited for. The
   // other approach's come when its runway is first chosen.
@@ -40,6 +45,7 @@ export async function loadGroundDetail(world,uniforms,fallback) {
   const decode=async t=>{
     if(!files.has(t.id))bring(t.runway);
     const blob=await files.get(t.id);
+    if(reader)return reader.parse(await blob.arrayBuffer());
     // as decoded: no alpha premultiplication pass (the photographs are opaque anyway)
     if(typeof createImageBitmap==='function')return createImageBitmap(blob,{premultiplyAlpha:'none'});
     const src=URL.createObjectURL(blob),img=new Image();
@@ -61,6 +67,8 @@ export async function loadGroundDetail(world,uniforms,fallback) {
   const schedule=()=>{if(queue.length&&!scheduled){scheduled=true;requestAnimationFrame(tick);}};
   const step=entry=>{
     const source=entry.source,{width,height}=source;
+    // compressed: a sixth of the bytes with all its sizes, copied in one go
+    if(source.isTexture){renderer.initTexture(source);entry.target={texture:source,dispose:()=>source.dispose()};return true;}
     if(!entry.target){                                       // storage for the full mip chain, no pixels
       const target=new THREE.WebGLRenderTarget(width,height,{depthBuffer:false,colorSpace:THREE.SRGBColorSpace,
         generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter,anisotropy:world.maxAniso});
@@ -88,13 +96,13 @@ export async function loadGroundDetail(world,uniforms,fallback) {
     }
   };
   const release=entry=>{
-    entry.disposed=true;entry.target?.dispose();entry.source?.close?.();entry.resolve?.(null);
+    entry.disposed=true;entry.target?.dispose();entry.source?.close?.();if(entry.source?.isTexture)entry.source.dispose();entry.resolve?.(null);
   };
   const load=t=>{
     const entry={id:t.id};
     entry.promise=new Promise(resolve=>{entry.resolve=resolve;});
     decode(t).then(source=>{
-      if(entry.disposed){source.close?.();return;}
+      if(entry.disposed){source.close?.();if(source.isTexture)source.dispose();return;}
       entry.source=source;queue.push(entry);
       if(immediate)pump(Infinity);else schedule();
     }).catch(()=>{errors.add(t.id);entry.resolve(null);});
@@ -135,6 +143,7 @@ export async function loadGroundDetail(world,uniforms,fallback) {
   // Streams the tiles for a likely next view: a runway's short final while the menu is up.
   const prefetch=runway=>{bring(runway);return choose(shortFinalEye(runway));};
   world.groundDetail={update,settle,prefetch,cache,errors,get ready(){return pending;},get uploading(){return queue.length;}};
-  await bring(world.wantedRunway||RUNWAY.ident);
+  const all=bring(world.wantedRunway||RUNWAY.ident);
+  if(reader)all.catch(()=>{});else await all;     // (a phone may start with the tiles of its first view: the others follow)
   await settle(shortFinalEye(world.wantedRunway||RUNWAY.ident));
 }

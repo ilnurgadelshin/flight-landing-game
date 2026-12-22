@@ -3,8 +3,8 @@
 // nothing about how long that takes. The same view every time, everything standing still; the page loads itself
 // again for what cannot be changed on the way (the depth buffer, smooth edges, the other graphics tier).
 // The results are shown on the screen, for a screenshot. Nothing is sent anywhere.
-const PARTS = [{}, { depth: 'plain' }, { msaa: '1' }, { quality: 'high' }];
-const NAMES = ['', 'plain depth', 'smooth edges, 4 samples', 'better graphics'];
+const PARTS = [{ quality: 'low' }, { quality: 'low', depth: 'log' }, { quality: 'low', msaa: '1' }, { quality: 'high' }];
+const NAMES = ['', 'the old depth buffer', 'smooth edges, 4 samples', 'better graphics'];
 const KEY = 'self-test';
 const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
 

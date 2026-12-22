@@ -1,6 +1,7 @@
 // Nearby surface frequencies only. The aerial tiles and reviewed cover own the
 // field boundaries/large-scale colour; these scans do not claim survey accuracy.
 import * as THREE from 'three';
+import {compressedPhotos} from './compressed-photos.js';
 
 export function groundMaterialUniforms(){
  const blank=new THREE.DataArrayTexture(new Uint8Array(16).fill(128),1,1,4);blank.needsUpdate=true;
@@ -8,7 +9,7 @@ export function groundMaterialUniforms(){
 }
 
 export async function loadGroundMaterials(world){
- const low=world.lowDetail||world.quality==='low',size=low?256:512,suffix=low?'-low':'';
+ const low=world.lowDetail||world.quality==='low',small=low&&!compressedPhotos(world),size=small?256:512,suffix=small?'-low':'';   // (a phone with room for it: the full ones)
  const load=async kind=>{
   const layers=kind==='color'?3:4;
   const response=await fetch(new URL(`../../assets/scenery/ground-${kind}${suffix}.webp`,import.meta.url));

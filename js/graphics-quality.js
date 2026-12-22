@@ -1,13 +1,13 @@
 // Decide from drawn frames, not GPU names or device age. Explicit URL tiers
 // bypass this check. Only visible frames count; background throttling is not
 // evidence of a slow GPU. An incomplete foreground sample selects low.
-export function qualifiesForHigh(intervals) {
+export function qualifiesForHigh(intervals,limit=22.5) {
   if(intervals.length<24||intervals.some(t=>!Number.isFinite(t)||t<=0))return false;
   const sorted=[...intervals].sort((a,b)=>a-b);
-  return sorted[Math.floor(sorted.length*.9)]<=22.5;
+  return sorted[Math.floor(sorted.length*.9)]<=limit;
 }
 
-export async function selectGraphicsQuality(world,view) {
+export async function selectGraphicsQuality(world,view,limit) {
   for(;;){
     if(document.hidden)await new Promise(resolve=>{
       const visible=()=>{if(!document.hidden){document.removeEventListener('visibilitychange',visible);resolve();}};
@@ -36,7 +36,7 @@ export async function selectGraphicsQuality(world,view) {
       ticket=requestAnimationFrame(frame);
     });
     if(interrupted||document.hidden)continue; // Discard partial samples and retry in the foreground.
-    const high=qualifiesForHigh(intervals);
+    const high=qualifiesForHigh(intervals,limit);
     world.qualityMeasurement={intervals,selected:high?'high':'low',pixelRatio:world.pixelRatio};
     if(!high)world.reduceQuality();
     return;

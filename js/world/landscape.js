@@ -12,6 +12,7 @@ import {addGroundCover} from './ground-cover.js';
 import {CORRIDOR_GLSL,corridorUniforms,loadApproachCorridor} from './approach-corridor.js';
 import {GROUND_MATERIAL_GLSL,groundMaterialUniforms,loadGroundMaterials} from './ground-materials.js';
 import {AIRPORT_GROUND_GLSL,HANGAR_APRON_GLSL} from './airport-ground.js';
+import {compressedPhotos} from './compressed-photos.js';
 
 const source = (name) => new URL(`../../assets/scenery/${name}.${/^(region|approach|airport|final-approach)(-low|-preview)?$/.test(name)?'webp':'jpg'}`, import.meta.url).href;
 
@@ -28,7 +29,7 @@ export function buildLandscape(world) {
     ...groundMaterialUniforms(),
   };
   world.groundTex = fallback;
-  const material = world.groundMat = new THREE.MeshStandardMaterial({ map: fallback, roughness: 1 });
+  const material = world.groundMat = new THREE.MeshStandardMaterial({ map: fallback, roughness: 1, polygonOffset: world.plainDepth, polygonOffsetUnits: 4 });   // (under everything laid on it)
   const base = THREE.Material.prototype.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);
@@ -45,25 +46,31 @@ export function buildLandscape(world) {
       ${AIRPORT_GROUND_GLSL}
       vec2 aerialUV(vec2 center, float span) { return (vGroundXZ-center)*vec2(1.0,-1.0)/span+0.5; }
       float coverage(vec2 uv) { return 1.0-smoothstep(0.43,0.49,max(abs(uv.x-0.5),abs(uv.y-0.5))); }
+      // One photograph under the sharper ones already laid: read only where some of it still shows.
+      void under(inout vec3 land,inout float open,sampler2D photo,vec2 uv,float mask,vec2 dx,vec2 dy,float span){
+        if(open*mask<.004)return;
+        land+=textureGrad(photo,uv,dx*vec2(1.,-1.)/span,dy*vec2(1.,-1.)/span).rgb*open*mask;open*=1.-mask;
+      }
     `).replace('#include <map_fragment>', `
       vec2 region = aerialUV(vec2(16000.0,0.0),80000.0);
       vec2 approach = aerialUV(vec2(5000.0,0.0),24000.0);
       vec2 airportUV = aerialUV(vec2(0.0),8000.0);
       vec2 finalUV = aerialUV(vec2(6000.0,0.0),8000.0);
-      vec3 land = texture2D(uRegion,region).rgb;
-      land = mix(land,texture2D(uApproach,approach).rgb,coverage(approach));
-      land = mix(land,texture2D(uFinal,finalUV).rgb,coverage(finalUV));
-      land = mix(land,texture2D(uAirport,airportUV).rgb,coverage(airportUV));
-      land=detailTile(land,uDetail0,uDetailRect0,vGroundXZ);
-      land=detailTile(land,uDetail1,uDetailRect1,vGroundXZ);
-      land=detailTile(land,uDetail2,uDetailRect2,vGroundXZ);
-      land=detailTile(land,uDetail3,uDetailRect3,vGroundXZ);
+      vec2 groundDx=dFdx(vGroundXZ),groundDy=dFdy(vGroundXZ);
+      vec3 land=vec3(0.);float open=1.;
+      detailTile(land,open,uDetail3,uDetailRect3,vGroundXZ,groundDx,groundDy);
+      detailTile(land,open,uDetail2,uDetailRect2,vGroundXZ,groundDx,groundDy);
+      detailTile(land,open,uDetail1,uDetailRect1,vGroundXZ,groundDx,groundDy);
+      detailTile(land,open,uDetail0,uDetailRect0,vGroundXZ,groundDx,groundDy);
+      under(land,open,uAirport,airportUV,coverage(airportUV),groundDx,groundDy,8000.);
+      under(land,open,uFinal,finalUV,coverage(finalUV),groundDx,groundDy,8000.);
+      under(land,open,uApproach,approach,coverage(approach),groundDx,groundDy,24000.);
+      under(land,open,uRegion,region,1.,groundDx,groundDy,80000.);
       vec3 surveyedAlbedo=land;
       // Uneven rough grass margins blend the maintained airfield into real fields.
       float margin=sin(vGroundXZ.x*.024)*8.0+sin(vGroundXZ.y*.035)*6.0;
       float airfield = (1.0-smoothstep(1590.0,1840.0,abs(vGroundXZ.x)+margin)) *
                       (1.0-smoothstep(330.0,530.0,abs(vGroundXZ.y-120.0)+margin));
-      vec3 grass = texture2D(uGrass,vGroundXZ/18.0).rgb;
       // Ground detail remains visible on short final; mowing is very subtle at distance.
       float nearGround = 1.0-smoothstep(500.0,2200.0,length(vViewPosition));
       // Keep the photo's field boundaries and colour; reconstruct the missing small
@@ -73,15 +80,18 @@ export function buildLandscape(world) {
       float soil=smoothstep(.008,.05,land.r-land.b)*(1.0-smoothstep(.0,.025,land.g-land.r));
       float surfaceMask=max(vegetation,soil*.65)*(1.0-smoothstep(.22,.40,max(land.r,max(land.g,land.b))));
       float closeSurface=(1.0-smoothstep(90.0,650.0,length(vViewPosition)))*uSurfaceDetail;
-      vec3 fineGrass=texture2D(uGrass,vGroundXZ/6.0).rgb;
-      vec3 rotatedGrass=texture2D(uGrass,mat2(.8,-.6,.6,.8)*vGroundXZ/10.7+vec2(.37,.61)).rgb;
-      float grain=clamp(dot(mix(fineGrass,rotatedGrass,.38),vec3(.25,.5,.25))*7.5,.45,1.75);
+      vec3 cover=corridorCover(vGroundXZ);
+      float coverTotal=dot(cover,vec3(1.0)),grain=1.;
+      if(closeSurface>.001){
+        const mat2 turned=mat2(.8,-.6,.6,.8);
+        vec3 fineGrass=textureGrad(uGrass,vGroundXZ/6.0,groundDx/6.,groundDy/6.).rgb;
+        vec3 rotatedGrass=textureGrad(uGrass,turned*vGroundXZ/10.7+vec2(.37,.61),turned*groundDx/10.7,turned*groundDy/10.7).rgb;
+        grain=clamp(dot(mix(fineGrass,rotatedGrass,.38),vec3(.25,.5,.25))*7.5,.45,1.75);
+      }
       land*=mix(1.0,grain,surfaceMask*closeSurface*.82);
       // Replace photographed forest crowns with a floor beneath the planted trees.
       // Open fields retain more surveyed crop/soil variation at approach distance;
       // a constant cover colour otherwise erases the detail the tiles provide.
-      vec3 cover=corridorCover(vGroundXZ);
-      float coverTotal=dot(cover,vec3(1.0));
       if(coverTotal>.001){
         float coverReach=1.0-smoothstep(1300.0,3200.0,length(vViewPosition));
         float fieldVariation=.96+.06*sin(vGroundXZ.x*.031+sin(vGroundXZ.y*.013))*.5+.04*cos(vGroundXZ.y*.047);
@@ -101,9 +111,12 @@ export function buildLandscape(world) {
         land=mix(land,reconstructed,coverTotal*coverReach*.86);
       }
       surfaceMask=max(surfaceMask,coverTotal);
-      vec3 turf = mix(vec3(0.13,0.155,0.065),grass*vec3(0.75,0.9,0.65),nearGround*0.72);
-      if(airfield>.001)turf=airportTurf(turf,vGroundXZ,1.-smoothstep(1000.,2200.,length(vViewPosition)));
-      land = mix(land,turf,airfield*uReady);
+      if(airfield>.001){
+        vec3 grass=textureGrad(uGrass,vGroundXZ/18.0,groundDx/18.,groundDy/18.).rgb;
+        vec3 turf=mix(vec3(0.13,0.155,0.065),grass*vec3(0.75,0.9,0.65),nearGround*0.72);
+        turf=airportTurf(turf,vGroundXZ,1.-smoothstep(1000.,2200.,length(vViewPosition)));
+        land=mix(land,turf,airfield*uReady);
+      }
       // Only reviewed land cover and maintained turf receive classified scans.
       // Missing/failed scans retain the original photographic surface intact.
       float groundLayer=cover.b>max(cover.r,cover.g)?2.0:cover.g>cover.r?1.0:0.0;
@@ -111,8 +124,8 @@ export function buildLandscape(world) {
       if(airfield>.5)groundLayer=0.0;
       float materialReach=(1.0-smoothstep(35.0,260.0,length(vViewPosition)))*groundWeight*uGroundMaterialsReady*uGroundMaterialsInfluence*uSurfaceDetail;
       vec3 groundSurface=vec3(0.,0.,1.);
-      vec2 groundDx=dFdx(vGroundXZ),groundDy=dFdy(vGroundXZ);
-      vec3 legacySurface=textureGrad(uGroundSurface,vec3(vGroundXZ/6.,3.),groundDx/6.,groundDy/6.).rgb;
+      vec3 legacySurface=vec3(.5,.5,1.);
+      if(closeSurface>.001)legacySurface=textureGrad(uGroundSurface,vec3(vGroundXZ/6.,3.),groundDx/6.,groundDy/6.).rgb;
       if(materialReach>.001){
         vec3 scan;
         groundMaterial(vGroundXZ,groundDx,groundDy,groundLayer,scan,groundSurface);
@@ -193,12 +206,23 @@ export function buildLandscape(world) {
     if(/^region/.test(name)) tex.wrapS=tex.wrapT=THREE.MirroredRepeatWrapping;   // as its heights go on (js/physics/elevation.js)
     return tex;
   });
+  // A phone reads the full photographs compressed; planting looks at small ones it never draws.
+  const reader=compressedPhotos(world),names=['region','approach','airport','final-approach'];
+  const compressed=async()=>{
+    const [images,...plans]=await Promise.all([Promise.all(names.map(n=>reader.load(new URL(`../../assets/scenery/${n}.ktx2`,import.meta.url).href))),
+      ...['airport-low','final-approach-low'].map(n=>new THREE.ImageLoader().loadAsync(source(n)))]);
+    images[0].wrapS=images[0].wrapT=THREE.MirroredRepeatWrapping;
+    use(images);return [images[0],images[1],...plans.map(image=>({image}))];
+  };
   const photos=async suffix=>{
     const images=await Promise.all(['region','approach','airport','final-approach'].map(n=>load(n+suffix)));
+    use(images);return images;
+  };
+  const use=images=>{
     const previous=world.landscapeImages;
     [uniforms.uRegion.value,uniforms.uApproach.value,uniforms.uAirport.value,uniforms.uFinal.value]=images;
     uniforms.uReady.value=1;world.landscapeImages=images;
-    previous?.forEach(t=>t.dispose());return images;
+    previous?.forEach(t=>t.dispose());
   };
   // Small regional photographs make the initial view useful. Full-resolution
   // imagery, planting and detailed scenery are not part of the startup barrier.
@@ -210,7 +234,8 @@ export function buildLandscape(world) {
     const roads=addApproachRoads(world);
     const detail=loadGroundDetail(world,uniforms,fallback);
     const corridor=loadApproachCorridor(world);
-    const ready=photos(low?'-low':'').then(async([region,approach,airport,final])=>{
+    const full=reader?compressed().catch(error=>{console.warn('Compressed ground photographs unavailable:',error);return photos('-low');}):photos(low?'-low':'');
+    const ready=full.then(async([region,approach,airport,final])=>{
       await Promise.allSettled([buildings,roads,corridor]); // imagery still works if vector data is missing
       await addWoodland(world,airport.image,final.image);
     });

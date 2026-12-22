@@ -44,6 +44,10 @@ const VERT = /* glsl */`
     vCoverage = s * s / (footprint * footprint);
     gl_PointSize = footprint * (bright > 0.01 ? 1.0 : 0.0);
     gl_Position = projectionMatrix * mvPosition;
+    #ifndef USE_LOGARITHMIC_DEPTH_BUFFER
+      // half a percent nearer: a lamp 30 cm high is not lost in the runway far away, where depths are coarse
+      vec4 nearer = projectionMatrix * vec4(mvPosition.xyz * 0.995, 1.0); gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+    #endif
     #include <logdepthbuf_vertex>
   }
 `;
