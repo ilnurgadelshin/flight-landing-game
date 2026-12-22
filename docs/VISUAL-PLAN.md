@@ -9,6 +9,24 @@ from the ground, the runway, the last miles of an approach, and the night.
 *Left: today. Right: a rough test, not in the game. Only the sun, the colours, the runway surface and
 the tint of the trees differ.*
 
+## Progress
+
+| Milestone | What it brings | Rough working time | State |
+| --- | --- | --- | --- |
+| 1. One flight that looks right | Graphics for fast phones, light, runway and grass, the aircraft's shadow, the phone button | 2 to 3 hours | not started |
+| 2. Night and sunset | Lights on houses, roads and towns; a sunset to choose | 1 to 2 hours | not started |
+| 3. An airport that is in use | Gate and terminal, vehicles, ground crew, airliners | 2 to 3 hours | not started |
+| 4. The land and the sky | Woods, runway 09's villages, cars, clouds, sharper ground | 2 to 3 hours | not started |
+| 5. The frame around it | The flight deck's light, readouts, an opening | 1 to 2 hours | not started |
+
+The times are guesses for Claude's own work, 8 to 12 hours in all, without the player's checks in between.
+Each milestone is looked at on the player's device before the next one starts.
+
+**Wanted before step 1:** how much a real phone can draw. Open
+<https://ilnurgadelshin.github.io/flight-landing-game/?quality=high> on it and fly a *Short final*: this
+turns on most of the better graphics there are today. Smooth, choppy, or does the page reload? (So far it
+has only run in a simulated phone, which says nothing about speed.)
+
 ## Why it looks dated
 
 Found by comparing the two games' pictures and ours with single things changed, December 2026.
