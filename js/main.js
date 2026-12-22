@@ -17,7 +17,7 @@ import { HeadUpDisplay } from './hud.js';
 import { Presentation } from './presentation.js';
 import { SCENARIOS, APPROACH_STARTS } from './config.js';
 import { TouchControls } from './touch.js';
-import { Platform, ResolutionScaler, touchFirst, phone, isIOS } from './platform.js';
+import { Platform, ResolutionScaler, FramePacer, FrameStats, touchFirst, phone, isIOS } from './platform.js';
 import { TiltControl, TILT } from './tilt.js';
 import { Haptics } from './haptics.js';
 import { GamepadInput, PAD } from './gamepad.js';
@@ -204,7 +204,9 @@ async function boot() {
   // tests without a graphics card switch the 3D drawing off (software rendering is ~95% of a
   // frame) and draw on demand when they look at pixels; everything else runs as usual
   let drawing = true;
+  const pacer = new FramePacer(), readout = params.has('stats') ? new FrameStats(world, pacer) : null;
   function frame(now) {
+    if (pacer.skip(now)) { requestAnimationFrame(frame); return; }   // a fast display: every second refresh
     let dt = (now - last) / 1000; last = now;
     stats.wallTime += dt;
     if (dt > 1.0) dt = 1.0;                 // tab was hidden etc. — never integrate a huge step
@@ -231,6 +233,7 @@ async function boot() {
       view.draw();
     }
     stats.frameMs = performance.now() - t0;
+    if (readout) readout.frame(dt * 1000, stats.frameMs);
     stats.frames++;
     frames++; fpsT += dt; if (fpsT >= 1) { stats.fps = frames / fpsT; frames = 0; fpsT = 0; }
     requestAnimationFrame(frame);
@@ -254,7 +257,7 @@ async function boot() {
     audioLog: () => audio.log,
     result: () => game.result,
     press: (code) => input.press(code), release: (code) => input.release(code),
-    replay,
+    replay, pacer,
     setDrawing: (on) => { drawing = !!on; },
     drawNow: () => view.draw(),
     errors: [],

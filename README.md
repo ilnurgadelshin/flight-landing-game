@@ -752,6 +752,14 @@ of clean 60 fps try a step up (toward the screen's native pixel ratio, capped at
 kept only if the next two seconds are clean again, and otherwise becomes the ceiling. On the high
 tier the expensive effects (shadows, bloom, 3D clouds) switch off, without restarting, before
 the resolution goes below 1×. Phones keep accepting 40 fps and above.
+The aircraft is drawn **between its last two physics steps** (`js/sim.js` `shown()`), at the moment the frame is
+for. Shown at the last whole step it moved two steps in most frames and one or three in others: up to half as
+far again, 40 times a second in Safari, whose clock ticks in whole milliseconds. The other aircraft move the same
+way. On a **fast display** (120 Hz and up) the game draws every second refresh (`FramePacer`): an even 60 frames a
+second, instead of one refresh for one frame and two for the next. Add `?stats` to the address for the frame rate,
+the share of late frames, the longest one, the time the game's own work takes, the graphics tier, the resolution
+and the display's rate. A fixed tier (`?quality=high`) also switches the adaptive resolution off, so it is no
+measure of how the game normally runs.
 Calibration waits while the tab is hidden and restarts its sample after an interruption.
 The **high** graphics tier uses sun shadows, and the outside view
 drawn into a floating-point frame with 4× multisampling and a bloom pass (the

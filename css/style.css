@@ -559,3 +559,7 @@ h2 .h2-opt { text-transform: none; letter-spacing: 0; font-size: 13px; display: 
   .log-best { font-size: 12.5px; } .log-best tr:first-child th:nth-child(n+2), .log-best td { width: 58px; } .log-best .icon { margin-right: 5px; }
   #res-log { font-size: 12px; margin: 0 0 6px; }
 }
+
+/* the frame rate and what it is made of (?stats, js/platform.js FrameStats) */
+#frame-stats { position: fixed; left: 50%; bottom: calc(var(--sab) + 2px); transform: translateX(-50%); z-index: 50; padding: 3px 9px; border-radius: 6px; background: rgba(0,0,0,0.72); color: #9dffb0; font: 11px/1.4 "DejaVu Sans Mono", Menlo, Consolas, monospace; white-space: nowrap; pointer-events: none; }
+#frame-stats:empty { display: none; }

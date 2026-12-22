@@ -86,20 +86,23 @@ export class TrafficView {
   /**
    * Per frame: draw these aircraft (js/traffic.js `list`, or a replay's snapshot of it), and no others.
    * `eye`: where they are seen from; `fov`: the camera's (deg), which the lights' size follows.
+   * `at`: the flight's { time, behind }: like the player's own aircraft they are drawn a little behind their last
+   * step (js/sim.js shown), so that they move evenly too. Without it (a replay) they are where the list says.
    */
-  update(dt, list, eye, fov) {
+  update(dt, list, eye, fov, at = null) {
     this.time += dt;
     const w = this.world, L = w.lightDir, sun = w.sun ? w.sun.intensity : 0, density = 1.73 / Math.max(w.visibility || 5e4, 50), t = this.time;
     for (const [id, j] of this.jets) if (!list || !list.some((a) => a.id === id)) j.model.visible = j.shadow.visible = false;
     this.drawTug(list);
     if (list) list.forEach((a, n) => {
       const j = this.jet(a.id, a.type), m = j.model;
-      m.visible = true; m.position.set(a.x, a.y, a.z); m.rotation.set(a.pitch, -a.heading, 0);
+      const { x, y, z } = this.shown(j, a, at);
+      m.visible = true; m.position.set(x, y, z); m.rotation.set(a.pitch, -a.heading, 0);
       if (j.gear) j.gear.visible = a.gear;
       // the shadow: where the sun puts it, softer and fainter with the height; under an overcast straight below
       const k = L && L.y > 0.15 ? Math.min(3, 1 / L.y) * clamp(sun / 2, 0, 1) : 0, s = j.shadow;
       s.visible = a.y < 260;
-      s.position.set(a.x - (L ? L.x : 0) * k * a.y, 0.07, a.z - (L ? L.z : 0) * k * a.y); s.rotation.y = -a.heading;
+      s.position.set(x - (L ? L.x : 0) * k * y, 0.07, z - (L ? L.z : 0) * k * y); s.rotation.y = -a.heading;
       s.material.opacity = (0.35 + 0.5 * clamp(sun / 3, 0, 1)) * clamp(1 - a.y / 260, 0, 1) * clamp(w.daylight ?? 1, 0.12, 1);
       // the lights: points whose size follows the distance, dimmed by the haze, hidden by the cloud layer
       const d = this.v.copy(eye).sub(m.position).length(), near = d * Math.tan(fov * Math.PI / 360) * 0.0085, fog = density * d;
@@ -113,6 +116,19 @@ export class TrafficView {
       show(j.lamps.landing, on, 1.8 * clamp((ahead - 0.2) / 0.7, 0, 1));
       show(j.lamps.taxi, running && !on && a.phase !== 'push', 1.4 * clamp((ahead - 0.2) / 0.7, 0, 1));
     });
+  }
+
+  /** Where one of them is drawn: its place, less what it moved in the time the picture is behind. */
+  shown(j, a, at) {
+    const p = j.at = j.at || { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, lx: 0, ly: 0, lz: 0, time: null };
+    if (!at) { p.time = null; p.x = a.x; p.y = a.y; p.z = a.z; return p; }
+    if (at.time !== p.time) {
+      const t = p.time === null ? 0 : at.time - p.time, ok = t > 0 && t < 0.5 && Math.hypot(a.x - p.lx, a.y - p.ly, a.z - p.lz) < 150 * t + 0.1;
+      p.vx = ok ? (a.x - p.lx) / t : 0; p.vy = ok ? (a.y - p.ly) / t : 0; p.vz = ok ? (a.z - p.lz) / t : 0;
+      p.lx = a.x; p.ly = a.y; p.lz = a.z; p.time = at.time;
+    }
+    p.x = a.x - p.vx * at.behind; p.y = a.y - p.vy * at.behind; p.z = a.z - p.vz * at.behind;
+    return p;
   }
 
   /** The tug that pushes one of them back, and drives clear of it towards the terminal. */

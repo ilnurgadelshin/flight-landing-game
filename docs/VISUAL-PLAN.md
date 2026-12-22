@@ -13,6 +13,7 @@ the tint of the trees differ.*
 
 | Milestone | What it brings | Rough working time | State |
 | --- | --- | --- | --- |
+| 0. Smooth first | Even motion on every screen, a readout of the frame rate (`?stats`) | 1 hour | done, to be confirmed on a laptop and a phone |
 | 1. One flight that looks right | Graphics for fast phones, light, runway and grass, the aircraft's shadow, the phone button | 2 to 3 hours | not started |
 | 2. Night and sunset | Lights on houses, roads and towns; a sunset to choose | 1 to 2 hours | not started |
 | 3. An airport that is in use | Gate and terminal, vehicles, ground crew, airliners | 2 to 3 hours | not started |
@@ -22,10 +23,14 @@ the tint of the trees differ.*
 The times are guesses for Claude's own work, 8 to 13 hours in all, without the player's checks in between.
 Each milestone is looked at on the player's device before the next one starts.
 
-**Wanted before step 1:** how much a real phone can draw. Open
-<https://ilnurgadelshin.github.io/flight-landing-game/?quality=high> on it and fly a *Short final*: this
-turns on most of the better graphics there are today. Smooth, choppy, or does the page reload? (So far it
-has only run in a simulated phone, which says nothing about speed.)
+**Wanted before step 1:** what real devices can draw. The game with `?stats` on a laptop, and with
+`?stats&quality=high&drs=1` on a phone (the better graphics, with the resolution still adapting): a *Short
+final*, and the line of numbers at the bottom of the screen.
+
+**From the first report** (a MacBook Pro M2, "a tiny bit choppy", December 2026): the aircraft was drawn at whole
+physics steps, which made the motion uneven at any frame rate, worst in Safari (40 jerks a second). Fixed. The
+picture itself takes about 1,200 draw calls and 3 million triangles on short final with the flight deck. That is
+steady, but much of it is small static boxes and building parts drawn one by one.
 
 ## Why it looks dated
 
@@ -56,10 +61,17 @@ the sky model, everything about the flying.
 
 ## The steps
 
+### Milestone 0: smooth first
+
+- Even motion: the aircraft and the others drawn between physics steps; an even 60 on 120 Hz screens.
+- A readout of the frame rate, for real numbers from real devices.
+
 ### Milestone 1: one flight that looks right
 
 From lined up to lift-off, and the last mile to a stop.
 
+0. **Room for it.** Static scenery that shares a material drawn together: the target is under 500 draw calls on
+   short final, from 1,200, before anything is added.
 1. **Better graphics for fast phones.** A *Graphics* choice in the menu (automatic, high, low) that says
    which is in use. A phone tier between today's two: shadows, grading, 3D clouds and more trees, each
    measured on a real phone and dropped in order when frames get slow.
