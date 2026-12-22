@@ -117,27 +117,7 @@ export class Autopilot {
       if (inp.flapIndex < 4) target = Math.max(target, [210, 190, 180, 160][inp.flapIndex] || 160);
       this.targetIas = target;
 
-      // ---- lateral: track the extended centreline (+ optional deliberate offset) using the
-      // lateral offset and its rate (like a localizer whose gain is normalised by distance)
-      const latErr = st.lateralOffset - o.offsetM;              // m, + = right of the desired line
-      const latRate = this.prevLat0 === undefined ? 0 : (latErr - this.prevLat0) / dt; this.prevLat0 = latErr;
-      const offsetDeg = Math.atan2(o.offsetM, Math.max(distThr + RUNWAY.length + 300, 200)) / DEG;
-      const locErr = st.locDev - offsetDeg;
-      const locRate = (locErr - this.prevLoc) / dt; this.prevLoc = locErr;
-      // far out: localizer angle; inside 2 nm: direct offset + drift (the loc gets over-sensitive near the antenna)
-      let trackCmdDeg = clamp(-locErr * 8 - locRate * 3.0, -25, 25);
-      if (distThr < 2 * 1852) trackCmdDeg = clamp(-(latErr * 0.09 + latRate * 1.3), -12, 12);
-      // (on one engine, what the bank below leaves of a steady offset)
-      this.iLat = this.engineOutRudder() && distThr < 5 * 1852 ? clamp((this.iLat || 0) - latErr * 0.003 * dt, -2, 2) : 0;
-      trackCmdDeg += this.iLat;
-      const rwyHdg = RUNWAY.headingDeg;
-      const trackErr = ((st.track / DEG - (rwyHdg + trackCmdDeg)) + 540) % 360 - 180;
-      const bankLimit = agl < 150 ? 8 : (agl < 400 ? 14 : 20);   // gentle near the ground
-      const bankCmd = (clamp(-trackErr * 1.5, -bankLimit, bankLimit) + this.engineOutBank()) * DEG;
-      const rollErr = bankCmd - st.roll;
-      this.iRoll = clamp(this.iRoll + rollErr * dt * 0.5, -0.3, 0.3);
-      inp.roll = clamp(rollErr * 2.2 - st.p * 0.6 + this.iRoll, -1, 1);
-      inp.yaw = this.engineOutRudder(); // coordinated: yaw damper handles the rest
+      this.trackLocalizer(dt, o.offsetM);
 
       // ---- vertical: capture the glideslope from below, then track it
       let vsTarget;
@@ -150,11 +130,7 @@ export class Autopilot {
         this.vMode = 'ALT HOLD';
       } else {
         this.vMode = 'G/S';
-        // the glidepath's descent rate, corrected towards the glideslope; the correction fades out
-        // from 150 ft to 50 ft, where the beam is too sensitive to chase
-        const gsVs = -st.groundSpeed * Math.tan(RUNWAY.glideslopeDeg * DEG);
-        const gsGain = clamp((agl - 50 * FT) / (100 * FT), 0, 1);
-        vsTarget = gsVs - clamp(gsAltErr * 0.12, -4, 4) * gsGain;
+        vsTarget = this.glidepathVs();
       }
       if (agl < 100 * FT && !o.noFlare && this.pitchAvg !== undefined) {
         // below 100 ft fly the approach's attitude (its average over the last few seconds above
@@ -244,13 +220,7 @@ export class Autopilot {
       if (st.vs < 300 * 0.00508) this.gaReduced = false;           // not climbing: full thrust again
       const lever = this.gaReduced ? 0.85 : 1;
       inp.throttle = clamp(inp.throttle + clamp(lever - inp.throttle, -0.1 * dt, 0.35 * dt), 0, 1);
-      // rotate at up to 3°/s towards 15°; once climbing, pitch for the go-around speed (Vref + 15),
-      // as the 737's flight director does, while the thrust holds the climb rate
-      const cap = (agl < 25 * FT ? 8 : 15) * DEG;
-      if (st.vs > 500 * 0.00508) this.gaPitch += clamp((spd - (this.gaVref + 15)) * 0.4, -2, 2) * DEG * dt;
-      else this.gaPitch += clamp((cap - this.gaPitch) * 0.8, 0, 3 * DEG) * dt;
-      this.gaPitch = clamp(this.gaPitch, 0, cap);
-      this.pitchHold(this.gaPitch - clamp((this.gaVref - spd) * 0.8, 0, 12) * DEG, dt);
+      this.goAroundPitch(spd, dt);
       if (inp.gearDown && !st.onGround && st.vs > 1.5 && agl > this.gaAgl0 + 10 * FT) { inp.gearDown = false; this.note('gear up'); }
       this.holdHeading(RUNWAY.headingDeg, dt, 15);
       if (agl > 1000 * FT) { this.phase = 'missed'; this.leg = 'climb'; this.iPitch = clamp(inp.pitch, -0.4, 0.4); this.vsCmd = st.vs; this.note('acceleration height: flaps 5, climb to 3000 ft'); }
@@ -364,6 +334,41 @@ export class Autopilot {
     return this;
   }
 
+  /**
+   * Track the extended centreline (+ optional deliberate offset, m) using the lateral offset and its
+   * rate (like a localizer whose gain is normalised by distance).
+   */
+  trackLocalizer(dt, offsetM = 0) {
+    const st = this.ac.state, inp = this.target(), agl = st.agl, distThr = st.distToThreshold;
+    const latErr = st.lateralOffset - offsetM;              // m, + = right of the desired line
+    const latRate = this.prevLat0 === undefined ? 0 : (latErr - this.prevLat0) / dt; this.prevLat0 = latErr;
+    const offsetDeg = Math.atan2(offsetM, Math.max(distThr + RUNWAY.length + 300, 200)) / DEG;
+    const locErr = st.locDev - offsetDeg;
+    const locRate = (locErr - this.prevLoc) / dt; this.prevLoc = locErr;
+    // far out: localizer angle; inside 2 nm: direct offset + drift (the loc gets over-sensitive near the antenna)
+    let trackCmdDeg = clamp(-locErr * 8 - locRate * 3.0, -25, 25);
+    if (distThr < 2 * 1852) trackCmdDeg = clamp(-(latErr * 0.09 + latRate * 1.3), -12, 12);
+    // (on one engine, what the bank below leaves of a steady offset)
+    this.iLat = this.engineOutRudder() && distThr < 5 * 1852 ? clamp((this.iLat || 0) - latErr * 0.003 * dt, -2, 2) : 0;
+    trackCmdDeg += this.iLat;
+    const rwyHdg = RUNWAY.headingDeg;
+    const trackErr = ((st.track / DEG - (rwyHdg + trackCmdDeg)) + 540) % 360 - 180;
+    const bankLimit = agl < 150 ? 8 : (agl < 400 ? 14 : 20);   // gentle near the ground
+    const bankCmd = (clamp(-trackErr * 1.5, -bankLimit, bankLimit) + this.engineOutBank()) * DEG;
+    const rollErr = bankCmd - st.roll;
+    this.iRoll = clamp(this.iRoll + rollErr * dt * 0.5, -0.3, 0.3);
+    inp.roll = clamp(rollErr * 2.2 - st.p * 0.6 + this.iRoll, -1, 1);
+    inp.yaw = this.engineOutRudder(); // coordinated: yaw damper handles the rest
+  }
+
+  /** The vertical speed (m/s) that flies the glidepath: its descent rate, corrected towards the glideslope. */
+  glidepathVs() {
+    const st = this.ac.state;
+    // (the correction fades out from 150 ft to 50 ft, where the beam is too sensitive to chase)
+    const gsVs = -st.groundSpeed * Math.tan(RUNWAY.glideslopeDeg * DEG), gsGain = clamp((st.agl - 50 * FT) / (100 * FT), 0, 1);
+    return gsVs - clamp((st.alt - st.gsAltitude) * 0.12, -4, 4) * gsGain;
+  }
+
   /** Back on the localizer after the circuit: the approach again, with its laws' memories cleared. */
   resumeApproach() {
     const st = this.ac.state;
@@ -394,6 +399,18 @@ export class Autopilot {
 
   /** The bank (deg) towards the live engine that flies straight with that rudder held. */
   engineOutBank() { return this.engineOutRudder() * 7; }
+
+  /** The go-around's attitude, for the filtered speed `spd` (kt). */
+  goAroundPitch(spd, dt) {
+    const st = this.ac.state, agl = st.agl;
+    // rotate at up to 3°/s towards 15°; once climbing, pitch for the go-around speed (Vref + 15),
+    // as the 737's flight director does, while the thrust holds the climb rate
+    const cap = (agl < 25 * FT ? 8 : 15) * DEG;
+    if (st.vs > 500 * 0.00508) this.gaPitch += clamp((spd - (this.gaVref + 15)) * 0.4, -2, 2) * DEG * dt;
+    else this.gaPitch += clamp((cap - this.gaPitch) * 0.8, 0, 3 * DEG) * dt;
+    this.gaPitch = clamp(this.gaPitch, 0, cap);
+    this.pitchHold(this.gaPitch - clamp((this.gaVref - spd) * 0.8, 0, 12) * DEG, dt);
+  }
 
   /** Hold a pitch attitude with a proportional-integral law (the go-around: thrust, flaps and speed all change). */
   pitchHold(pitchTarget, dt) {

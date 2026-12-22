@@ -78,6 +78,9 @@ async function boot() {
     }
   });
 
+  // the autopilot switched off: however the phone was held meanwhile, that is level now
+  game.on('autoflight', ({ on }) => { if (!on) tilt.requestCenter(); });
+
   // ---- tilt steering and vibration options (remembered on this device)
   const pref = {
     get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },

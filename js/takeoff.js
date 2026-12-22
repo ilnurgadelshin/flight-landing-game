@@ -211,7 +211,8 @@ export class TakeoffMonitor {
     if (aglFt >= T.thrustReductionFt && cl.reducedFt === null && inp.throttle <= T.climbLever + 0.005) cl.reducedFt = aglFt;
     cl.maxIas = Math.max(cl.maxIas, st.ias);
     for (const [name, at] of [['accelerate', 1000], ['climbThrust', T.thrustReductionFt]]) if (aglFt >= at && !cl.told[name]) { cl.told[name] = true; out.push({ type: 'cleanup', step: name }); }
-    if (aglFt >= T.endFt) { r.endIas = st.ias; this.phase = 'done'; out.push({ type: 'done' }); }
+    // (or levelled off at it over the hills, where the height above the ground is less)
+    if (aglFt >= T.endFt || (st.alt / FT >= T.endFt - 60 && Math.abs(st.vs) < 2)) { r.endIas = st.ias; this.phase = 'done'; out.push({ type: 'done' }); }
     return out;
   }
 }

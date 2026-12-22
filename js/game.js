@@ -33,6 +33,7 @@ import { Traffic, TRAFFIC } from './traffic.js';
 import { TaxiIn, evaluateTaxiIn, arrivalResult, TAXI_IN, TAXI_IN_STAND } from './taxi-in.js';
 import { Autopilot } from './autopilot.js';
 import { TAXI_CONNECTOR_INDEX, pastHoldingPoint } from './taxi-route.js';
+import { MISSED } from './nav.js';
 import { CircuitGuide } from './circuit.js';
 import { Systems } from './systems.js';
 import { FlightControls } from './flightcontrols.js';
@@ -123,6 +124,7 @@ export class Game {
    */
   ndOpts() {
     const ap = this.demoAp, mcp = ap ? ap.mcp : null, fma = ap ? ap.fma : null;
+    const af = this.autoflight; if (af) return { hdgBug: af.hdg, hdgSel: af.roll === 'HDG SEL', circuit: this.inCircuit(), traffic: this.traffic ? this.traffic.airborne : null };
     return { hdgBug: mcp ? mcp.hdg : this.ctx.circuit ? this.ctx.circuit.hdg : RUNWAY.headingDeg, hdgSel: !!fma && fma.roll === 'HDG SEL', circuit: this.inCircuit(), traffic: this.traffic ? this.traffic.airborne : null };
   }
   /** A go-around and its circuit are under way (the display's and the debrief map's sense). */
@@ -143,6 +145,8 @@ export class Game {
   get demoAp() { return this.controls.autopilot; }
   /** The departure demo's pilot, while it has command: from the gate or the runway to 3000 ft. */
   get departureDemo() { const ap = this.demoAp; return ap && ap.departure ? ap : null; }
+  /** The player's autopilot while it is on, or null. */
+  get autoflight() { const a = this.controls.autoflight; return a.engaged ? a : null; }
   /** A demo's crew at work through the flight's steps: the departure's, or after a landing the taxi in's. */
   get crewDemo() { const ap = this.demoAp; return ap && ap.ground ? ap : null; }
   /** What the demos' crews work the flight through (js/demo-crew.js). */
@@ -172,6 +176,11 @@ export class Game {
     this.sim = new Simulation({ scenarioId: opts.scenarioId, startId: opts.startId, seed: this.seed, runway: opts.runway });
     const scenario = this.sim.scenario;
     this.controls = new FlightControls(this.sim.aircraft, this.player);
+    // the player's autopilot: the speeds and the thrust of a take-off still under way, and the electrical power
+    Object.assign(this.controls.autoflight, {
+      autoSpeed: (inp, s) => { const t = this.departing ? this.speedTarget() : null; return t && !s.onGround ? t.kt : commandSpeed(inp, s); },
+      takeoffLever: () => (this.departing ? this.takeoff.lever : null), powered: () => !this.systems || this.systems.limits.displays,
+    });
     const ground = !!this.sim.start.ground;   // a departure: from the gate (the README's departure plan)
     this.pushback = ground && this.sim.start.stand ? new Pushback(this.sim.aircraft, this.sim.start.stand) : null;
     this.takeoffResult = null;
@@ -286,6 +295,19 @@ export class Game {
         if (!this.controls.setAutothrottle(!this.controls.autothrottle.engaged, 'switch') && st.onGround) this.message('A/T — engages in flight only', '', 2);
         break;
       }
+      case 'autopilot': this.toggleAutopilot(); break;
+      // the autopilot's panel: { what: 'spd' | 'hdg' | 'alt', by (steps) } or { what, to: 'advice' }
+      case 'mcp': case 'approach': case 'asCleared': {
+        const af = this.autoflight;
+        if (!af) { if (!this.demoAp) this.message('A/P is off — [[autopilot]] switches it on', '', 2.5); break; }
+        if (name === 'approach') af.toggleApproach();
+        else if (name === 'asCleared') this.setAsCleared();
+        else if (arg.to === 'advice') this.setAsCleared(arg.what);
+        else af.turn(arg.what, arg.by);
+        this.emit('control', { name: 'mcp', value: name === 'approach' ? af.approach : af.mcp }); this.log('input', name === 'approach' ? `APP ${af.approach ? 'armed' : 'off'}` : `MCP ${af.speed} kt ${af.hdg}° ${af.alt} ft`);
+        this.autoflightNews();
+        break;
+      }
       case 'departure': this.departureStep(); break;
       case 'systemSwitch': this.setSystemSwitch(arg.id, arg.to ?? null); break;
       case 'parkingBrake': {
@@ -317,6 +339,59 @@ export class Game {
       case 'reverseLocked': this.message('REVERSE — close the thrust levers first ([[thrustDown]])', '', 2.5); this.log('input', 'reverse: thrust levers not at idle'); break;
       default: break;
     }
+  }
+
+  // ------------------------------------------------------------------ the player's autopilot (js/autoflight.js)
+  toggleAutopilot() {
+    const af = this.controls.autoflight, st = this.sim.state, c = this.ctx;
+    if (this.demoAp) { this.message('The demo is flying — [[takeover]] to take over', '', 2.5); return; }
+    if (af.engaged) af.disengage();
+    else if (af.refusal) { this.message(`A/P — ${af.refusal}`, '', 2.5); return; }
+    // a climb goes on to the altitude it is cleared to
+    else af.engage((this.departing || c.circuit || c.gaMode) && st.alt < MISSED.altFt * FT && st.vs > 1 ? MISSED.altFt : null);
+    this.autoflightNews();
+  }
+  /** What the flight is asked to do now, by the controllers or its circuit: { hdg, alt, spd (null: the flaps' own), app (the ILS) }. */
+  advice() {
+    const c = this.ctx, k = c.circuit && !c.circuit.done ? c.circuit : null;
+    if (k && k.leg) return { hdg: k.hdg, alt: k.altFt, spd: k.leg === 'intercept' ? null : k.speedKts, app: k.leg === 'intercept' };
+    if (k || (c.gaMode && !c.backOnFinal) || this.departing) return { hdg: RUNWAY.headingDeg, alt: MISSED.altFt, spd: null, app: false };
+    // inbound: the runway's heading on its line, and beside it a 30° cut back to it (never parallel to it)
+    const off = this.sim.state.ils.lateral, cut = Math.abs(off) < 250 ? 0 : off > 0 ? -30 : 30;
+    return { hdg: (RUNWAY.headingDeg + cut + 359) % 360 + 1, alt: MISSED.altFt, spd: null, app: true };
+  }
+  /** Set the panel to that: one window, or all of them. */
+  setAsCleared(only = null) {
+    const af = this.autoflight, a = this.advice(); if (!af) return;
+    if ((!only || only === 'spd') && (only || a.spd !== null)) af.set('spd', a.spd);
+    if ((!only || only === 'hdg') && af.roll !== 'LOC') af.set('hdg', a.hdg);
+    // (an approach that is already below it is not sent back up)
+    if ((!only || only === 'alt') && af.pitchMode !== 'G/S' && (only || !a.app || this.sim.state.alt > a.alt * FT - 100 * FT || this.ctx.circuit)) af.set('alt', a.alt);
+    if (!only && a.app && !af.approach) af.toggleApproach();
+  }
+  /** Pass on what the autopilot reported. */
+  autoflightNews() {
+    const af = this.controls.autoflight;
+    for (const e of af.events.splice(0)) {
+      if (e.type === 'on') {
+        this.message(`AUTOPILOT ON — ${af.roll === 'LOC' ? 'it follows the ILS' : `heading ${String(af.hdg).padStart(3, '0')}, ${af.alt} ft`}. To take over: [[steer]]`, '', 4);
+        this.emit('autoflight', { on: true }); this.log('autopilot', `on: ${af.roll}, ${af.pitchMode}`);
+      } else if (e.type === 'off') {
+        if (e.reason === 'demo' || e.reason === 'reposition') { this.emit('autoflight', { on: false, warn: false }); continue; }
+        const own = !e.reason || e.reason === 'manual', why = { low: 'land by hand', landed: 'the wheels touched', power: 'no electrical power', stall: 'too slow: nose down, thrust' }[e.reason];
+        this.message(own ? 'AUTOPILOT OFF — you have control' : `AUTOPILOT DISCONNECT — ${why}`, own ? '' : 'warn', own ? 2.5 : 5);
+        this.emit('autoflight', { on: false, warn: !own }); this.log('autopilot', `off${e.reason ? `: ${e.reason}` : ''}`);
+      } else if (e.type === 'armed') this.message('APPROACH ARMED — it takes the localizer, then the glideslope', '', 3);
+      else if (e.type === 'minimums') this.message('MINIMUMS — take over and land: [[steer]]', 'warn', 8);
+      else if (e.type === 'mode') {
+        this.log('autopilot', e.mode);
+        if (e.mode === 'LOC' && af.approach && af.pitchMode !== 'G/S') this.message('LOCALIZER CAPTURED', '', 3);
+        else if (e.mode === 'G/S') this.message(`GLIDESLOPE CAPTURED${this.sim.state.flapIndex < 4 || !this.sim.aircraft.input.gearDown ? ' — gear down ([[gear]]), flaps 30 ([[flapsDown]])' : ''}. You land it, from 200 ft`, 'ga', 7);
+      }
+    }
+    // flying the localizer above the glideslope in level flight: it will never meet it
+    const st = this.sim.state;
+    if (af.engaged && af.approach && af.roll === 'LOC' && af.pitchMode === 'ALT HOLD' && st.ils && st.ils.gsValid && st.ils.gsDev > 0.5) { if (!af.told.above) { af.told.above = true; this.message('ABOVE THE GLIDESLOPE — set a lower altitude', 'warn', 6); } }
   }
 
   /** A switch on the overhead panel, moved to a position (null: its next one). */
@@ -377,6 +452,7 @@ export class Game {
 
   reposition() {
     const demo = !!this.demoAp;
+    this.controls.autoflight.disengage('reposition'); this.autoflightNews();
     this.sim.reposition();
     this.newAtc();
     if (this.sim.start.ground) {
@@ -394,7 +470,7 @@ export class Game {
       this.departurePrompt();
       return;
     }
-    this.ctx.gaMode = false; this.ctx.wasLow = false; this.ctx.gaTimer = 0; this.ctx.touchAndGo = false;
+    this.ctx.gaMode = false; this.ctx.wasLow = false; this.ctx.gaTimer = 0; this.ctx.touchAndGo = false; this.ctx.circuit = null;
     this.forgetLanding();
     // the autoland flies the new approach from the start (it keeps count of its go-arounds)
     const ap = this.controls.autopilot;
@@ -434,7 +510,7 @@ export class Game {
   radio(dt) {
     const c = this.ctx, ap = this.demoAp, st = this.sim.state, d = c.departure;
     // (a go-around is over for the controllers once the aircraft is back on a long final)
-    const goingAround = c.gaMode && (ap && !ap.ground ? ap.phase === 'goaround' || ap.phase === 'missed' : !(c.gaTimer > 60 && st.vs < 0));
+    const goingAround = c.gaMode && (ap && !ap.ground ? ap.phase === 'goaround' || ap.phase === 'missed' : !c.backOnFinal);
     for (const e of this.atc.update(dt, { st, departure: d, takeoff: this.takeoff, leg: this.circuitLeg(), goingAround, arrival: c.arrival || null, traffic: this.traffic })) {
       if (e.type === 'said') { this.emit('radio', { id: e.id, who: e.who, show: e.show }); this.log('radio', `${e.who}: ${e.show}`); continue; }
       this.log('radio', `cleared: ${e.what}`);
@@ -523,7 +599,9 @@ export class Game {
    * whose speed is Vref + 5.
    */
   speedTarget() {
-    const t = this.takeoff, ac = this.sim.aircraft, st = ac.state, c = this.ctx.circuit;
+    const t = this.takeoff, ac = this.sim.aircraft, st = ac.state, c = this.ctx.circuit, af = this.autoflight;
+    // the autopilot's (with the landing flaps' own speed the displays show Vref + 5, as without it)
+    if (af && (af.spdSel !== null || st.flapIndex < 4) && !this.departing) return { kt: af.speed, select: af.speed, text: `SPD ${af.speed}`, lo: af.speed - 10, hi: af.speed + 10 };
     if (c && !c.done && c.leg !== 'intercept') return { kt: c.speedKts, select: c.speedKts, text: `${c.speedKts} KT`, lo: c.speedKts - 10, hi: 250 };
     if (!this.departing) return null;
     const V = t.speeds;
@@ -821,7 +899,7 @@ export class Game {
   /** A go-around: TO/GA pressed (manual), detected from the flying, or the autoland's (with its reason). */
   beginGoAround(manual, reason = '') {
     if (this.ctx.gaMode) return;
-    this.ctx.gaMode = true; this.ctx.gaTimer = 0; this.ctx.goArounds++; this.ctx.gaMaxAgl = this.sim.state.agl; this.ctx.gaStartAgl = this.sim.state.agl;
+    this.ctx.gaMode = true; this.ctx.gaTimer = 0; this.ctx.goArounds++; this.ctx.gaMaxAgl = this.sim.state.agl; this.ctx.gaStartAgl = this.sim.state.agl; this.ctx.backOnFinal = false;
     this.message(reason ? `AUTOLAND GO-AROUND — ${reason}. [[reposition]]: back on final` : 'GO-AROUND — pitch up, gear up, flaps 15. [[reposition]]: back on final', 'ga');
     this.emit('goaround', { manual, reason });
     this.mark('goaround', reason ? `autoland: ${reason}` : (manual ? 'TO/GA' : 'go-around'));
@@ -883,7 +961,12 @@ export class Game {
       if (c.gaTimer > 8 && st.agl > 900 * FT && inp.gearDown === false && !this._gaHint) {
         this._gaHint = true;
         this.message(ap ? 'MISSED APPROACH — climbing to 3000 ft, then vectors for another approach. [[reposition]]: back on final'
-          : 'GO-AROUND complete — press [[reposition]] to reposition on final, or fly a visual circuit', 'ga');
+          : 'GO-AROUND complete — climb to 3000 ft: vectors for another approach follow. Or [[reposition]]: back on final', 'ga');
+      }
+      // flown by the player: radar vectors round the circuit to another approach, as after a take-off
+      if (!ap && !c.circuit && !c.backOnFinal && c.gaTimer > 8 && st.agl > 1000 * FT && !st.onGround) {
+        c.circuit = new CircuitGuide();
+        if (this.controls.director) this.controls.enableDirector(new Autopilot(this.sim.aircraft, { goAround: false })).joinCircuit();
       }
       // climbing away after a touch-and-go: that contact is not the landing to grade
       if (!st.onGround && st.agl > 50 * FT && (ac.touchdown || (ac.landingTouches && ac.landingTouches.length))) {
@@ -943,7 +1026,10 @@ export class Game {
       else if (e.type === 'cabinAltitude') { this.message('CABIN ALTITUDE — a pack on, with bleed air ([[panel]])', 'warn', 8); this.emit('takeoffConfig', { problems: ['CABIN'] }); }
       if (e.type !== 'starter') this.log('systems', `${e.type}${e.engine !== undefined ? ' ' + n : ''}${e.reason ? ': ' + e.reason : ''}`);
     }
-    // the circuit after a take-off: each vector as its leg begins, until established on the ILS
+    // a go-around is over once the vectors have brought the flight back to the ILS (or it descends again)
+    if (c.gaMode && ((c.circuit && c.circuit.leg === 'intercept') || (!c.circuit && c.gaTimer > 60 && st.vs < 0))) c.backOnFinal = true;
+    this.autoflightNews();
+    // the circuit after a take-off or a go-around: each vector as its leg begins, until established on the ILS
     if (c.circuit) {
       const leg = c.circuit.update(st);
       if (leg) { const text = leg === 'established' && this.atc ? `ESTABLISHED ON THE LOCALIZER, RUNWAY ${RUNWAY.ident}` : c.circuit.text(); this.message(text, 'ga', leg === 'established' ? 8 : 0); this.emit('vector', { leg, text }); this.log('circuit', leg); }
@@ -1029,6 +1115,7 @@ export class Game {
     if (this.departureDemo) { this.emit('instructor', { html: this.departureCommentary() }); return; }
     if (c.arrival) { this.emit('instructor', { html: this.arrivalHint() }); return; }
     if (this.demoAp) { this.emit('instructor', { html: 'Watch the demo: notice the small, smooth control inputs and how thrust is used to hold the speed.' }); return; }
+    if (this.autoflight) { this.emit('instructor', { html: this.autopilotHint() }); return; }
     if (this.departing) { this.emit('instructor', { html: this.departureHints().slice(0, 2).join('<br>') }); return; }
     if (c.circuit && c.circuit.leg) { this.emit('instructor', { html: `Fly heading <b>${String(c.circuit.hdg).padStart(3, '0')}</b>, <b>${c.circuit.altFt} ft</b>, about ${c.circuit.speedKts} kt with flaps 5. The navigation display shows the circuit ([[ndView]]).` }); return; }
     const aglFt = st.agl / FT, dNm = st.distToThreshold / NM;
@@ -1048,12 +1135,7 @@ export class Game {
       else hints.push(aglFt < 35 ? '<b>Flare!</b> Raise the nose 2–3° and close the throttle ([[thrustDown]]). Hold it… let it settle.' : 'Approaching the flare. Wings level, aim for the touchdown zone, throttle coming back.');
       if (Math.abs(st.crabDeg) > 3) hints.push(`Kick off the crab: ${st.crabDeg > 0 ? 'left rudder ([[rudderLeft]])' : 'right rudder ([[rudderRight]])'} to align with the runway.`);
     } else {
-      // configuration schedule
-      if (dNm > 8 && inp.flapIndex < 2 && st.ias < 220) hints.push('Select <b>flaps 5</b> ([[flapsDown]]).');
-      if (dNm <= 8 && dNm > 6 && inp.flapIndex < 3 && st.ias < 195) hints.push('Slow to about 160 kts and select <b>flaps 15</b> ([[flapsDown]]).');
-      if (dNm <= 7 && !inp.gearDown) hints.push('<b>Gear down</b> ([[gear]]) — you are near glideslope intercept.');
-      if (dNm <= 6 && inp.flapIndex < 4 && st.ias < 168) hints.push('<b>Flaps 30</b> ([[flapsDown]]) — landing flaps. Speed target Vref+5 = ' + target + ' kts.');
-      if (dNm <= 5 && !inp.speedbrakeArmed && st.speedbrake < 0.1) hints.push('Arm the speedbrakes ([[armSpeedbrake]]) and set autobrake 2 or 3 ([[autobrake]]).');
+      hints.push(...this.configHints(dNm, target));
       // energy
       // target speeds per configuration: flaps 5 ~175, flaps 15 ~162, landing flaps Vref+5
       const dv = st.ias - (inp.flapIndex >= 4 ? target : (inp.flapIndex >= 3 ? 162 : (inp.flapIndex >= 2 ? 175 : 210)));
@@ -1069,6 +1151,33 @@ export class Game {
       if (!hints.length) hints.push(dNm > 2 ? 'Nicely stable. Small corrections only; keep the diamonds centred and the speed on target.' : 'On profile. Look at the runway, keep it steady.');
     }
     this.emit('instructor', { html: hints.slice(0, 2).join('<br>') });
+  }
+
+  /** The configuration an approach still needs at this distance (nm). */
+  configHints(dNm, target) {
+    const st = this.sim.state, inp = this.sim.aircraft.input, out = [];
+    if (dNm > 8 && inp.flapIndex < 2 && st.ias < 220) out.push('Select <b>flaps 5</b> ([[flapsDown]]).');
+    if (dNm <= 8 && dNm > 6 && inp.flapIndex < 3 && st.ias < 195) out.push('Slow to about 160 kts and select <b>flaps 15</b> ([[flapsDown]]).');
+    if (dNm <= 7 && !inp.gearDown) out.push('<b>Gear down</b> ([[gear]]) — you are near glideslope intercept.');
+    if (dNm <= 6 && inp.flapIndex < 4 && st.ias < 168) out.push('<b>Flaps 30</b> ([[flapsDown]]) — landing flaps. Speed target Vref+5 = ' + target + ' kts.');
+    if (dNm <= 5 && !inp.speedbrakeArmed && st.speedbrake < 0.1) out.push('Arm the speedbrakes ([[armSpeedbrake]]) and set autobrake 2 or 3 ([[autobrake]]).');
+    return out;
+  }
+
+  /** The instructor while the player's autopilot flies: what is left for the pilot. */
+  autopilotHint() {
+    const af = this.autoflight, a = this.advice(), st = this.sim.state, inp = this.sim.aircraft.input, dNm = st.distToThreshold / NM, hints = [];
+    if (this.departing) {
+      if (inp.gearDown) hints.push('<b>Gear up</b> ([[gear]]).');
+      hints.push(st.agl > 1000 * FT && inp.flapIndex > 0 ? 'The autopilot lets the speed build: <b>flaps up</b> one notch at a time ([[flapsUp]]).' : `The autopilot climbs to <b>${af.alt} ft</b>.`);
+      return hints.join('<br>');
+    }
+    const asked = [af.roll !== 'LOC' && a.hdg !== af.hdg && `heading <b>${String(a.hdg).padStart(3, '0')}</b>`, af.pitchMode !== 'G/S' && a.alt !== af.alt && !(a.app && af.alt < a.alt) && `<b>${a.alt} ft</b>`, a.app && !af.approach && 'the <b>ILS</b> ([[approachMode]])'].filter(Boolean);
+    if (asked.length) hints.push(`The controllers asked for ${asked.join(', ')}. [[asCleared]] sets it, or turn it yourself: heading [[mcpHeading]], altitude [[mcpAltitude]].`);
+    if (this.ctx.circuit && !af.approach) { if (inp.flapIndex < 2) hints.push('Slow down for the circuit: <b>flaps 5</b> ([[flapsDown]]).'); }
+    else if (a.app) hints.push(...this.configHints(dNm, st.vref + 5));
+    if (!hints.length) hints.push(af.pitchMode === 'G/S' ? 'On the ILS. Watch the needles and the speed, and be ready: at <b>200 ft</b> it is yours to land ([[steer]]).' : `The autopilot has it: ${af.roll}, ${af.pitchMode}. The modes are on top of the flight display.`);
+    return hints.slice(0, 2).join('<br>');
   }
 
   /** The instructor on the taxi in, flown or watched. */

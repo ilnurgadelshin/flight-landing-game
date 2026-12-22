@@ -14,6 +14,7 @@ export const AUTOTHROTTLE = {
   filterTime: 5,        // s: the complementary filter's time constant (autothrottles use 2–5 s)
   rateUp: 0.08,         // lever travel per second, adding thrust: quick when slow...
   rateDown: 0.04,       // ...and half as quick taking it off (Boeing's gust protection)
+  levelOff: 0.12,       // taking off a climb's thrust as the autopilot levels off: not a gust, so quicker
   deadband: 0.005,      // the servo ignores smaller corrections
   retard: 0.25,         // lever travel per second in RETARD (from 27 ft): idle about 2 s later
   retardFt: 27,         // radio altitude where RETARD begins in the flare
@@ -46,14 +47,14 @@ export class SpeedMode {
   }
 
   /** Move the thrust levers (inp.throttle) towards the thrust that holds targetKts. */
-  hold(inp, st, targetKts, dt) {
+  hold(inp, st, targetKts, dt, rateDown = AUTOTHROTTLE.rateDown) {
     const A = AUTOTHROTTLE;
     const err = targetKts - this.filter(st, dt);
     this.i = clamp(this.i + err * dt * 0.004, -0.25, 0.25);
     // where the levers should be; the servo moves them there at its rates
     const want = clamp(0.55 + err * 0.02 + this.i - this.accel * 0.12, 0, 1);
     const d = want - inp.throttle;
-    if (Math.abs(d) > A.deadband) inp.throttle = clamp(inp.throttle + clamp(d, -A.rateDown * dt, A.rateUp * dt), 0, 1);
+    if (Math.abs(d) > A.deadband) inp.throttle = clamp(inp.throttle + clamp(d, -rateDown * dt, A.rateUp * dt), 0, 1);
   }
 }
 
@@ -70,11 +71,13 @@ export function retard(inp, dt) { inp.throttle = Math.max(0, inp.throttle - dt *
  *    decays instead of holding idle (real autothrottle software differs on this; the autoland's
  *    flare here does the same), and RETARD comes again below 27 ft.
  *  - GA: TO/GA pressed; it holds the go-around thrust.
+ *  - N1, ARM: with the autopilot on (js/autoflight.js), climb thrust or idle while the nose holds the
+ *    speed; and the speed it holds is the one selected on the panel.
  * The pilot taking the thrust levers (moving them, or selecting reverse) disconnects it, as the
  * disconnect switch under their thumb does on the levers. Its mode is the FMA's first column.
  */
 export class Autothrottle {
-  constructor() { this.engaged = false; this.mode = ''; this.speed = null; this.groundT = 0; }
+  constructor() { this.engaged = false; this.mode = ''; this.speed = null; this.groundT = 0; this.selected = null; this.fixed = null; this.quick = false; }
 
   /** Engage in MCP SPD (in flight only). Returns whether it engaged. */
   engage(st) {
@@ -84,10 +87,21 @@ export class Autothrottle {
   }
 
   /** Returns whether it was engaged. */
-  disengage() { const had = this.engaged; this.engaged = false; this.mode = ''; this.speed = null; return had; }
+  disengage() { const had = this.engaged; this.engaged = false; this.mode = ''; this.speed = null; this.fixed = null; return had; }
+
+  /** The speed it holds (kt): the autopilot panel's, or the flaps' own. */
+  target(inp, st) { return this.selected ?? commandSpeed(inp, st); }
+
+  /** Thrust set instead of a speed held, { mode, lever }, or null: the speed again. */
+  setFixed(fixed, st) {
+    if (!this.engaged || this.mode === 'GA' || this.mode === 'RETARD') { this.fixed = null; return; }
+    if (!fixed && this.fixed) { this.fixed = null; this.backToSpeed(st); return; }
+    if (fixed) { this.fixed = fixed; this.mode = fixed.mode; }
+  }
+  backToSpeed(st) { if (this.engaged) { this.fixed = null; this.mode = 'MCP SPD'; this.speed = new SpeedMode(st.ias); } }
 
   /** TO/GA pressed: go-around thrust (the controls set the levers), held until the pilot takes them. */
-  goAround() { if (this.engaged) { this.mode = 'GA'; this.groundT = 0; } }
+  goAround() { if (this.engaged) { this.fixed = null; this.mode = 'GA'; this.groundT = 0; } }
 
   /** Back on final (a reposition): MCP SPD again from the new start's speed. */
   repositioned(st) { if (this.engaged) { this.mode = 'MCP SPD'; this.speed = new SpeedMode(st.ias); this.groundT = 0; } }
@@ -96,6 +110,11 @@ export class Autothrottle {
   update(dt, inp, st) {
     if (!this.engaged) return null;
     if (this.mode === 'GA') return null;
+    if (this.fixed && !st.onGround) {
+      // the servo's own pace: quicker adding thrust than taking it off
+      const A = AUTOTHROTTLE; inp.throttle += clamp(this.fixed.lever - inp.throttle, -A.rateUp * dt, 1.5 * A.rateUp * dt);
+      return null;
+    }
     if (st.onGround) {
       if ((this.groundT += dt) >= AUTOTHROTTLE.offAfterLanding) { this.disengage(); return 'landed'; }
     } else this.groundT = 0;
@@ -104,7 +123,7 @@ export class Autothrottle {
     // reading the speed in RETARD)
     else if (this.mode === 'RETARD' && !st.onGround && st.agl > AUTOTHROTTLE.retardExitFt * FT) { this.mode = 'MCP SPD'; this.speed = new SpeedMode(st.ias); }
     if (this.mode === 'RETARD' || st.onGround) retard(inp, dt);
-    else this.speed.hold(inp, st, commandSpeed(inp, st), dt);
+    else this.speed.hold(inp, st, this.target(inp, st), dt, this.quick ? AUTOTHROTTLE.levelOff : undefined);
     return null;
   }
 }
