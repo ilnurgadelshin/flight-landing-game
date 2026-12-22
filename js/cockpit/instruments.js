@@ -237,6 +237,9 @@ export class PFD {
     const fma = [['A/T', extra.autothrottle || ''], ['ROLL', extra.rollMode || ''], ['PITCH', extra.pitchMode || '']];
     this.fma = fma.map(([, val]) => val);           // what the annunciator shows (the tests read it)
     fma.forEach(([lbl, val], i) => { const x = 130 + i * 120; g.fillStyle = '#888'; g.fillText(lbl, x, 14); g.fillStyle = GREEN; g.font = FONT; g.fillText(val, x, 36); g.font = FONT_S; });
+    // the player's autopilot: CMD, and in white what is armed under the mode it will replace
+    if (extra.armed) extra.armed.forEach((t, i) => { if (t) { g.fillStyle = '#fff'; g.font = FONT_S; g.fillText(t, 250 + i * 120, 54); } });
+    if (extra.cmd) { g.fillStyle = GREEN; g.font = FONT; g.fillText('CMD', 130, 58); }
     if (st.stallWarning) { g.fillStyle = RED; g.font = FONT_L; g.fillText('STALL', cx, cy - 60); }
     if (extra.gaMode) { g.fillStyle = GREEN; g.font = FONT; g.fillText('GO-AROUND', cx, 60); }
     // DH / minimums

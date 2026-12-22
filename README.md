@@ -140,7 +140,7 @@ deployment" in the Actions tab).
    you in the flare, hold the attitude and add a little thrust. Never push
    the nose down to regain the runway.
 4. Not stable below 500 ft? **Go around**: TOGA, pitch up, gear up, flaps 15,
-   then reposition on final or fly a visual circuit.
+   then follow the vectors round to another approach, or reposition on final.
 
 ### Views
 
@@ -207,6 +207,7 @@ flight deck.
 | Rudder / nose-wheel steering | `A` / `D` — essential for crosswind landings |
 | Throttle | `W` up / `S` down · `T` = TOGA (go-around thrust) |
 | Autothrottle (optional) | `Q` engages / disconnects it; moving the thrust levers also disconnects it |
+| Autopilot (optional, from 400 ft) | `Z` or the **A/P** button switches it on and off · `1` `2` speed · `3` `4` heading · `5` `6` altitude · `7` approach (follow the ILS) · `8` set what the controllers asked for. An arrow key or the mouse yoke takes over |
 | Flaps | `F` extend one notch · `V` retract one notch |
 | Landing gear | `G` |
 | Speedbrakes / spoilers | `Space` extend/retract · `X` arm for automatic deployment at touchdown |
@@ -253,9 +254,10 @@ own buttons throughout the game.
 | Speedbrakes | D-pad →: tap to arm, hold to extend / retract |
 | Autobrake | D-pad ← (tap) cycles OFF/1/2/3/MAX |
 | Autothrottle (optional) | D-pad ← held 0.6 s engages / disconnects it; A or B (thrust) also disconnects it |
+| Autopilot (optional, from 400 ft) | Right stick pressed for 0.6 s switches it on and off. While it is on: LT / RT heading, D-pad ↑ / ↓ altitude, X sets what the controllers asked for (the approach too), and the left stick takes over |
 | Trim | D-pad ↑ nose down / ↓ nose up |
 | TO/GA | View; pressed again during the go-around, it puts you back on final |
-| Look around / views | Right stick (lets go straight ahead) · press it for the next view: cockpit → panel → head-up |
+| Look around / views | Right stick (lets go straight ahead) · tap its press for the next view: cockpit → panel → head-up |
 | Navigation display | Left stick press: tap for the next range, hold for the next mode (MAP → APP → PLN). In the head-up view it first leans in to the ND (the ND view); the right stick press goes back |
 | Approach chart | Y in the pause menu; A, B or Y closes it |
 | Pause, menus | Menu: start the approach from the menu, pause and resume, skip Flight School, fly again. In menus A confirms and B goes back; in Flight School A / B turn the pages |
@@ -298,6 +300,7 @@ thrust lever that stays where it is left for the other.
 | Pitch and roll | **Stick** (right thumb): it appears where the thumb lands in the lower right and springs back to centre when released. The aircraft then holds its attitude and trims itself. Stick up = nose up (tick *Pilot-style pitch* for stick up = nose down). Or tick **Tilt to fly** (below) |
 | Thrust | **Thrust lever** at the left edge: drag it, and it stays where you leave it. **TO/GA** on top (beside it on short screens) gives go-around thrust. **A/T** beside the lever, above the rudder strip, engages the autothrottle and shows its mode; dragging the lever disconnects it |
 | Thrust reversers | On the ground, pull the lever down past idle into **REV**: max reverse while you hold it, reverse idle once you let go (the handle reads IDLE). It stays there until you push it back up |
+| Autopilot | **A/P** above the rudder strip, once you are in the air. While it flies, its panel stands where the stick was: **−** and **+** for speed, heading and altitude (hold to go on), **APP** to follow the ILS, **ATC** to set what the controllers asked for. **A/P** again gives you the stick back |
 | Rudder / nose-wheel steering | **RUDDER** strip next to the lever; springs back to centre |
 | Gear, flaps, speedbrakes, autobrake | **GEAR**, **FLAPS − / +**, **ARM** and **EXT** (speedbrakes), **A/BRK** buttons at the top left. Each shows its current setting |
 | Wheel brakes | **BRAKE** (hold): appears on the ground, above the stick's area |
@@ -546,6 +549,43 @@ the second approach take about 13 minutes; REPOSITION puts the aircraft back
 on final at once, and the autoland flies that approach. After two go-arounds a
 crew would divert; the autoland then lands. The Flight School flight director
 never goes around by itself: that is the pilot's decision.
+
+**The player's autopilot** (`js/autoflight.js`, its panel `js/mcp-panel.js`, optional). It is worked as a
+737's is on the mode control panel, and flies with the autoland's own laws through the controls you have.
+
+- **On and off:** in flight from 400 ft, with the wings within 35° of level. It keeps the heading and the
+  altitude it finds, goes on climbing to the 3,000 ft you are cleared to after a take-off or a go-around, and takes
+  the ILS if you are on it already. It brings the autothrottle with it. The stick (or A/P) takes over at once:
+  the elevator it was holding goes to the trim, so the nose stays where it was.
+- **Heading:** `HDG SEL`, up to 25° of bank.
+- **Altitude:** `LVL CHG` for more than 1,100 ft: climb thrust or idle, and the nose holds the speed, so it
+  cannot climb itself into a stall. Smaller changes are a `V/S` of 1,000 fpm. Then `ALT ACQ` and `ALT HOLD`.
+- **Speed:** the flaps' own (as the autothrottle's), or the take-off's while you climb out, until you set one.
+  Moving the flaps goes back to theirs. It never goes past the flaps' limit or near the stall.
+- **Approach:** APP arms `LOC` and `G/S`, shown in white until they are captured: the localizer from up to
+  100° off its course, the glideslope from below in level flight or from above in a descent. Level above the glideslope it
+  says so.
+- **ATC:** a window whose value differs from what the controllers asked for shows theirs in blue. A tap on it
+  sets that one, the ATC button all of them, with the approach once you are cleared for it. Beside
+  the localizer it asks for a 30° cut back to it.
+- **Go-around:** TO/GA with it on flies the climb. Gear and flaps are yours.
+- **The landing is yours:** at 200 ft it says so, and at 100 ft it lets go with the warning if you have
+  not taken over. (A 737 lands itself only with both autopilots.) It also lets go without electrical power, near the
+  stall, and on the ground.
+- **Displays:** its modes and CMD on the flight mode annunciator, the windows on the mode control panel, the
+  heading on the navigation display.
+
+A go-around flown by you, with it or without, is now given radar vectors round the circuit to
+another approach, as a take-off's circuit is; before, only the autoland's was.
+
+`test/autoflight.test.mjs` (in `npm test`) flies it in every weather. It holds an altitude within 25 ft, levels
+off without passing it, turns 90° without swinging past, and in a long descent keeps the speed within 5 kt in calm
+air and 11 kt in the storm (a climb runs up to 17 kt fast as it levels off). On the ILS it stays within 0.05° of the localizer and 0.25° of the glideslope
+down to 200 ft on both runways, and a pilot lands from there. It flies a whole circuit as the controllers ask, a go-around
+and a climb on one engine.
+
+Simplifications: one autopilot, no VNAV or LNAV, no vertical speed wheel, and it uses the rudder
+after an engine failure, which on a 737 is the pilot's.
 
 **Navigation** (`js/nav.js`, `js/nd.js`, `js/chart.js`, `js/debrief.js`). One
 set of navigation data for the (fictional) Westhaven International, WHV, feeds
@@ -1553,6 +1593,7 @@ a module to what it uses; nothing points back up.
 | `js/taxi-in.js` | The taxi back to the gate: exits, routes, docking and grading |
 | `js/departure-pilot.js`, `js/arrival-pilot.js`, `js/demo-crew.js` | The demos' crews on a departure (also Flight School's flight director in the climb) and on the taxi in, and what they share |
 | `js/autopilot.js`, `js/autothrottle.js` | Test pilot used by the tests and the autoland demo; the autothrottle it flies, and the player's optional one |
+| `js/autoflight.js`, `js/mcp-panel.js` | The player's autopilot: its modes and how it flies them; its panel on the screen |
 | `vendor/`, `tools/minify-vendor.mjs` | Three.js, its post-processing add-ons (`vendor/addons/`) and cannon-es (no install needed to play); the tool writes the first and the last from their npm packages, minified |
 | `test/` | Test suites, playtest harness and findings (below) |
 

@@ -7,6 +7,7 @@
 //   Reversers  R (hold, ground only)          Trim       [ / ]  or PageUp / PageDown
 //   Look down  L (hold), right-drag = look    Mouse yoke click canvas / M, Esc releases
 //   View       C: cockpit / head-up
+//   Autopilot  Z on / off · 1 2 speed · 3 4 heading · 5 6 altitude (− +) · 7 approach · 8 as the controllers said
 //   Pause P · Help H · Reposition Backspace · Menu Esc
 //
 // Touch (phones, tablets): js/touch.js writes this.touch — a spring-return stick and rudder
@@ -23,6 +24,8 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // gentle curve so small movements are precise
 const deadZone = (v) => (Math.abs(v) < 0.06 ? 0 : (v - Math.sign(v) * 0.06) / 0.94);
 const shape = (v) => { const d = clamp(deadZone(v), -1, 1); return Math.sign(d) * Math.pow(Math.abs(d), 1.4); };
+
+const MCP_KEYS = Object.fromEntries(['spd', 'hdg', 'alt'].flatMap((what, i) => [[`Digit${2 * i + 1}`, { what, by: -1 }], [`Digit${2 * i + 2}`, { what, by: 1 }]]));
 
 export class InputManager {
   constructor(canvas, opts = {}) {
@@ -48,6 +51,7 @@ export class InputManager {
     // written by GamepadInput; reverse / stowing / revHold / holdoff are this manager's own bookkeeping
     this.pad = { active: false, pitch: 0, roll: 0, yaw: 0, thrust: 0, brake: false, trim: 0, lookX: 0, lookY: 0, reverse: false, stowing: false, revHold: 0, holdoff: false };
     this._padLook = false;
+    this.autopilotOn = false;           // the player's autopilot flies: the controller's rudder and trim work its panel (js/gamepad.js)
     this.resetTouch();
     this.bind();
   }
@@ -68,6 +72,8 @@ export class InputManager {
   tiltFlying() { const t = this.tilt; return this.touchMode && t.active && !this.pad.active && (Math.abs(t.pitch) > 0.3 || Math.abs(t.roll) > 0.3); }
   /** The player is holding a flight control (any device): takes command back from the autoland (js/flightcontrols.js). */
   grabbing() { return this.anyFlightKeyHeld() || this.mouseEngaged || this.touchFlying() || this.tiltFlying() || this.padFlying(); }
+  /** The player is moving the pitch or roll control: takes over from the player's own autopilot. (A tilted phone is not: it is held any way while the autopilot flies.) */
+  steering() { const p = this.pad; return ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some((k) => this.keys.has(k) || this.tapped.has(k)) || this.mouseEngaged || this.touch.stickHeld || (p.active && (Math.abs(p.pitch) > 0.3 || Math.abs(p.roll) > 0.3)); }
   /** Time passes while the autoland flies (the devices do not move the controls). */
   idle(dt) { this.time += dt; }
   emit(name, arg) { for (const l of this.listeners) l(name, arg); }
@@ -77,6 +83,9 @@ export class InputManager {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       const k = e.code;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Backspace', 'PageUp', 'PageDown'].includes(k)) e.preventDefault();
+      // the autopilot's windows: a key held turns them on, a step at a time
+      const turn = MCP_KEYS[k];
+      if (turn && !e.ctrlKey && !e.metaKey && !e.altKey) { const now = performance.now(); if (!e.repeat || now - this._turnT > 130) { this._turnT = now; this.emit('mcp', turn); } this.keys.add(k); return; }
       if (this.keys.has(k)) return;            // ignore auto-repeat
       this.keys.add(k);
       this.tapped.add(k);                      // latched until the next update: a tap shorter than a frame still counts
@@ -90,6 +99,9 @@ export class InputManager {
         case 'KeyN': this.emit('autobrake'); break;
         case 'KeyT': this.emit('toga'); break;
         case 'KeyQ': this.emit('autothrottle'); break;        // beside the thrust keys, as the A/T switch is on the levers
+        case 'KeyZ': this.emit('autopilot'); break;
+        case 'Digit7': this.emit('approach'); break;
+        case 'Digit8': this.emit('asCleared'); break;
         case 'KeyP': this.emit('pause'); break;
         case 'KeyH': this.emit('help'); break;
         case 'KeyM': this.toggleMouse(); break;

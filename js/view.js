@@ -19,7 +19,6 @@
 import * as THREE from 'three';
 import { DEG } from './config.js';
 import { MISSED } from './nav.js';
-import { commandSpeed } from './autothrottle.js';
 
 const COCKPIT_PITCH = -14 * DEG, HUD_PITCH = -6 * DEG, COCKPIT_FOV = 58;
 // A computer's flight deck view looks out over the glareshield: the world fills most of the screen
@@ -140,11 +139,11 @@ export class GameView {
     const look = { yaw: this.look.yaw, pitch: this.look.pitch, down: this.look.down ? 1 : (this.schoolLook || 0) };
     const demo = !!g.demoAp;
     // what the demo's pilot has selected and the modes it flies (the pilot's defaults without it)
-    const target = g.speedTarget(), fma = demo ? g.demoAp.fma : null;
+    const target = g.speedTarget(), af = g.autoflight, fma = demo ? g.demoAp.fma : af ? af.fma : null;
     // the player's autothrottle: its mode on the FMA, and the speed it holds on the speed tape
-    const at = g.controls.autothrottle, atSpd = at.engaged && !st.onGround ? commandSpeed(inp, st) : null;
+    const at = g.controls.autothrottle, atSpd = at.engaged && !st.onGround ? at.target(inp, st) : null;
     // (hand-flown without it, a take-off's speed is on the panel as a crew sets it: V2, then the climb's)
-    const mcp = demo ? g.demoAp.mcp : target && !at.engaged ? { spd: target.select, hdg: g.ndOpts().hdgBug, alt: MISSED.altFt } : null;
+    const mcp = demo ? g.demoAp.mcp : af ? af.mcp : target && !at.engaged ? { spd: target.select, hdg: g.ndOpts().hdgBug, alt: MISSED.altFt } : null;
     // the flight deck is drawn while the camera leans in to the ND or back out of it, and the field
     // of view narrows with the move (it eases: cockpit.focus)
     const focusDisplay = this.ndView ? 'nd' : this.pfdView ? 'pfd' : null;
@@ -174,7 +173,7 @@ export class GameView {
       look, takeoff: g.takeoffInfo(), departing: g.departing ? g.takeoff.speeds : null, power: g.systems ? g.systems.limits : null, fd: g.fdCommand(), targetSpeed: demo ? (st.onGround && !target ? null : mcp.spd) : atSpd || (target ? target.kt : st.onGround ? null : st.vref + 5), papi: this.world.lights.papiWhites(this.eye), checklist: g.checklist(),
       gaMode: g.ctx.gaMode, rain: this.raining, daylight:this.world.daylight, autothrottle: fma ? fma.at : at.mode,
       rollMode: fma ? fma.roll : (g.mode === 'training' ? 'FD' : ''), pitchMode: fma ? fma.pitch : (g.mode === 'training' ? 'FD' : ''),
-      mcp, efis: g.efis, nd: g.ndOpts(),
+      armed: af ? af.fma.armed : null, cmd: !!af, mcp, efis: g.efis, nd: g.ndOpts(),
       hidden: hud, viewPitch: headUp ? HUD_PITCH : deckPitch,
       panelTilt: (compact && !headUp ? 0 : 40) * DEG + (out && !headUp ? deckPitch - COCKPIT_PITCH : 0),
       focus: !!focusDisplay, focusFov: ND_FOV, focusFrame: this.pfdView ? this.pfdFrame : this.ndFrame,

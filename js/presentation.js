@@ -13,11 +13,12 @@ import * as THREE from 'three';
 import { getScheme } from './controls.js';
 import { SCHOOL_STEPS, DEPARTURE_STEPS, DEPARTURE_FROM_RUNWAY, TAXI_IN_STEP } from './ui.js';
 import { PANEL } from './systems.js';
+import { McpPanel } from './mcp-panel.js';
 import { SPEAKERS, spokenSeconds, recorded } from './atc.js';
 import { RUNWAY } from './config.js';
 import { TrafficView } from './world/traffic-view.js';
 
-const CONTROL_SOUNDS = { systemSwitch: 'click', departure: 'click', parkingBrake: 'click', gear: 'gear', flapsDown: 'flaps', flapsUp: 'flaps', speedbrake: 'click', armSpeedbrake: 'click', autobrake: 'click', autothrottle: 'click', toga: 'chime', ndRange: 'click', ndMode: 'click' };
+const CONTROL_SOUNDS = { systemSwitch: 'click', departure: 'click', parkingBrake: 'click', gear: 'gear', flapsDown: 'flaps', flapsUp: 'flaps', speedbrake: 'click', armSpeedbrake: 'click', autobrake: 'click', mcp: 'click', autothrottle: 'click', toga: 'chime', ndRange: 'click', ndMode: 'click' };
 const ND_PERIOD = 1 / 15;            // s between redraws of the ND view's sharp copy of the display
 const CHART_PERIOD = 0.25;           // s between redraws of the approach chart (its own-ship)
 
@@ -31,6 +32,7 @@ export class Presentation {
     this.soundHintOn = false;
     this.nav = { wait: 0 };          // the ND view's redraws
     ui.onEfis = (what, arg) => this.onAction(what, arg);
+    this.mcp = new McpPanel(document.getElementById('hud'), (name, arg) => this.onAction(name, arg), () => { if (haptics) haptics.tick(); });
     this.chart = { open: false, wait: 0, canvas: null };
     this.panel = { open: false, wait: 0 };       // the overhead panel page (the full procedures)
     ui.buildSystems(PANEL);
@@ -52,6 +54,7 @@ export class Presentation {
 
     on('start', ({ opts, scenario }) => {
       this.yokeWasOn = false;        // a new flight never inherits the previous flight's yoke engagement
+      input.autopilotOn = false; document.body.classList.remove('ap-on');   // nor its autopilot
       input.resetTouch();            // nor a held stick or a latched reverse lever
       if (haptics) haptics.reset();
       input.opts.invertPitch = !!opts.invertPitch;
@@ -111,6 +114,12 @@ export class Presentation {
     on('fireTest', () => { audio.play('caution'); setTimeout(() => audio.play('caution'), 900); setTimeout(() => audio.play('caution'), 1800); });
     on('engineFailure', () => { audio.play('caution'); if (haptics) haptics.crash?.(); view.shake(0.03); });
     on('demo', () => audio.play('apdisc'));
+    // the player's autopilot: the mouse yoke lets go as it comes on; the wailer as it goes off
+    on('autoflight', ({ on: engaged, warn }) => {
+      input.autopilotOn = engaged; document.body.classList.toggle('ap-on', engaged);
+      if (engaged) { input.setMouse(false); audio.play('click'); } else if (warn !== false || game.state === 'flying') audio.play('apdisc');
+      if (warn) { setTimeout(() => audio.play('apdisc'), 700); setTimeout(() => audio.play('apdisc'), 1400); if (haptics) haptics.tick?.(); }
+    });
     on('touchdown', ({ sink, hard }) => {
       audio.play(hard ? 'hardlanding' : 'touchdown');
       if (haptics) haptics.touchdown(sink, hard);
@@ -220,7 +229,9 @@ export class Presentation {
     const view = this.view.shown;
     this.ui.setView(view, view === 'cockpit' && g.state !== 'school' && this.view.cockpit.lookDown > 0.25);
     this.ui.updateHUD(st, { mouse: this.input.mouseEngaged, pad: this.input.pad.active, configWarning, target: g.speedTarget(), fd: g.fdCommand(), headUp: view === 'hud' });
-    if (this.touch) this.touch.sync(st, inp, { gaMode: g.ctx.gaMode, view, at: g.controls.autothrottle.mode, tiller: st.onGround && g.sim.aircraft.tillerAssist });
+    const af = ['flying', 'paused', 'school'].includes(g.state) ? g.autoflight : null;
+    this.mcp.sync(af ? { fma: af.fma, mcp: af.mcp, spdAuto: af.spdSel === null, approach: af.approach, advice: g.advice() } : null, g.state === 'flying' && !g.demoAp && !g.controls.autoflight.refusal);
+    if (this.touch) this.touch.sync(st, inp, { gaMode: g.ctx.gaMode, view, ap: !!af, at: g.controls.autothrottle.mode, tiller: st.onGround && g.sim.aircraft.tillerAssist });
     if (this.gpws) this.ui.setCaption(this.gpws.caption, this.gpws.captionKind);
     this.ui.setChecklist(g.state === 'flying' ? g.checklist() : null);
     this.navDisplay(frameDt);

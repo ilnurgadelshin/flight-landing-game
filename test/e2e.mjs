@@ -196,6 +196,21 @@ if (want('keys')) {
   await tap('Backspace');
   const sRp = await S(); const rp = await page.evaluate(() => window.__sim.events().some((e) => e.type === 'reposition'));
   check('Backspace repositions on final after a go-around', rp && !sRp.gaMode && sRp.distToThreshold <= 10.02 * 1852 && sRp.distToThreshold > 9.6 * 1852 && sRp.distToThreshold > dRp + 0.2 * 1852, `${fmt(dRp / 1852)} → ${fmt(sRp.distToThreshold / 1852)} nm`);
+  // the autopilot: its button, its keys, the panel with the mouse, and an arrow key to take over
+  await start({ scenarioId: 'clear', startId: 'full', mode: 'game', sound: false, atc: true }); await simWait(0.5);
+  const AF = () => page.evaluate(() => { const g = window.__sim.game, a = g.controls.autoflight, e = (id) => document.getElementById(id); return { on: a.engaged, hdg: a.hdg, alt: a.alt, spd: a.spdSel, app: a.approach, at: g.controls.autothrottle.engaged, panel: !e('mcp').classList.contains('hidden'), offer: getComputedStyle(e('mcp-on')).display !== 'none', yoke: window.__sim.inputManager.mouseEngaged, fma: window.__sim.cockpit.pfd.fma.join('/'), mcp: Object.values(window.__sim.cockpit.mcp).join('/') }; });
+  await page.evaluate(() => window.__sim.inputManager.setMouse(true)); await page.evaluate(() => window.__sim.inputManager.setMouse(false)); await frames(2);
+  const a0 = await AF(); await page.click('#mcp-on'); await frames(3); const a1 = await AF();
+  check('a button offers the autopilot; it brings the panel and the autothrottle, and the flight deck shows its modes', a0.offer && !a0.panel && a1.on && a1.panel && !a1.offer && a1.at && /HDG SEL\/ALT HOLD$/.test(a1.fma) && a1.mcp === '210/270/7000', JSON.stringify(a1));
+  await tap('Digit3'); await tap('Digit5'); await tap('Digit2'); const a2 = await AF(); await tap('Digit8'); await frames(2); const a3 = await AF();
+  check('1–6 turn the windows, 8 sets what the controllers asked for, with the approach', a2.hdg === 260 && a2.alt === 6500 && a2.spd === 215 && a3.hdg === 270 && a3.alt === 3000 && a3.app, JSON.stringify([a2, a3]));
+  await page.click('[data-what="hdg"] [data-by="1"]'); await tap('Digit7'); await frames(2); const a4 = await AF();
+  await page.keyboard.down('ArrowUp'); await simWait(0.15); await page.keyboard.up('ArrowUp'); await frames(2); const a5 = await AF();
+  check('the panel by the mouse, 7 gives up the approach; an arrow key takes over', a4.hdg === 280 && !a4.app && a4.on && !a5.on && !a5.panel && a5.offer, JSON.stringify([a4, a5]));
+  await tap('KeyZ'); const a6 = await AF(); await tap('KeyZ'); const a7 = await AF();
+  await tap('KeyZ'); const gone = await page.evaluate(() => { const s = window.__sim, g = s.game, hidden = () => document.getElementById('mcp').classList.contains('hidden'); const before = hidden(); g.finish(); s.presentation.frame(1 / 60, 0); const after = hidden(); g.quitToMenu(); s.start({ scenarioId: 'clear', startId: 'full', mode: 'game', sound: false }); s.presentation.frame(1 / 60, 0); return !before && after && hidden() && !document.body.classList.contains('ap-on') && !g.autoflight; });
+  check('its panel goes with the flight, and the next one starts without it', gone);
+  check('Z switches it on and off', a6.on && !a7.on);
 }
 
 // --------------------------------------------------------------------------- flight school
@@ -450,10 +465,10 @@ if (want('depart')) {
     settle(); out.end = { state: g.state, outcome: el('res-outcome').textContent, headline: el('res-headline').textContent, legend: el('lg-marks').textContent, rows: [...el('res-table').rows].slice(0, 2).map((r) => r.cells[0].querySelector('b').textContent), bridge: w.jetBridge.position.x };
     // Flight School for it: the approach's pages and the taxi in's, before the last
     s.start({ mode: 'training', scenarioId: 'clear', startId: 'short', taxiIn: true, seed: 5, sound: false }); out.school = { count: el('school-step').textContent, titles: [] };
-    for (let k = 0; k < 14 && g.state === 'school'; k++) { out.school.titles.push(el('school-title').textContent); el('school-next').click(); }
+    for (let k = 0; k < 30 && g.state === 'school'; k++) { out.school.titles.push(el('school-title').textContent); el('school-next').click(); }
     // and from the runway with the gate chosen: the stand free, and the page after the take-off's
     g.quitToMenu(); s.start({ mode: 'training', scenarioId: 'clear', startId: 'runway', wholeFlight: true, taxiIn: true, seed: 5, sound: false });
-    out.fromRunway = { free: w.freeStand, pages: [] }; for (let k = 0; k < 14 && g.state === 'school'; k++) { out.fromRunway.pages.push(el('school-title').textContent); el('school-next').click(); }
+    out.fromRunway = { free: w.freeStand, pages: [] }; for (let k = 0; k < 30 && g.state === 'school'; k++) { out.fromRunway.pages.push(el('school-title').textContent); el('school-next').click(); }
     settle(); out.fromRunway.bridge = w.jetBridge.position.x;
     out.errors = s.errors.slice(); g.quitToMenu(); el('opt-after').value = 'stop'; pick('short');
     return out;
@@ -952,7 +967,7 @@ if (want('mobile')) {
   check('tapping Start begins the flight', (await MS()).gameState === 'flying');
 
   const lay = await mp.evaluate((S) => {
-    const ids = ['t-gear', 't-autobrake', 't-flaps-up', 't-flaps-dn', 't-arm', 't-ext', 't-toga', 't-lever-body', 't-rudder', 't-stick-zone', 't-view', 't-pause', 't-help', 't-map'];
+    const ids = ['t-gear', 't-autobrake', 't-flaps-up', 't-flaps-dn', 't-arm', 't-ext', 't-toga', 't-lever-body', 't-rudder', 't-stick-zone', 't-view', 't-pause', 't-help', 't-map', 't-ap'];
     const rects = ids.map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return { id, l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; });
     const W = innerWidth, H = innerHeight;
     const outside = rects.filter((r) => r.w === 0 || r.l < S.l || r.r > W - S.r || r.t < S.t || r.b > H - S.b).map((r) => r.id);
@@ -965,12 +980,38 @@ if (want('mobile')) {
     const hgsHits = rects.filter((r) => r.id !== 't-stick-zone' && hit(r, hgs)).map((r) => r.id);
     return { outside, overlaps, small, hgsHits, strip: getComputedStyle(document.getElementById('hud-bottom')).display, ias: document.getElementById('g-ias').textContent, alt: document.getElementById('g-altv').textContent };
   }, SAFE);
-  check('every touch control sits inside the notch and home-bar safe area', lay.outside.length === 0, lay.outside.join(', ') || '14 controls checked');
+  check('every touch control sits inside the notch and home-bar safe area', lay.outside.length === 0, lay.outside.join(', ') || '15 controls checked');
   check('no two touch controls overlap', lay.overlaps.length === 0, lay.overlaps.join(', '));
   check('touch targets are at least 34×40 px', lay.small.length === 0, lay.small.join(', '));
   check('the head-up display is clear of the buttons and levers', lay.hgsHits.length === 0, lay.hgsHits.join(', '));
   check('the head-up display replaces the desktop readout strip', lay.strip === 'none' && /^\d+$/.test(lay.ias) && /^\d+$/.test(lay.alt), `IAS ${lay.ias}, ALT ${lay.alt}`);
   await snap(mp, 'e2e-phone-flying');
+  // the autopilot's panel takes the stick's place: inside the safe area, clear of every other control and
+  // of the speed and altitude, big enough to touch, on every size down to Safari with its bars on an SE
+  const panels = [];
+  for (const [width, height, side, bottom] of [[852, 393, 59, 21], [812, 375, 50, 21], [667, 375, 0, 0], [640, 360, 0, 0], [852, 283, 59, 21], [812, 265, 50, 21], [667, 265, 0, 0], [1180, 820, 0, 20], [1024, 768, 0, 0]]) {
+    await mp.setViewportSize({ width, height }); await insets(side, bottom); await mp.waitForTimeout(350);
+    panels.push(await mp.evaluate(([W, H, side, bottom]) => {
+      const s = window.__sim, g = s.game; s.start({ scenarioId: 'clear', startId: 'full', mode: 'game', sound: false, seed: 5, atc: true }); for (let i = 0; i < 60; i++) g.update(1 / 30); g.action('autopilot'); for (let i = 0; i < 5; i++) s.presentation.frame(1 / 60, 0);
+      const box = (e) => e.getBoundingClientRect(), r = box(document.getElementById('mcp')), hits = [];
+      for (const e of document.querySelectorAll('#touch .tbtn, #t-lever-body, #t-rudder, #t-stick-zone, #g-ias, #g-altv, #mode-msg')) { const b = box(e); if (b.width && b.height && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top) hits.push(e.id || e.className); }
+      const small = [...document.querySelectorAll('#mcp button')].map(box).filter((b) => b.width && (b.width < 36 || b.height < 30)).length;
+      const out = { size: `${W}x${H}`, h: Math.round(r.height), inside: r.right <= W - side && r.bottom <= H - bottom && r.top > 0, hits, small, stick: getComputedStyle(document.getElementById('t-stick-zone')).display, text: [...document.querySelectorAll('#mcp button')].filter((b) => b.scrollWidth > b.clientWidth + 1).length };
+      g.quitToMenu(); return out;
+    }, [width, height, side, bottom]));
+  }
+  await mp.setViewportSize({ width: 852, height: 393 }); await insets(SAFE.l, SAFE.b); await mp.waitForTimeout(350);
+  check('the autopilot\'s panel stands where the stick was, clear of everything, on nine screens', panels.every((x) => x.inside && !x.hits.length && !x.small && !x.text && x.stick === 'none'), JSON.stringify(panels.filter((x) => !(x.inside && !x.hits.length && !x.small && !x.text && x.stick === 'none'))) || 'nine');
+  // worked with real touches: on, a heading, the altitude held, what the controllers asked, off
+  await mp.evaluate(() => { const s = window.__sim; s.start({ scenarioId: 'clear', startId: 'full', mode: 'game', sound: false, seed: 5, atc: true }); for (let i = 0; i < 30; i++) s.game.update(1 / 30); });
+  const af = () => mp.evaluate(() => { const g = window.__sim.game, a = g.controls.autoflight; return { on: a.engaged, hdg: a.hdg, alt: a.alt, app: a.approach, btn: document.querySelector('#t-ap small').textContent, stick: getComputedStyle(document.getElementById('t-stick-zone')).display, told: document.querySelector('[data-what="alt"] .mcp-win').className }; });
+  await mp.tap('#t-ap'); await mf(3); const p1 = await af();
+  await mp.tap('[data-what="hdg"] [data-by="1"]'); await mf(2); const p2 = await af();
+  const am = await centreOf('[data-what="alt"] [data-by="-1"]'); await fingers.down(1, am.x, am.y); await mp.waitForTimeout(900); await fingers.up(1); await mf(2); const p3 = await af();
+  await mp.tap('[data-key="asCleared"]'); await mf(3); const p4 = await af(); await snap(mp, 'e2e-phone-autopilot');
+  await mp.tap('#t-ap'); await mf(3); const p5 = await af();
+  check('worked by touch: A/P on, a heading, the altitude held down, ATC sets what was asked, A/P off and the stick is back', p1.on && p1.btn === 'CMD' && p1.stick === 'none' && p1.told.includes('told') && p2.hdg === 280 && p3.alt <= 6000 && p3.alt >= 3500 && p4.hdg === 270 && p4.alt === 3000 && p4.app && !p4.told.includes('told') && !p5.on && p5.btn === 'OFF' && p5.stick !== 'none', JSON.stringify([p2.hdg, p3.alt, p4]));
+  await mp.evaluate(() => window.__sim.game.quitToMenu()); await mp.tap('#btn-start'); await mf(4);
   // the same rules on other phones, in each state that shows other buttons (BRAKE on the ground,
   // REPOSITION in a go-around, CENTER with tilt): iPhone SE and a 640×360 Android (no notch), the
   // narrowest notched iPhone (13 mini, 812×375 with 50 px side insets), and short screens, where
@@ -1458,6 +1499,11 @@ if (want('gamepad')) {
   const padHud = await pp.evaluate(() => window.__sim.view.mode);
   await tapPad('R3');
   check('pressing it again: the head-up view, then the cockpit again', padHud === 'hud' && await pp.evaluate(() => window.__sim.view.mode === 'cockpit' && !window.__sim.inputManager.look.down), padHud);
+  // the autopilot: the right stick held; its heading on the triggers, its altitude on the D-pad
+  await pp.evaluate(() => window.fakePad.press('R3')); await pp.waitForTimeout(1000); await pp.evaluate(() => window.fakePad.release('R3')); await pf(2);
+  const padAf = () => pp.evaluate(() => { const a = window.__sim.game.controls.autoflight; return { on: a.engaged, hdg: a.hdg, alt: a.alt, view: window.__sim.view.mode, brake: window.__sim.input().brake }; });
+  const h0 = await padAf(); await tapPad('RT'); await tapPad('Up'); const h1 = await padAf(); await pp.evaluate(() => window.fakePad.stick('left', 0.6, 0)); await pf(3); const h2 = await padAf(); await pp.evaluate(() => window.fakePad.stick('left', 0, 0)); await pf(2);
+  check('the right stick held switches the autopilot on (the view stays); a trigger turns the heading, the D-pad the altitude; the left stick takes over', h0.on && h0.view === 'cockpit' && h1.hdg !== h0.hdg && h1.alt > h0.alt && h1.on && !h2.on, JSON.stringify([h0, h1, h2]));
   // the left stick press: the ND's range in the cockpit view; in the head-up view it leans in to the ND first
   const r0 = await pp.evaluate(() => window.__sim.cockpit.nd.last.range);
   await tapPad('L3'); await pf(4);

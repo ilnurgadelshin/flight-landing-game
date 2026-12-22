@@ -1,12 +1,15 @@
 // Game controllers through the Gamepad API. Xbox, PlayStation, Switch Pro and most Bluetooth
 // controllers are mapped by the browser to the W3C "standard" layout; the layout below follows
 // Microsoft Flight Simulator's default controller scheme where it has one:
-//   left stick  pitch / roll                 right stick  look around (press it: next view)
+//   left stick  pitch / roll                 right stick  look around
 //   LT / RT     rudder left / right          A / B        thrust up / down (hold)
 //   X           wheel brakes (hold)          Y            landing gear
 //   LB / RB     flaps up / down              D-pad ↑ / ↓  trim nose down / nose up
 //   D-pad ←     tap = autobrake, hold = autothrottle    D-pad →  speedbrakes: tap = arm, hold = extend / retract
 //   View        TO/GA; in a go-around, back on final      Menu  pause · start · fly again
+//   R3 (right stick press)  tap = next view, hold = autopilot on / off
+//   With the autopilot on: LT / RT heading, D-pad ↑ / ↓ altitude (held, they go on), X as the controllers
+//   said (the approach included); the left stick takes over.
 //   L3 (left stick press)  navigation display: tap = next range, hold = next mode (MAP / APP / PLN)
 // On the ground at idle, keeping B held selects reverse thrust, which stays until A (like pulling
 // the reverse levers). Other controllers (joysticks with their own layout) fly pitch and roll with
@@ -38,6 +41,8 @@ export const PAD = {
   triggerDeadZone: 0.05,
   speedbrakeHold: 0.6,    // s: D-pad → held this long (and for 3+ reads, so a quick tap at a low frame rate still arms) extends / retracts
   autothrottleHold: 0.6,  // s: D-pad ← held this long (and for 3+ reads) engages / disconnects the autothrottle; a tap steps the autobrake
+  autopilotHold: 0.6,     // s: R3 held this long (and for 3+ reads) switches the autopilot; a tap the view
+  turnEvery: 0.18, turnFirst: 0.45,   // s: a heading or altitude button held goes on a step at a time
   ndModeHold: 0.6,        // s: L3 held this long (and for 3+ reads) changes the navigation display's mode; a tap its range
   activeAt: 0.3,          // deflection that makes the controller the device in use
 };
@@ -66,6 +71,8 @@ export class GamepadInput {
     this.rightSince = -1;     // when D-pad → went down (s), -1 = up
     this.rightPolls = 0;      // reads while it is held
     this.rightFired = false;
+    this.r3Since = -1; this.r3Polls = 0; this.r3Fired = false;   // R3: tap = view, hold = autopilot
+    this.turning = null;      // the autopilot window a held button turns: { what, by, at (s, the next step) }
     this.l3Since = -1; this.l3Polls = 0; this.l3Fired = false;   // L3: tap = ND range, hold = ND mode
     this.leftSince = -1; this.leftPolls = 0; this.leftFired = false;   // D-pad ←: tap = autobrake, hold = autothrottle
     this.onChange = null;     // ({ connected, active, labels, id }) => void
@@ -106,6 +113,13 @@ export class GamepadInput {
       P.thrust = (pressed(BUTTONS.A) ? 1 : 0) - (pressed(BUTTONS.B) ? 1 : 0);
       P.brake = pressed(BUTTONS.X);
       P.trim = (pressed(BUTTONS.Down) ? 1 : 0) - (pressed(BUTTONS.Up) ? 1 : 0);   // + = nose up, like [
+      if (this.input.autopilotOn) {
+        const by = (n) => n > 0.5, T = by(rt) || by(lt) ? { what: 'hdg', by: rt > lt ? 1 : -1 } : P.trim ? { what: 'alt', by: P.trim > 0 ? -1 : 1 } : null;
+        P.yaw = 0; P.trim = 0; P.brake = false;
+        if (!T) this.turning = null;
+        else if (!this.turning || this.turning.what !== T.what || this.turning.by !== T.by) { this.turning = { ...T, at: now + PAD.turnFirst }; this.input.emit('mcp', T); }
+        else if (now >= this.turning.at) { this.turning.at = now + PAD.turnEvery; this.input.emit('mcp', T); }
+      } else this.turning = null;
       busy = busy || lt > PAD.activeAt || rt > PAD.activeAt || Math.abs(rx) > PAD.activeAt || Math.abs(ry) > PAD.activeAt;
     }
     // button presses: actions on the way down (the D-pad → decides on release or after the hold time)
@@ -119,6 +133,7 @@ export class GamepadInput {
     if (this.standard && this.rightSince >= 0 && !this.rightFired && ++this.rightPolls >= 3 && now - this.rightSince >= PAD.speedbrakeHold) { this.rightFired = true; this.input.emit('speedbrake'); }
     if (this.standard && this.leftSince >= 0 && !this.leftFired && ++this.leftPolls >= 3 && now - this.leftSince >= PAD.autothrottleHold) { this.leftFired = true; this.input.emit('autothrottle'); }
     if (this.standard && this.l3Since >= 0 && !this.l3Fired && ++this.l3Polls >= 3 && now - this.l3Since >= PAD.ndModeHold) { this.l3Fired = true; this.input.emit('ndMode'); }
+    if (this.standard && this.r3Since >= 0 && !this.r3Fired && ++this.r3Polls >= 3 && now - this.r3Since >= PAD.autopilotHold) { this.r3Fired = true; this.input.emit('autopilot'); }
     if (busy) this.setActive(true);
   }
 
@@ -133,7 +148,8 @@ export class GamepadInput {
       case BUTTONS.Left: this.leftSince = now; this.leftPolls = 0; this.leftFired = false; break;
       case BUTTONS.Right: this.rightSince = now; this.rightPolls = 0; this.rightFired = false; break;
       case BUTTONS.View: I.emit('togaOrReposition'); break;
-      case BUTTONS.R3: I.emit('camera', 'cycle'); break;              // cockpit → panel → head-up
+      case BUTTONS.R3: this.r3Since = now; this.r3Polls = 0; this.r3Fired = false; break;
+      case BUTTONS.X: if (I.autopilotOn) I.emit('asCleared'); break;
       case BUTTONS.L3: this.l3Since = now; this.l3Polls = 0; this.l3Fired = false; break;
       default: break;
     }
@@ -148,6 +164,10 @@ export class GamepadInput {
     if (this.standard && i === BUTTONS.Right) {
       if (!this.rightFired) this.input.emit('armSpeedbrake');
       this.rightSince = -1; this.rightFired = false;
+    }
+    if (this.standard && i === BUTTONS.R3) {
+      if (!this.r3Fired && this.r3Since >= 0) this.input.emit('camera', 'cycle');   // cockpit → panel → head-up
+      this.r3Since = -1; this.r3Fired = false;
     }
     if (this.standard && i === BUTTONS.L3) {
       if (!this.l3Fired && this.l3Since >= 0) this.input.emit('ndRange', 'cycle');
