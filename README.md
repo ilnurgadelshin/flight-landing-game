@@ -769,15 +769,23 @@ sun has moved in the cabin or a control has (`CabinShadow`; about 3 % of the fra
 resolution goes down only where that helps (`ResolutionScaler`): when two steps down leave the frames as slow as they
 were, something else takes the time, and the pixels come back; as they cost nothing then, the picture gets sharper
 step by step for as long as the frames stay the same. It looks again after a minute, then ever less often, and at once
-when the frames get much slower. A phone never gets fewer pixels than its layout has, and up to twice as many each way.
+when the frames get much slower. A phone never gets fewer pixels than its layout has, and up to two and a half times as many each way.
+On a phone each pixel is cheap as well. Its **depth buffer is a plain one**: a logarithmic one makes every shader write
+the depth, and then the chip cannot leave out what is hidden behind something else. A plain one is fine only near its
+near plane, so that is put as far out as nothing can be closer, by the eye's height (`World.renderPlain`). What the
+flight deck covers, over half of the picture, is not shaded at all, and the ground reads only the photographs that
+show at a spot. The **ground photographs are compressed** ones the chip reads as they are (KTX2,
+`js/world/compressed-photos.js`, `tools/compress-ground.mjs`): the full ones in half the memory of the small ones it had.
 Add `?selftest` to the address to see what each part of the picture costs on a device: the game draws one view with a
 part left out each time, then loads itself again with another depth buffer, multisampling and the better graphics, and
 shows a table (`js/self-test.js`; about two minutes, nothing is sent anywhere).
 Calibration waits while the tab is hidden and restarts its sample after an interruption.
 The **high** graphics tier uses sun shadows, and the outside view
 drawn into a floating-point frame with 4× multisampling and a bloom pass (the
-sun, glints, the lights at night) before tone mapping. Phones and tablets get
-the **low** tier: the same sky, haze and lighting, without shadows or bloom.
+sun, glints, the lights at night) before tone mapping. A phone starts
+with it too, with fewer trees and lighter models, unless a short check at the start finds it slower than 30 ms a frame;
+it drops to the **low** tier when it cannot keep up at its lowest resolution: the same sky, haze and lighting, without
+shadows or bloom. A tablet starts with it as well.
 By day the sun is 25° up behind the aircraft's right shoulder: the landscape ahead is
 front-lit and the sky ahead is a deep blue. The outside world and the flight deck have
 separate exposures per time of day (the world's opens up by a quarter under a cloud

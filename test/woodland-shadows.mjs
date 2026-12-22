@@ -31,7 +31,7 @@ try{
     const eye=c.position;w.update(0,{...s.state(),alt:eye.y},eye);await w.groundDetail.settle(eye);w.nearWoodland?.settle(eye);w.groundCover?.settle(eye);
     w.renderer.info.autoReset=false;w.renderer.info.reset();w.render();w.renderer.getContext().finish();
     const sh=w.woodlandShadows;
-    const stats={calls:w.renderer.info.render.calls,triangles:w.renderer.info.render.triangles,errors:w.assetErrors,trees:w.woodlandForms.reduce((a,b)=>a+b,0),
+    const stats={calls:w.renderer.info.render.calls,triangles:w.renderer.info.render.triangles,errors:w.assetErrors,west:w.westWoods?.count||0,trees:w.woodlandForms.reduce((a,b)=>a+b,0)-(w.westWoods?.count||0),
       shadows:sh?{...sh.stats,visible:sh.group.visible,opacity:sh.material.opacity,draws:sh.group.children.length,sharedAtlas:sh.material.map===w.woodlandMaterial.map}:null};
     w.renderer.info.autoReset=true;return stats;
    },view);
@@ -39,10 +39,10 @@ try{
    const on=await page.screenshot({path:`test/output/${label}-${tier}-${view}.png`});
    if(!baseline){
     assert.equal(stats.shadows.sharedAtlas,true,'No duplicate atlas');
-    assert.equal(stats.shadows.trees,stats.trees,'Same fixed tree budget');
+    assert.equal(stats.shadows.trees,stats.trees+stats.west,'A shadow for every tree');
     const sunless=view==='night'||view==='overcast';
     assert.equal(stats.shadows.visible,!sunless);
-    assert.ok(stats.shadows.triangles<stats.trees*12,'Bound terrain subdivision cost');
+    assert.ok(stats.shadows.triangles<(stats.trees+stats.west)*12,'Bound terrain subdivision cost');
     if(view==='dusk')duskBuilds=stats.shadows.builds;
     if(sunless)assert.equal(stats.shadows.builds,duskBuilds,'Weather changes keep the sunlit shade rather than rebuilding it');
     await page.evaluate(()=>{const w=window.__sim.world;w.woodlandShadows.group.visible=false;w.render();w.renderer.getContext().finish();});

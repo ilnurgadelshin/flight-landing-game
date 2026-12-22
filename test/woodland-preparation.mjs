@@ -46,7 +46,7 @@ try{
    for(const mesh of w.woodland.children){trees+=mesh.count;add(mesh.instanceMatrix.array);add(mesh.instanceColor.array);}
    for(const mesh of w.woodlandShadows.group.children){add(mesh.geometry.attributes.position.array);add(mesh.geometry.attributes.uv.array);add(mesh.geometry.index.array);}
    return {elapsedMs:times.at(-1)-times[0],inputTicks:window.__plantingTicks.length,maxGapMs,
-    slices:w.woodlandPreparation,trees,geometryHash:(hash>>>0).toString(16),zones:w.approachCorridor.zoneCounts,
+    slices:w.woodlandPreparation,trees:trees-(w.westWoods?.count||0),geometryHash:(hash>>>0).toString(16),zones:w.approachCorridor.zoneCounts,
     snapshotKind:w.approachCorridor.texture.image.constructor.name,snapshot:window.__coverSnapshot,errors:w.assetErrors};
   });
   console.log(tier,JSON.stringify(result,null,2));

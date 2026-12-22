@@ -35,7 +35,7 @@ try{
      return {offset:[a,b],hectares,count,density:hectares?count/hectares:0};
     });return {name,axis,edge,start,end,bands,ratio:bands[2].density/bands[1].density};
    });
-   return {joins,trees:trees.length,zones:c.zoneCounts,limits:c.trees,
+   return {joins,trees:trees.length-(w.westWoods?.count||0),zones:c.zoneCounts,limits:c.trees,
     image:{kind:c.texture.image.constructor.name,width:c.texture.image.width,height:c.texture.image.height},
     gap:[3000,3200,3400,3600,3800].map(x=>({x,woodland:[850,900,950,1000,1028,1050].map(z=>c.sample(x,z)[2])})),errors:w.assetErrors};
   });

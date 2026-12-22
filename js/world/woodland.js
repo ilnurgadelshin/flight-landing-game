@@ -6,6 +6,7 @@ import { makeRng } from '../physics/atmosphere.js';
 import { sceneryGroundHeight,protectedScenery } from './scenery-ground.js';
 import { addNearTrees, treeFadeShader } from './near-trees.js';
 import { addWoodlandShadows } from './woodland-shadows.js';
+import { westWoods, westClear } from './west-woods.js';
 import {createWorkSlices} from './work-slices.js';
 
 function groveNoise(x,z) {
@@ -254,6 +255,15 @@ export async function addWoodland(world,photo,approachPhoto) {
     if((i&1023)===0){const pause=checkpoint();if(pause)await pause;}
     const t=localTrees[i],key=`${Math.floor(t.x/(low?2000:1000))}:${Math.floor(t.z/(low?2000:1000))}`;
     if(!patches.has(key))patches.set(key,[]);patches.get(key).push(t);forms[t.row]++;count++;
+  }
+  // The approach from the west, over and above that budget: from either end only one of the two is in view.
+  const field=(x,z)=>{const c=corridor?.sample(x,z);return !!c&&c[0]+c[1]>.35;};          // (reviewed as open)
+  const west=westWoods({aspect:atlas.species.map(s=>s.aspect),sparser:low?1.12:1,
+    blocked:(x,z)=>world.approachBuildingExcludes?.(x,z)||world.approachRoadExcludes?.(x,z)||(x>-2110&&!westClear(x,z)&&protectedScenery(x,z,10))||field(x,z)});
+  world.westWoods={count:west.length};
+  for(const t of west){
+    const key=`${Math.floor(t.x/(low?2000:1000))}:${Math.floor(t.z/(low?2000:1000))}`;
+    if(!patches.has(key))patches.set(key,[]);patches.get(key).push(t);forms[t.row]++;
   }
   if(corridor)corridor.trees={count:localTrees.length,total:count,limit,spacing:low?[14,18]:[9.5,12],zones:corridor.zoneCounts};
   const group=new THREE.Group();group.name='Photographed woodland stands';

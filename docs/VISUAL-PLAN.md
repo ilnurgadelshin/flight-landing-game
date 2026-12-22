@@ -48,6 +48,21 @@ graphics as with the usual ones. So neither the game's own work nor the pixels s
 lowest (926 × 318 on a screen of 2,778) for nothing once more, and now goes up instead. What does take the time is
 hidden in the browser's drawing: `?selftest` measures it on the phone by leaving out one part at a time.
 
+**And after that:** 51 frames a second at 1003 × 344: this time fewer pixels did help, so each one costs far too much.
+The causes, and what a pixel costs now (software drawing here, short final to runway 09):
+
+| | Before | After |
+| --- | --- | --- |
+| Good graphics, flight deck (ms a megapixel) | 4,672 | 2,417 |
+| Usual graphics, flight deck | 3,068 | 870 |
+| Ground photograph beside the approach | 23 m a pixel | 6.8 m |
+| Ground photograph under the approach | 1 m | 0.5 m |
+| Memory of the ground photographs | 78 MB | about 40 MB |
+
+The largest part is a plain depth buffer: the logarithmic one kept the chip from leaving out hidden surfaces. Phones now
+start with the good graphics. The approach to runway 09 has its woods and hedgerows (they were only in the photograph,
+on computers too), and sunlit ground lights the walls that face away from the sun.
+
 On a computer the draw calls went from 1,246 to under 900; most of the rest are the woods, which milestone 4 redoes.
 
 ## Why it looks dated
@@ -56,7 +71,7 @@ Found by comparing the two games' pictures and ours with single things changed, 
 
 | # | Cause | What was seen |
 | --- | --- | --- |
-| 1 | **A phone always gets the reduced graphics**, however fast it is (`js/platform.js` `phone`) | No shadows, no glow, no grading, flat oval clouds, 14,000 trees instead of 70,000. A computer drops to nearly the same after a short speed check at the start, and nothing says so |
+| 1 | **A phone always got the reduced graphics**, however fast it is (`js/platform.js` `phone`; since changed) | No shadows, no glow, no grading, flat oval clouds, 14,000 trees instead of 70,000. A computer drops to nearly the same after a short speed check at the start, and nothing says so |
 | 2 | **Flat light** | The sun is behind the pilot's shoulder, so nothing shows its shaded side. Moving the sun and grading the picture changed more than any other single test |
 | 3 | **Surfaces without detail close up** | The runway is one picture over 3 km (37 cm a pixel along it): a third of the fine detail of the other game's street, and half as bright. The apron and the grass are as plain |
 | 4 | **An empty airport of plain boxes** | At the gate: untextured blocks for the jet bridge, an empty apron, no vehicles or people. It is the first thing a flight from the gate shows |

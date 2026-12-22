@@ -23,17 +23,18 @@ try{
    const T=await import('/vendor/three.module.js'),w=window.__sim.world,c=w.approachCorridor,m=new T.Matrix4(),p=new T.Vector3();
    window.__sim.setDrawing(false);window.__sim.game.state='menu';
    let trees=0,north=0,south=0,fields=0,intrusions=0,protectedTrees=0;
-   const {protectedScenery}=await import('/js/world/scenery-ground.js');
+   const {protectedScenery}=await import('/js/world/scenery-ground.js'),{westClear}=await import('/js/world/west-woods.js');
    for(const mesh of w.woodland.children)if(mesh.material===w.woodlandMaterial)for(let i=0;i<mesh.count;i++){
     mesh.getMatrixAt(i,m);p.setFromMatrixPosition(m);trees++;
     if(p.x>=-2100&&p.x<2100&&p.z>=-2500&&p.z<2500){
      if(p.z<0)north++;else south++;
      const cover=c.sample(p.x,p.z);if(cover[0]+cover[1]>.35)fields++;
      if(w.approachBuildingExcludes(p.x,p.z)||w.approachRoadExcludes(p.x,p.z))intrusions++;
-     if(protectedScenery(p.x,p.z,14))protectedTrees++;
+     if(protectedScenery(p.x,p.z,14)&&!westClear(p.x,p.z))protectedTrees++;   // (past the western end trees have their own limits)
     }
    }
-   return {trees,north,south,fields,intrusions,protectedTrees,zones:c.zoneCounts,active:!!c.airportCountryside,mask:[c.texture.image.width,c.texture.image.height],airportMask:c.airportCountryside?[c.airportCountryside.texture.image.width,c.airportCountryside.texture.image.height]:null,errors:w.assetErrors,airportError:c.airportError};
+   return {trees:trees-(w.westWoods?.count||0),   // (the western woods come on top of the budget: js/world/west-woods.js)
+    north,south,fields,intrusions,protectedTrees,zones:c.zoneCounts,active:!!c.airportCountryside,mask:[c.texture.image.width,c.texture.image.height],airportMask:c.airportCountryside?[c.airportCountryside.texture.image.width,c.airportCountryside.texture.image.height]:null,errors:w.assetErrors,airportError:c.airportError};
   });
   if(!baseline){
    assert.equal(stats.trees,tier==='high'?70000:14000);assert.equal(stats.active,tier==='high');

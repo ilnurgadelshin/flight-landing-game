@@ -45,7 +45,8 @@ try{
     const gpu=px===undefined?null:ctx.getImageData(Math.floor(px),Math.floor(py),1,1).data[2]/255;
     return {z,cpu:c.sample(2500,z)[2],gpu};
    });canvas.width=canvas.height=0;
-   return {trees,hillTrees,oldHills,intrusions,fieldTrees,airportSide,join,profiles,zones:c.zoneCounts,mask:[mask.width,mask.height],active:!!w.groundUniforms.uOppositeHillsReady?.value,errors:w.assetErrors};
+   return {trees:trees-(w.westWoods?.count||0),   // (the western woods come on top of the budget: js/world/west-woods.js)
+    hillTrees,oldHills,intrusions,fieldTrees,airportSide,join,profiles,zones:c.zoneCounts,mask:[mask.width,mask.height],active:!!w.groundUniforms.uOppositeHillsReady?.value,errors:w.assetErrors};
   });
   if(!baseline){
    assert.equal(stats.trees,tier==='high'?70000:14000);assert.equal(stats.active,tier==='high');

@@ -31,7 +31,8 @@ try{
     const cover=w.approachCorridor?.sample(p.x,p.z);if(cover&&cover[0]+cover[1]>.6)fieldTrees++;
    }
    const mask=w.approachCorridor?.texture.image;
-   return {trees,inside,extended,opposite,upperOpposite,upperValley,crossing,intrusions,fieldTrees,corridor:w.approachCorridor?.trees,maskSize:mask?[mask.width,mask.height]:null,ready:w.groundUniforms.uCorridorReady?.value,errors:w.assetErrors};
+   return {trees:trees-(w.westWoods?.count||0),   // (the western woods come on top of the budget: js/world/west-woods.js)
+    inside,extended,opposite,upperOpposite,upperValley,crossing,intrusions,fieldTrees,corridor:w.approachCorridor?.trees,maskSize:mask?[mask.width,mask.height]:null,ready:w.groundUniforms.uCorridorReady?.value,errors:w.assetErrors};
   });
   assert.equal(stats.intrusions,0);assert.deepEqual(stats.errors,[]);
   if(!baseline){assert.equal(stats.ready,1);assert.equal(stats.fieldTrees,0);assert.ok(stats.extended>(tier==='high'?6500:3000));assert.ok(stats.corridor.count>(tier==='high'?20000:9000));assert.ok(stats.opposite>(tier==='high'?3000:1500));assert.ok(stats.upperOpposite>(tier==='high'?3000:1200));assert.equal(stats.trees,stats.corridor.limit);}
@@ -101,7 +102,7 @@ try{
   await page.goto(url+'/?quality=low');await page.waitForFunction(()=>window.__sim,null,{timeout:scaledTimeout(120000)});await loadSceneryData(page);
   const fallback=await page.evaluate(()=>{
    const s=window.__sim,w=s.world;s.setDrawing(false);s.drawNow();
-   return {ready:w.groundUniforms.uCorridorReady.value,trees:w.woodlandForms.reduce((a,b)=>a+b,0),errors:w.assetErrors};
+   return {ready:w.groundUniforms.uCorridorReady.value,trees:w.woodlandForms.reduce((a,b)=>a+b,0)-(w.westWoods?.count||0),errors:w.assetErrors};
   });
   assert.equal(fallback.ready,0);assert.equal(fallback.trees,14000);assert.equal(fallback.errors.length,1);assert.deepEqual(errors,[]);await page.close();
   console.log('Missing land-cover mask retains photographed ground and original planting');

@@ -35,15 +35,17 @@ const quality = ['high', 'low'].includes(params.get('quality')) ? params.get('qu
 // ?selftest: what each part of the picture costs on this device (js/self-test.js)
 const selfTest = params.has('selftest');
 const autoQuality=!selfTest&&!quality&&!lowDetail&&!touchFirst;
+// A phone starts with the good graphics too, on its smaller set of models, and keeps them while it is fast enough.
+const phoneQuality=!selfTest&&!quality&&phone&&!params.has('lowdetail');
 
 async function boot() {
   const ui = new UI();
   ui.hideLoading('Building the world…');
   await new Promise((r) => setTimeout(r, 30));
   const canvas = document.getElementById('gl');
-  const world = new World(canvas, { lowDetail, quality, pixelRatio: selfTest?1:autoQuality?1:touchFirst ? Math.min(window.devicePixelRatio || 1, 1.5) : undefined,
-    logDepth: params.get('depth')!=='plain', antialias: params.has('msaa')||undefined });   // (both only for the self-test to compare)
-  world.autoQuality=autoQuality;
+  const world = new World(canvas, { lowDetail, quality: phoneQuality ? 'high' : quality, pixelRatio: selfTest?1:autoQuality?1:touchFirst ? Math.min(window.devicePixelRatio || 1, 1.5) : undefined,
+    logDepth: params.has('depth')?params.get('depth')!=='plain':undefined, antialias: params.has('msaa')||undefined });   // (both only for the self-test to compare)
+  world.autoQuality=autoQuality||phoneQuality;
   ui.hideLoading('Loading flight deck…');
   await new Promise((r) => setTimeout(r, 10));
   const cockpit = new Cockpit(world.camera, { lowDetail: world.lowDetail || world.quality === 'low', phone });
@@ -145,13 +147,13 @@ async function boot() {
   const scaler = new ResolutionScaler(world, {
     enabled: selfTest ? false : params.has('drs') ? params.get('drs') !== '0' : touchFirst||autoQuality,
     start: world.pixelRatio,
-    maxRatio: autoQuality?Math.min(window.devicePixelRatio||1,1.5):touchFirst?Math.min(window.devicePixelRatio||1,2):world.pixelRatio,   // sharper where there is time for it
+    maxRatio: autoQuality?Math.min(window.devicePixelRatio||1,1.5):touchFirst?Math.min(window.devicePixelRatio||1,2.5):world.pixelRatio,   // sharper where there is time for it
     targetMs: autoQuality?1000/60:undefined,   // a computer holds a steady 60 fps (see ResolutionScaler)
   });
   world.applyScenario(SCENARIOS.clear, false);
-  if(autoQuality&&world.quality==='high'){
+  if(world.autoQuality&&world.quality==='high'){
     ui.hideLoading('Checking graphics performance…');
-    await selectGraphicsQuality(world,view);
+    await selectGraphicsQuality(world,view,phoneQuality?30:undefined);   // (a phone may settle at a little less than 60)
   }
   ui.hideLoading();
   ui.showMenu();

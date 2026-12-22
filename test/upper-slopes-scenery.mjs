@@ -32,7 +32,8 @@ try{
      if(w.approachBuildingExcludes(p.x,p.z)||w.approachRoadExcludes(p.x,p.z))intrusions++;
     }
    }
-   return {trees,north,south,fields,intrusions,oldNorth,oldSouth,airport,zones:c.zoneCounts,active:c.upperSlopes?.length||0,mask:[c.texture.image.width,c.texture.image.height],errors:w.assetErrors};
+   return {trees:trees-(w.westWoods?.count||0),   // (the western woods come on top of the budget: js/world/west-woods.js)
+    north,south,fields,intrusions,oldNorth,oldSouth,airport,zones:c.zoneCounts,active:c.upperSlopes?.length||0,mask:[c.texture.image.width,c.texture.image.height],errors:w.assetErrors};
   });
   if(!baseline){
    assert.equal(stats.trees,tier==='high'?70000:14000);assert.equal(stats.active,tier==='high'?2:0);
