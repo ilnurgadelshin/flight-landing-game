@@ -250,12 +250,9 @@ export class Autoflight extends Autopilot {
 
   /** The selected heading, rolling in and out at a passenger's pace. */
   holdHeading(hdgDeg, dt, bankLimitDeg) {
-    const st = this.ac.state, inp = this.target(), R = AUTOFLIGHT.bankRate * dt;
-    this.bank += clamp(clamp(wrap(hdgDeg - st.heading / DEG) * 1.2, -bankLimitDeg, bankLimitDeg) - this.bank, -R, R);
-    const rollErr = (this.bank + this.engineOutBank()) * DEG - st.roll;
-    this.iRoll = clamp(this.iRoll + rollErr * dt * 0.5, -0.3, 0.3);
-    inp.roll = clamp(rollErr * 2.2 - st.p * 0.6 + this.iRoll, -1, 1);
-    inp.yaw = this.engineOutRudder();
+    const R = AUTOFLIGHT.bankRate * dt;
+    this.bank += clamp(clamp(wrap(hdgDeg - this.ac.state.heading / DEG) * 1.2, -bankLimitDeg, bankLimitDeg) - this.bank, -R, R);
+    this.rollTo(this.bank, dt);
   }
 
   // ------------------------------------------------------------------ what the displays show

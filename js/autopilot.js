@@ -339,7 +339,7 @@ export class Autopilot {
    * rate (like a localizer whose gain is normalised by distance).
    */
   trackLocalizer(dt, offsetM = 0) {
-    const st = this.ac.state, inp = this.target(), agl = st.agl, distThr = st.distToThreshold;
+    const st = this.ac.state, agl = st.agl, distThr = st.distToThreshold;
     const latErr = st.lateralOffset - offsetM;              // m, + = right of the desired line
     const latRate = this.prevLat0 === undefined ? 0 : (latErr - this.prevLat0) / dt; this.prevLat0 = latErr;
     const offsetDeg = Math.atan2(offsetM, Math.max(distThr + RUNWAY.length + 300, 200)) / DEG;
@@ -354,11 +354,7 @@ export class Autopilot {
     const rwyHdg = RUNWAY.headingDeg;
     const trackErr = ((st.track / DEG - (rwyHdg + trackCmdDeg)) + 540) % 360 - 180;
     const bankLimit = agl < 150 ? 8 : (agl < 400 ? 14 : 20);   // gentle near the ground
-    const bankCmd = (clamp(-trackErr * 1.5, -bankLimit, bankLimit) + this.engineOutBank()) * DEG;
-    const rollErr = bankCmd - st.roll;
-    this.iRoll = clamp(this.iRoll + rollErr * dt * 0.5, -0.3, 0.3);
-    inp.roll = clamp(rollErr * 2.2 - st.p * 0.6 + this.iRoll, -1, 1);
-    inp.yaw = this.engineOutRudder(); // coordinated: yaw damper handles the rest
+    this.rollTo(clamp(-trackErr * 1.5, -bankLimit, bankLimit), dt);
   }
 
   /** The vertical speed (m/s) that flies the glidepath: its descent rate, corrected towards the glideslope. */
@@ -381,12 +377,16 @@ export class Autopilot {
 
   /** Fly a heading (deg) with a bank of up to `bankLimitDeg` (the missed approach and the circuit). */
   holdHeading(hdgDeg, dt, bankLimitDeg) {
-    const st = this.ac.state, inp = this.target();
-    const err = ((hdgDeg - st.heading / DEG) + 540) % 360 - 180;     // + = turn right
-    const rollErr = (clamp(err * 1.2, -bankLimitDeg, bankLimitDeg) + this.engineOutBank()) * DEG - st.roll;
+    const err = ((hdgDeg - this.ac.state.heading / DEG) + 540) % 360 - 180;     // + = turn right
+    this.rollTo(clamp(err * 1.2, -bankLimitDeg, bankLimitDeg), dt);
+  }
+
+  /** Roll to a bank (deg, + = right) and hold it, with the lean and the rudder a failed engine needs. (The flare's own law is quicker.) */
+  rollTo(bankDeg, dt) {
+    const st = this.ac.state, inp = this.target(), rollErr = (bankDeg + this.engineOutBank()) * DEG - st.roll;
     this.iRoll = clamp(this.iRoll + rollErr * dt * 0.5, -0.3, 0.3);
     inp.roll = clamp(rollErr * 2.2 - st.p * 0.6 + this.iRoll, -1, 1);
-    inp.yaw = this.engineOutRudder();
+    inp.yaw = this.engineOutRudder();         // coordinated: the yaw damper handles the rest
   }
 
   /** The rudder that balances the live engine after a failure: with its thrust, less of it at a higher speed. */
