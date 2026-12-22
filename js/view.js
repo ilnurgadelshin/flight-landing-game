@@ -180,10 +180,8 @@ export class GameView {
       focus: !!focusDisplay, focusFov: ND_FOV, focusFrame: this.pfdView ? this.pfdFrame : this.ndFrame,
     });
     this.world.cabinParts = this.cockpit.movingParts();
-    // the display drawn in this frame, copied to the graphics chip here, where the time it takes can be told (?stats)
-    const t0 = performance.now();
+    // the display drawn in this frame, copied to the graphics chip
     for (const tex of this.cockpit.fresh) this.world.renderer.initTexture(tex);
-    this.displayMs = performance.now() - t0;
     // The focused PANEL/MAP view prioritizes its existing native display sampling.
     this.world.displayFocused=this.cockpit.focus>0;
     // the speed trend for the display's acceleration caret (kt per simulated second, smoothed)

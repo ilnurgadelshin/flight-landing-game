@@ -63,6 +63,10 @@ The largest part is a plain depth buffer: the logarithmic one kept the chip from
 start with the good graphics. The approach to runway 09 has its woods and hedgerows (they were only in the photograph,
 on computers too), and sunlit ground lights the walls that face away from the sun.
 
+**And after that:** 1357 × 466 with the good graphics by itself, at exactly 30 frames a second, and no faster at lower
+resolutions: most likely Low Power Mode, in which Safari shows no more. The game recognises that now, and `?stats` shows
+what a frame really takes.
+
 On a computer the draw calls went from 1,246 to under 900; most of the rest are the woods, which milestone 4 redoes.
 
 ## Why it looks dated

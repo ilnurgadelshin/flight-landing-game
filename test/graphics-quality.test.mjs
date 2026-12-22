@@ -6,7 +6,7 @@ assert.equal(qualifiesForHigh([...Array(40).fill(16.7),...Array(8).fill(50)]),fa
 assert.equal(qualifiesForHigh(Array(12).fill(16.7)),false,'Incomplete measurement stays conservative');
 assert.equal(qualifiesForHigh([...Array(47).fill(16.7),NaN]),false);
 globalThis.location={search:''};globalThis.window={matchMedia:()=>({matches:false})};
-const {ResolutionScaler}=await import('../js/platform.js');
+const {ResolutionScaler,FramePacer}=await import('../js/platform.js');
 const world=()=>({autoQuality:true,quality:'high',ratio:1,setPixelRatio(r){this.ratio=r;},reduceQuality(){this.quality='low';}});
 const w=world(),scaler=new ResolutionScaler(w,{enabled:true,start:1});
 for(let i=0;i<500;i++)scaler.frame(60*w.ratio*w.ratio,true);
@@ -122,3 +122,21 @@ const noise=i=>1+.04*Math.sin(i*.0131)+.03*Math.sin(i*.41);   // the view change
 { const wait=r=>1000/60*Math.ceil(15*r*r/(1000/60)),{w}=phoneRun(wait);assert.ok(w.ratio<=1.06&&wait(w.ratio)<17,'Its pixels, on a display that hides the first step (every frame waits for a refresh)'); }
 { const {w}=phoneRun(r=>3*r*r);assert.equal(w.ratio,2,'Time to spare: a sharper picture than it started with'); }
 { const {w}=phoneRun((r,i)=>i<3000?26:20*r*r);assert.ok(w.ratio<1.35,'First something else, then the pixels (a storm): it looks again'); }
+
+// Safari shows 30 frames a second while the phone saves power (an iPhone's report: 30 fps, and the resolution went
+// up and down for nothing). The game knows it from the menu, or by frames drawn far too soon for that rate.
+const saving=(whole,limit,frames=6000)=>{
+  const w={autoQuality:true,quality:'high',edgeFilter:{enabled:true},ratio:1.5,lowest:1.5,setPixelRatio(r){this.ratio=r;this.lowest=Math.min(this.lowest,r);},reduceQuality(){this.quality='low';}};
+  const s=new ResolutionScaler(w,{enabled:true,start:1.5,maxRatio:2.5});
+  for(let i=0;i<frames;i++){const ms=whole(w.ratio);s.frame(Math.max(1000/30,ms)*noise(i),true,ms*noise(i+50),limit);}return w;
+};
+{ const w=saving(r=>4+3*r*r,33.3);assert.ok(w.ratio===2.5&&w.lowest===1.5&&w.quality==='high',`Time to spare at 30: as sharp as it gets, never less (${w.ratio}, ${w.lowest})`); }
+{ const w=saving(r=>4+3*r*r,0);assert.ok(w.ratio===2.5&&w.lowest===1.5&&w.quality==='high','Known by its quick frames alone'); }
+{ const w=saving(r=>5+8*r*r,33.3),ms=5+8*w.ratio**2;assert.ok(w.ratio>=1.5&&ms<30&&w.quality==='high',`As sharp as 30 frames allow (${w.ratio.toFixed(2)}: ${ms.toFixed(0)} ms)`); }
+{ const w=saving(r=>5+20*r*r,33.3),ms=5+20*w.ratio**2;assert.ok(w.ratio<1.3&&ms<34,`Too many pixels for 30 as well: fewer (${w.ratio.toFixed(2)})`); }
+{ // 60 Hz, a frame that misses a refresh waits for the next: 22 ms is no saving phone, and fewer pixels make 60
+  const w={autoQuality:true,quality:'high',ratio:1.5,setPixelRatio(r){this.ratio=r;},reduceQuality(){this.quality='low';}},s=new ResolutionScaler(w,{enabled:true,start:1.5,maxRatio:2.5}),whole=r=>4+8*r*r;
+  for(let i=0;i<6000;i++){const ms=whole(w.ratio);s.frame(1000/60*Math.ceil(ms/(1000/60)),true,ms,16.7);}
+  assert.ok(whole(w.ratio)<1000/60&&w.ratio>=1,`It settles where it makes every refresh (${w.ratio.toFixed(2)})`); }
+{ const p=new FramePacer();for(let i=0;i<60;i++)p.idle(33.3+(i%3)*.2);assert.ok(p.limit>33&&p.limit<34);for(let i=0;i<60;i++)p.idle(16.7);assert.ok(p.limit<17,'The power saving switched off'); }
+console.log('Phones: what pixels cost, and a browser that keeps to 30 frames a second, passed');

@@ -757,8 +757,8 @@ for. Shown at the last whole step it moved two steps in most frames and one or t
 far again, 40 times a second in Safari, whose clock ticks in whole milliseconds. The other aircraft move the same
 way. On a **fast display** (120 Hz and up) the game draws every second refresh (`FramePacer`): an even 60 frames a
 second, instead of one refresh for one frame and two for the next. Add `?stats` to the address for the frame rate,
-the share of late frames, the longest one, the time the game's own work takes (copying the flight deck's displays, of
-that), the draw calls, the graphics tier, the resolution and the display's rate. A fixed tier (`?quality=high`) also switches the adaptive resolution off, so it is no
+the share of late frames, the longest one, the time until a frame is drawn to its end (`WholeFrame`) and the game's own
+work in it, the draw calls, the graphics tier, the resolution and the display's rate. A fixed tier (`?quality=high`) also switches the adaptive resolution off, so it is no
 measure of how the game normally runs.
 **What a frame costs.** On a phone the limit was the game's own thread: preparing the drawing, not the pixels. So
 the flight deck's displays are drawn in turn, one in a frame at most, each at its own rate (12 to 2 Hz on a phone, 30
@@ -776,6 +776,9 @@ near plane, so that is put as far out as nothing can be closer, by the eye's hei
 flight deck covers, over half of the picture, is not shaded at all, and the ground reads only the photographs that
 show at a spot. The **ground photographs are compressed** ones the chip reads as they are (KTX2,
 `js/world/compressed-photos.js`, `tools/compress-ground.mjs`): the full ones in half the memory of the small ones it had.
+**Safari shows only 30 frames a second while an iPhone saves power** (Low Power Mode), however soon they are drawn. The
+game knows it from the menu, where most frames are empty (`FramePacer.limit`), or by frames drawn far too soon for that
+rate; then it leaves the resolution alone, or raises it for as long as 30 frames allow. `?stats` says so.
 Add `?selftest` to the address to see what each part of the picture costs on a device: the game draws one view with a
 part left out each time, then loads itself again with another depth buffer, multisampling and the better graphics, and
 shows a table (`js/self-test.js`; about two minutes, nothing is sent anywhere).
