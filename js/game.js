@@ -501,8 +501,8 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ the taxi in
-  /** This flight goes on to the gate after its landing: a whole flight from the gate, or an arrival that chose to (the menu). */
-  get taxiesIn() { const s = this.sim.start; return s.ground ? !!(s.stand && this.opts.wholeFlight) : !!this.opts.taxiIn; }
+  /** This flight goes on to the gate after its landing: a whole flight from the gate, or another flight that lands and chose to (the menu). */
+  get taxiesIn() { const s = this.sim.start, o = this.opts; return s.stand ? !!o.wholeFlight : !!o.taxiIn && (!s.ground || !!o.wholeFlight); }
   /** The stand this flight leaves or comes to (its index), which is kept free of the parked airliner; null: neither. */
   get ownStand() { return this.sim.start.stand ? this.sim.start.stand.index : this.taxiesIn ? TAXI_IN_STAND.index : null; }
 
