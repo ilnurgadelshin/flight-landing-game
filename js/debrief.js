@@ -102,7 +102,8 @@ export function debriefModel(path, { takeoff = false } = {}) {
     tdz: [toRunway(thrX - TDZ[0], 0).x, toRunway(thrX - TDZ[1], 0).x],
     ticks: [0, 500, 1000, 1500, 2000, 2500, 3000].filter((m) => m <= L).map((m) => ({ m, x: toRunway(thrX - m, 0).x })),
     runs: runs(S, onStrip, (s) => toRunway(s.x, Math.max(-halfM, Math.min(halfM, s.z)))),
-    marks: marks.filter((m) => m.type !== 'goaround' && thrX - m.x > -before && thrX - m.x < L + after).map((m) => Object.assign(toRunway(m.x, Math.max(-halfM, Math.min(halfM, m.z))), { type: m.type, text: m.text, alongM: thrX - m.x, lateralM: -m.z })),
+    // (not the taxiway's and the gate's, far to the side)
+    marks: marks.filter((m) => m.type !== 'goaround' && Math.abs(m.z) < halfM * 1.5 && thrX - m.x > -before && thrX - m.x < L + after).map((m) => Object.assign(toRunway(m.x, Math.max(-halfM, Math.min(halfM, m.z))), { type: m.type, text: m.text, alongM: thrX - m.x, lateralM: -m.z })),
   };
   return {
     plan, profile, runway, takeoff,
@@ -129,7 +130,7 @@ function drawMark(g, m, labels = true) {
   else if (m.type === 'crash') { g.strokeStyle = '#ff4d4d'; g.lineWidth = 3; g.beginPath(); g.moveTo(-7, -7); g.lineTo(7, 7); g.moveTo(7, -7); g.lineTo(-7, 7); g.stroke(); }
   else { g.fillStyle = '#fff'; g.fillRect(-5, -5, 10, 10); g.strokeRect(-5, -5, 10, 10); }
   if (labels) {
-    const t = { goaround: 'GA', touchdown: 'TD', touchandgo: 'T&G', stop: 'STOP', crash: 'CRASH', end: 'END', takeoff: 'LIFT-OFF', rejected: 'REJECT', enginefail: 'ENG FAIL', takeoffend: '' }[m.type] || '';
+    const t = { goaround: 'GA', touchdown: 'TD', touchandgo: 'T&G', stop: 'STOP', crash: 'CRASH', end: 'END', takeoff: 'LIFT-OFF', rejected: 'REJECT', enginefail: 'ENG FAIL', takeoffend: '', slow: '', vacate: m.text, gate: 'GATE' }[m.type] || '';
     g.fillStyle = INK; g.font = font(12, true); g.textAlign = 'left'; g.textBaseline = 'bottom'; g.fillText(t, 8, -6);
   }
   g.restore();
@@ -153,7 +154,8 @@ export function drawDebrief(g, m) {
   g.fillStyle = '#9aa4ae'; poly(g, pl.runway); g.closePath(); g.fill();
   g.strokeStyle = '#9aa4ae'; g.lineWidth = 4; g.lineCap = 'butt'; poly(g, [pl.runway[0], pl.runway[1]]); g.stroke(); g.lineCap = 'round';
   drawRuns(g, pl.runs, 2.5);
-  for (const mk of pl.marks) drawMark(g, mk, mk.type !== 'touchdown' && mk.type !== 'stop');
+  const home = pl.marks.some((k) => k.type === 'gate');          // back at the gate: its mark lies by the lift-off's
+  for (const mk of pl.marks) drawMark(g, mk, !['touchdown', 'stop', 'slow', 'vacate'].includes(mk.type) && !(home && mk.type === 'takeoff'));
   g.restore();
   g.fillStyle = DIM; g.font = font(11); g.textAlign = 'right'; g.textBaseline = 'bottom';
   const sl = pl.scaleNm * NM * pl.k, sx = P.x + P.w - 10, sy = P.y + P.h - 8;

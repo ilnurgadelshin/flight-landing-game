@@ -11,7 +11,7 @@ import { chartModel, drawChart } from './chart.js';
 import { debriefModel, drawDebrief } from './debrief.js';
 import * as THREE from 'three';
 import { getScheme } from './controls.js';
-import { DEPARTURE_STEPS, DEPARTURE_FROM_RUNWAY } from './ui.js';
+import { DEPARTURE_STEPS, DEPARTURE_FROM_RUNWAY, TAXI_IN_STEP } from './ui.js';
 import { PANEL } from './systems.js';
 
 const CONTROL_SOUNDS = { systemSwitch: 'click', departure: 'click', parkingBrake: 'click', gear: 'gear', flapsDown: 'flaps', flapsUp: 'flaps', speedbrake: 'click', armSpeedbrake: 'click', autobrake: 'click', autothrottle: 'click', toga: 'chime', ndRange: 'click', ndMode: 'click' };
@@ -64,6 +64,7 @@ export class Presentation {
       // a departure leaves its stand free of the parked airliner that otherwise stands there
       world.freeStand = game.sim.start.stand ? game.sim.start.stand.index : null;
       world.parkedAircraft?.children.forEach((stand, i) => { stand.visible = i !== world.freeStand; });
+      world.taxiGuidance?.reset();
     });
     on('state', ({ state: s, prev }) => {
       if (prev === 'flying' && s !== 'flying') this.yokeWasOn = input.mouseEngaged;
@@ -84,7 +85,7 @@ export class Presentation {
       if (s === 'menu' || s === 'finished') ui.setStep('');
     });
     on('school', () => {
-      const start = game.sim.start, steps = !start.ground ? undefined : start.stand ? DEPARTURE_STEPS : DEPARTURE_STEPS.slice(DEPARTURE_FROM_RUNWAY);
+      const start = game.sim.start, steps = !start.ground ? undefined : start.stand ? DEPARTURE_STEPS.concat(game.opts.wholeFlight ? TAXI_IN_STEP : []) : DEPARTURE_STEPS.slice(DEPARTURE_FROM_RUNWAY);
       ui.showSchool((name) => view.anchorFor(name), (look) => { view.schoolLook = look; }, steps);
       ui.onSchoolDone = (skipped) => game.schoolDone(skipped);
     });
@@ -107,13 +108,15 @@ export class Presentation {
       if (haptics) haptics.touchdown(sink, hard);
       view.shake(Math.min(0.06, 0.01 + sink * 0.012));
     });
+    // a whole flight's landing, judged as the taxi in begins: the word on it belongs here, not at the gate
+    on('landed', ({ result }) => audio.say(result.score >= 78 ? 'Nice landing, Captain' : 'We are down', { priority: 1 }));
     on('spoilers', () => audio.play('click'));
     on('damage', () => { audio.play('crash'); ui.flash(0.9); if (haptics) haptics.crash(); view.shake(0.12); });
     on('finish', ({ result }) => {
       audio.setConfigHorn(false); audio.stopStickShaker();
       this.lastDebrief = debriefModel(game.path, { takeoff: !!result.takeoff });
       ui.showResults(result, (ctx) => drawDebrief(ctx, this.lastDebrief));
-      if (result.takeoff) audio.play(result.success ? 'chime' : 'caution');
+      if (result.takeoff || (result.wholeFlight && result.wholeFlight.taxi)) audio.play(result.success ? 'chime' : 'caution');
       else if (result.success) audio.say(result.score >= 78 ? 'Nice landing, Captain' : 'We are down', { priority: 1 }); else audio.play('caution');
     });
     // lightning: a flash on the screen, thunder a moment later
@@ -192,9 +195,11 @@ export class Presentation {
   frame(frameDt, simDt) {
     const g = this.game, st = g.sim.state, inp = g.sim.aircraft.input;
     if (this.haptics && simDt > 0 && g.state === 'flying') this.haptics.update(simDt, st);
-    // a departure's ground scene: the route to follow while taxiing, the tug while it pushes and leaves
-    const dep = g.ctx.departure, push = g.pushback;
-    if (this.world.taxiGuidance) this.world.taxiGuidance.update({ route: !!dep && dep.phase === 'taxi' && st.onGround && g.state !== 'menu', towed: st.towed, pushed: !!push && push.done && !!dep && dep.phase !== 'gate',
+    // the ground scene of a departure and of the taxi back in: the route to follow, the tug while it
+    // pushes and leaves, the jet bridge at the parked aircraft, the docking display on the stand
+    const dep = g.ctx.departure, push = g.pushback, arr = g.ctx.arrival, taxiing = arr && (arr.phase === 'runway' || arr.phase === 'taxi' || arr.phase === 'stand');
+    if (this.world.dockingDisplay) this.world.dockingDisplay.update(arr && arr.dock ? Object.assign({ parked: !!arr.rec.parked }, arr.dock) : null);
+    if (this.world.taxiGuidance) this.world.taxiGuidance.update({ route: taxiing ? arr.route : !!dep && dep.phase === 'taxi' && st.onGround && g.state !== 'menu', bridge: this.world.freeStand === null || (!!dep && dep.phase === 'gate') || (!!arr && arr.phase === 'off'), towed: st.towed, pushed: !!push && push.done && !!dep && dep.phase !== 'gate',
       x: st.x, z: st.z, heading: st.heading, dt: simDt });
     // the overhead panel: its button while the full procedures are flown, its page while open
     this.ui.setPanelButton(g.state === 'flying' && !!g.systems);

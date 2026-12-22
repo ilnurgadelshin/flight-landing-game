@@ -18,6 +18,7 @@
 //   reposition   { distanceNm }
 //   demo         { engaged }                          a demo handed over to the player
 //   touchdown    { sink, hard, distFromThreshold }
+//   landed       { result }                           a whole flight's landing judged, the taxi in begins
 //   spoilers     {}
 //   damage       { type, reason }                     strikes, gear collapse, destruction
 //   finish       { result }
@@ -25,6 +26,8 @@ import { Simulation } from './sim.js';
 import { Pushback } from './pushback.js';
 import { TakeoffMonitor, evaluateTakeoff, wholeFlightResult, takeoffTrim, cleanSpeed, configProblems, TAKEOFF } from './takeoff.js';
 import { DeparturePilot } from './departure-pilot.js';
+import { ArrivalPilot } from './arrival-pilot.js';
+import { TaxiIn, evaluateTaxiIn, TAXI_IN } from './taxi-in.js';
 import { Autopilot } from './autopilot.js';
 import { pastHoldingPoint } from './taxi-route.js';
 import { CircuitGuide } from './circuit.js';
@@ -33,6 +36,7 @@ import { FlightControls } from './flightcontrols.js';
 import { commandSpeed } from './autothrottle.js';
 import { evaluateLanding } from './evaluate.js';
 import { terrainAhead } from './avionics.js';
+import { TAXIWAY_CONNECTORS } from './airport-layout.js';
 import { ND_RANGES, ND_MODES, autoRange } from './nd.js';
 import { SCENARIOS, RUNWAY, FT, KTS, DEG, NM, AIRCRAFT as AC } from './config.js';
 
@@ -119,7 +123,7 @@ export class Game {
 
   on(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
   emit(type, data = {}) { for (const fn of this.listeners[type] || []) fn(data); }
-  message(text, kind = '', duration = 0) { this.emit('message', { text: this.departureDemo ? asWatched(text) : text, kind, duration }); }
+  message(text, kind = '', duration = 0) { this.emit('message', { text: this.crewDemo ? asWatched(text) : text, kind, duration }); }
 
   newCtx() {
     return { usedReversers: false, usedSpeedbrake: false, maxBrake: 0, goArounds: 0, excursion: false, overrun: false, overrunSpeedKts: 0,
@@ -132,9 +136,11 @@ export class Game {
   get demoAp() { return this.controls.autopilot; }
   /** The departure demo's pilot, while it has command: from the gate or the runway to 3000 ft. */
   get departureDemo() { const ap = this.demoAp; return ap && ap.departure ? ap : null; }
-  /** What a departure's pilot works the flight through (js/departure-pilot.js). */
+  /** A demo's crew at work through the flight's steps: the departure's, or after a landing the taxi in's. */
+  get crewDemo() { const ap = this.demoAp; return ap && ap.ground ? ap : null; }
+  /** What the demos' crews work the flight through (js/demo-crew.js). */
   crew() {
-    return { departure: () => this.ctx.departure, takeoff: () => this.takeoff, systems: () => this.systems,
+    return { departure: () => this.ctx.departure, arrival: () => this.ctx.arrival || null, takeoff: () => this.takeoff, systems: () => this.systems,
       step: () => this.departureStep(), set: (id, to) => this.setSystemSwitch(id, to),
       control: (name, value) => { this.emit('control', { name, value }); this.log('demo', `${name} ${value}`); } };
   }
@@ -221,12 +227,15 @@ export class Game {
     if (name === 'togaOrReposition') {
       // the controller's View button: TO/GA, and once the go-around is under way, back on final
       const d = this.ctx.departure;
-      if (this.state === 'flying' && d && ['gate', 'push', 'pushed', 'ready', 'lineup'].includes(d.phase)) this.action('departure');   // at the gate: the next step
+      if (this.state === 'flying' && this.ctx.arrival) this.action('departure');            // taxiing in: the step offered
+      else if (this.state === 'flying' && d && ['gate', 'push', 'pushed', 'ready', 'lineup'].includes(d.phase)) this.action('departure');   // at the gate: the next step
       else if (this.state === 'flying') this.action(this.ctx.gaMode && this.ctx.gaTimer > 3 ? 'reposition' : 'toga');
       return;
     }
     if (this.state !== 'flying') return;
-    if (this.demoAp && (this.departureDemo ? TAKES_OVER_DEPARTURE : TAKES_OVER).includes(name)) this.disengageDemo();
+    if (this.demoAp && (this.crewDemo ? TAKES_OVER_DEPARTURE : TAKES_OVER).includes(name)) this.disengageDemo();
+    // taxiing in, TO/GA has nothing to do
+    if (this.ctx.arrival && name === 'toga') { this.message('TO/GA — not while taxiing in', '', 2); return; }
     // before a take-off, on the ground: TO/GA sets the take-off thrust selected, and the autothrottle
     // switch steps through the ratings (full, TO-1, TO-2)
     const T = this.takeoff;
@@ -265,11 +274,7 @@ export class Game {
       case 'systemSwitch': this.setSystemSwitch(arg.id, arg.to ?? null); break;
       case 'parkingBrake': {
         const inp = this.sim.aircraft.input;
-        if (!st.onGround || st.towed) break;
-        this.setParkingBrake(!inp.parkingBrake);
-        this.emit('control', { name, value: inp.parkingBrake });
-        this.message(inp.parkingBrake ? 'PARKING BRAKE SET' : 'PARKING BRAKE RELEASED', '', 2);
-        this.log('input', `parking brake ${inp.parkingBrake ? 'set' : 'released'}`);
+        if (!this.toggleParkingBrake()) break;
         const d = this.ctx.departure;
         if (d && (d.phase === 'ready' || d.phase === 'lineup') && !inp.parkingBrake) { d.phase = d.phase === 'lineup' ? 'cleared' : 'taxi'; this.departurePrompt(); }
         break;
@@ -327,6 +332,7 @@ export class Game {
     this.message('AUTOPILOT DISENGAGED — you have control', '', 2.5);
     this.log('demo', 'disengaged');
     // taken over before the take-off: the step it is at, on the step control now and in words in a moment
+    if (this.ctx.arrival) { this.ctx.arrival.step = null; this.arrivalStep(); this.ctx.arrival.promptIn = 2.5; return; }
     const d = this.ctx.departure;
     if (d && d.phase !== 'airborne' && !(this.takeoff && this.takeoff.started)) { this.departurePrompt(true); this.taxiStep(true); d.promptIn = 2.5; }
   }
@@ -364,7 +370,7 @@ export class Game {
       this.ctx.gaMode = false; this.ctx.wasLow = false;
       if (this.gpws) this.gpws.reset();
       this.path.seg++; this.path.wait = 0;
-      this.ctx.circuit = null;
+      this.ctx.circuit = null; this.ctx.arrival = null; this.ctx.landing = null; this.ctx.slowT = 0;
       if (demo) this.engageDeparturePilot();
       if (this.controls.director) this.controls.enableDirector(new DeparturePilot(this.sim.aircraft, this.crew(), { guidance: true }));
       this.emit('reposition', { distanceNm: 0 }); this.log('reposition', this.sim.start.lineUp ? 'lined up again' : 'back at the gate');
@@ -409,7 +415,7 @@ export class Game {
   panelModel() {
     const sys = this.systems; if (!sys) return null;
     const st = this.sim.state, inp = this.sim.aircraft.input, d = this.ctx.departure, t = this.takeoff;
-    const lists = sys.checklists({ pushed: !!d && d.phase !== 'gate', flapsSet: TAKEOFF.flaps.includes(inp.flapIndex), trimSet: !!t && Math.abs(inp.trim - t.trim) <= TAKEOFF.trimBand, rto: inp.autobrake === 5, parkingBrake: st.parkingBrake });
+    const lists = this.ctx.arrival ? this.arrivalLists() : sys.checklists({ pushed: !!d && d.phase !== 'gate', flapsSet: TAKEOFF.flaps.includes(inp.flapIndex), trimSet: !!t && Math.abs(inp.trim - t.trim) <= TAKEOFF.trimBand, rto: inp.autobrake === 5, parkingBrake: st.parkingBrake });
     const current = lists.findIndex((l) => l.items.some((i) => !i.done));
     return { positions: Object.fromEntries(Object.keys(sys.sw).map((id) => [id, sys.position(id)])), lights: Object.fromEntries(Object.keys(sys.sw).map((id) => [id, sys.light(id)])), gauges: sys.gauges(), lists, current, power: sys.limits };
   }
@@ -485,6 +491,95 @@ export class Game {
     }
   }
 
+  // ------------------------------------------------------------------ the taxi in
+  /** A whole flight from the gate goes back to it after the landing. */
+  get returnsToGate() { return !!(this.takeoffResult && this.sim.start.stand && this.opts.wholeFlight); }
+
+  /** The roll-out has slowed to taxi speed: the landing is judged here, and unless it failed the taxi in begins. */
+  landingComplete() {
+    const c = this.ctx, ac = this.sim.aircraft, st = ac.state;
+    const L = evaluateLanding(ac, Object.assign({}, c, { taxiIn: true }));
+    if (!L.success) { c.arrival = null; c.noTaxi = true; return; }       // it ends where it stops, as any landing
+    c.landing = L; c.arrival = new TaxiIn(st);
+    ac.tillerAssist = true;
+    this.mark('slow'); this.emit('landed', { result: L }); this.log('taxiin', `landing complete: ${L.score} points, exit ${c.arrival.exitName}`);
+    if (this.demoAp) this.controls.engagePilot(new ArrivalPilot(ac, this.crew()));
+    this.arrivalStep(); this.arrivalPrompt(`LANDING COMPLETE: ${L.score} — `);
+  }
+
+  /** What the crew is told on the way in. */
+  arrivalPrompt(first = '') {
+    const a = this.ctx.arrival; if (!a) return;
+    const gate = a.stand + 1, demo = this.crewDemo && !first ? 'DEMO: ' : '';
+    if (a.phase === 'runway') {
+      this.message(first + demo + (a.turnRound ? `no exit ahead: turn round on the runway at walking pace, then vacate at ${a.exitName}` : `vacate left at ${a.exitName}, then taxi to gate ${gate}. Slow to 10 kt for the turn`), 'ga');
+    } else if (a.phase === 'taxi') this.message(`${demo}RUNWAY VACATED — speedbrake down ([[speedbrake]]), flaps up ([[flapsUp]]). Follow the line to gate ${gate}`, 'ga', 14);
+    else if (a.phase === 'stand') this.message(`${demo}GATE ${gate}: ${a.dockText()}`, 'ga');
+    else if (a.phase === 'parked') this.message(demo + (this.systems ? 'PARKED — the shutdown checklist ([[panel]]): power from the APU or the stand, then the start levers to CUTOFF' : 'PARKED — [[departure]]: shut down the engines'), 'ga');
+    else this.message(`${demo}GATE ${gate}, ENGINES OFF${this.systems && !this.crewDemo ? ' — finish the checklist ([[panel]]), then [[departure]]: end the flight' : ''}`, 'ga');
+  }
+
+  /** The step control on the taxi in: the parking brake and the shutdown on the stand; elsewhere, stopped, an end to the flight. */
+  arrivalStep() {
+    const a = this.ctx.arrival, E = this.sim.aircraft.engines, running = E.some((e) => e.running && !e.failed); if (!a) return;
+    let step = '';
+    if (this.crewDemo) step = '';
+    else if (a.phase === 'parked') step = running && !this.systems ? 'SHUT DOWN ENGINES' : '';
+    else if (a.phase === 'off') step = this.systems ? 'END THE FLIGHT' : '';
+    else if (a.stopped) step = a.dock && a.dock.ready ? 'SET PARKING BRAKE' : 'END THE FLIGHT HERE';
+    if (step !== a.step) { a.step = step; this.emit('departure', { phase: 'arrival', step }); }
+  }
+
+  /** The step control pressed on the taxi in. */
+  arrivalAction() {
+    const a = this.ctx.arrival, ac = this.sim.aircraft;
+    if (a.phase === 'parked') {
+      if (this.systems) return;                                          // the start levers are on the panel
+      for (const i of [0, 1]) ac.stopEngine(i);
+      this.emit('control', { name: 'departure', value: 'shutdown' }); this.log('taxiin', 'engines shut down');
+    } else if (a.phase === 'off') { if (this.systems) this.finish(); }
+    else if (a.stopped && a.dock && a.dock.ready) { if (!this.sim.state.parkingBrake) this.toggleParkingBrake(); }
+    else if (a.stopped) {
+      a.rec.ended = a.phase === 'runway' ? 'on the runway' : a.phase === 'taxi' ? 'on the taxiway' : a.dock.toGo > TAXI_IN.stand.shortM ? 'short of the stand' : 'off the stand\'s line';
+      this.log('taxiin', `ended ${a.rec.ended}`); this.finish();
+    }
+  }
+
+  /** One step of the taxi in: what the rules report, the docking, the brake and the engines on the stand. */
+  taxiInStep(dt) {
+    const c = this.ctx, a = c.arrival, ac = this.sim.aircraft, st = ac.state, inp = ac.input;
+    if (!st.onGround && st.agl > 5) { c.arrival = null; c.landing = null; c.slowT = 0; ac.tillerAssist = false; this.emit('departure', { phase: 'arrival', step: '' }); return; }   // it took off again
+    for (const e of a.update(dt, st, inp, ac)) {
+      if (e.type === 'missed') { this.message(e.turnRound ? 'NO EXIT LEFT — turn round on the runway at walking pace and follow the line' : `EXIT MISSED — the next is ${e.exit}`, 'warn', 6); this.log('taxiin', e.turnRound ? 'no exit left' : `exit missed, next ${e.exit}`); }
+      else if (e.type === 'reroute') { this.message(`EXIT ${e.exit} — follow the line`, 'ga', 5); this.log('taxiin', `took exit ${e.exit}`); }
+      else if (e.type === 'vacated') { this.mark('vacate', e.exit); this.log('taxiin', `runway vacated at ${e.exit}`); this.arrivalPrompt(); }
+      else if (e.type === 'grass') { this.message('OFF THE PAVEMENT — steer back slowly', 'warn', 5); this.log('taxiin', 'a wheel left the pavement'); }
+      else if (e.type === 'dock') { this.log('taxiin', `stand ${a.stand + 1} ahead`); }
+      else if (e.type === 'struck') { this.emit('damage', { type: 'collision', reason: 'Struck the terminal' }); this.log('damage', 'the nose struck the terminal'); this.finish(); return; }
+    }
+    if (a.phase === 'stand') {
+      const text = a.dockText(); if (text && text !== a.told) { a.told = text; this.arrivalPrompt(); }
+      if (st.parkingBrake && a.stopped && a.dock.ready) {
+        a.park(st); if (this.systems) this.systems.connectGroundPower();
+        this.log('taxiin', `parked ${a.rec.parked.toGo.toFixed(1)} m from the mark`); this.mark('gate'); this.arrivalPrompt();
+      }
+    }
+    if (a.phase === 'parked' && ac.engines.every((e) => !e.running || e.failed)) { a.phase = 'off'; a.offT = 0; this.arrivalPrompt(); }
+    if (a.promptIn > 0 && (a.promptIn -= dt) <= 0) this.arrivalPrompt();
+    this.arrivalStep();
+    // simplified, the flight ends as the fans run down; with the systems when the crew says so (a demo: its checklists done)
+    if (a.phase === 'off') {
+      a.offT += dt;
+      if (!this.systems && a.offT > 6) this.finish();
+    }
+  }
+
+  /** The after-landing and shutdown checklists, with the full procedures. */
+  arrivalLists() {
+    const st = this.sim.state, inp = this.sim.aircraft.input, a = this.ctx.arrival;
+    return this.systems.arrivalChecklists({ flapsUp: inp.flapIndex === 0, speedbrakeDown: inp.speedbrake < 0.05 && !inp.speedbrakeArmed, autobrakeOff: inp.autobrake === 0, parked: st.parkingBrake && (a.phase === 'parked' || a.phase === 'off') });
+  }
+
   /**
    * The next step of a departure from the gate, one control for all of them: request the pushback,
    * start the engines (no. 2, then no. 1 follows by itself), release the parking brake.
@@ -492,6 +587,7 @@ export class Game {
   departureStep() {
     const d = this.ctx.departure, ac = this.sim.aircraft;
     if (!d) return;
+    if (this.ctx.arrival) { this.arrivalAction(); return; }
     if (d.phase === 'gate') {
       const sys = this.systems, missing = sys ? sys.pushbackProblems() : [];
       if (missing.length) { this.message(`PUSHBACK NOT READY — first: ${missing.join('; ')}`, 'warn', 6); return; }
@@ -522,6 +618,15 @@ export class Game {
     if (step !== d.step || now) { d.step = step; this.emit('departure', { phase: d.phase, step }); }
   }
 
+  /** The parking brake lever, on the ground. Returns whether it moved. */
+  toggleParkingBrake() {
+    const st = this.sim.state, on = !this.sim.aircraft.input.parkingBrake;
+    if (!st.onGround || st.towed) return false;
+    this.setParkingBrake(on);
+    this.emit('control', { name: 'parkingBrake', value: on }); this.log('input', `parking brake ${on ? 'set' : 'released'}`);
+    this.message(on ? 'PARKING BRAKE SET' : 'PARKING BRAKE RELEASED', '', 2);
+    return true;
+  }
   setParkingBrake(on) { this.sim.aircraft.input.parkingBrake = this.sim.state.parkingBrake = on; }
 
   /** The instructor on a departure: taxi speed, the configuration, the rotation, the climb. */
@@ -621,7 +726,7 @@ export class Game {
     this.time += dt;
     this.ctx.elapsed += dt;
     this.track(dt);
-    if (!this.ctx.finished) { this.recordPath(dt); this.recordReplay(dt); }
+    if (!this.ctx.finished) { this.recordPath(dt); if (!this.ctx.arrival) this.recordReplay(dt); }   // (the replay is the landing's, not the taxi in's)
     if (this.state === 'flying' && this.mode === 'training') this.instructor(dt);
     return dt;
   }
@@ -720,7 +825,7 @@ export class Game {
       else if (e.type === 'starter') this.emit('engineStart', { engine: e.engine });
       else if (e.type === 'lightoff') this.message(`ENGINE ${n} LIGHT-OFF`, '', 3);
       else if (e.type === 'startAborted') { this.message(`ENGINE ${n} START ABORTED — ${e.reason}. Start lever to CUTOFF for 20 s`, 'warn', 9); this.emit('takeoffConfig', { problems: ['START'] }); }
-      else if (e.type === 'engineShutdown') this.message(`ENGINE ${n} SHUT DOWN`, 'warn', 4);
+      else if (e.type === 'engineShutdown' && !c.arrival) this.message(`ENGINE ${n} SHUT DOWN`, 'warn', 4);
       else if (e.type === 'fireTest') { this.message('FIRE WARNING TEST', 'warn', 3); this.emit('fireTest'); }
       else if (e.type === 'cabinAltitude') { this.message('CABIN ALTITUDE — a pack on, with bleed air ([[panel]])', 'warn', 8); this.emit('takeoffConfig', { problems: ['CABIN'] }); }
       if (e.type !== 'starter') this.log('systems', `${e.type}${e.engine !== undefined ? ' ' + n : ''}${e.reason ? ': ' + e.reason : ''}`);
@@ -745,13 +850,18 @@ export class Game {
       c.departure.phase = 'airborne'; this.log('departure', `airborne at ${st.ias.toFixed(0)} kt`); this.mark('takeoff', `${st.ias.toFixed(0)} kt`); this.departurePrompt();
     }
     // excursion / overrun
-    if (st.onGround && ac.touchdown) {
+    if (st.onGround && ac.touchdown && !c.arrival) {
       if (st.surface === 'grass' && !st.beyondRunwayEnd && Math.abs(st.z) > RUNWAY.width / 2 && !c.excursion) { c.excursion = true; this.log('excursion', 'left the runway side'); }
       if (st.beyondRunwayEnd && !c.overrun) { c.overrun = true; c.overrunSpeedKts = st.groundSpeed / KTS; this.log('overrun', `${c.overrunSpeedKts.toFixed(0)} kts`); }
     }
+    // a whole flight from the gate: at taxi speed the landing is judged, and the taxi in begins
+    if (this.returnsToGate && !c.arrival && !c.noTaxi && this.state === 'flying') {
+      c.slowT = ac.touchdown && st.onGround && st.mainsOnGround && st.groundSpeed < TAXI_IN.startKt * KTS && !c.gaMode ? (c.slowT || 0) + dt : 0;
+      if (c.slowT > 0.5) this.landingComplete();
+    } else if (c.arrival && this.state === 'flying') this.taxiInStep(dt);
     // finish conditions
     if (!c.finished && this.state === 'flying') {
-      const stopped = ac.touchdown && st.onGround && st.groundSpeed < 0.6 && !c.gaMode;
+      const stopped = ac.touchdown && st.onGround && st.groundSpeed < 0.6 && !c.gaMode && (!c.arrival || ac.damage.gearCollapsed);
       const destroyed = ac.damage.destroyed;
       if (stopped || destroyed) {
         c.finishTimer += dt;
@@ -768,10 +878,13 @@ export class Game {
     // a departure ends with its take-off's debrief, unless the flight went on to a landing
     const T = this.takeoff, flewAway = !!T && T.done && T.rec.liftoff && !this.sim.state.onGround;
     let res = T && T.started && !this.takeoffResult && (!this.sim.aircraft.touchdown || flewAway) ? evaluateTakeoff(this.takeoff, this.sim.aircraft) : evaluateLanding(this.sim.aircraft, c);
-    if (this.takeoffResult) res = wholeFlightResult(this.takeoffResult, res);
+    if (c.arrival) {
+      const lists = this.systems ? this.arrivalLists().flatMap((l) => l.items) : null;
+      res = wholeFlightResult(this.takeoffResult, c.landing, evaluateTaxiIn(c.arrival, this.sim.aircraft, { shutdown: lists && { done: lists.filter((i) => i.done).length, of: lists.length } }));
+    } else if (this.takeoffResult) res = wholeFlightResult(this.takeoffResult, res);
     this.result = res;
     this.path.wait = 0; this.recordPath(0);
-    this.mark(this.sim.aircraft.damage.destroyed ? 'crash' : (this.sim.state.onGround ? 'stop' : 'end'), res.outcome);
+    if (!(c.arrival && c.arrival.rec.parked)) this.mark(this.sim.aircraft.damage.destroyed ? 'crash' : (this.sim.state.onGround ? 'stop' : 'end'), res.outcome);
     this.setState('finished');
     this.sim.paused = true;
     this.emit('instructor', { html: '' });
@@ -787,6 +900,7 @@ export class Game {
     this._instT = 0;
     const st = this.sim.state, inp = this.sim.aircraft.input, c = this.ctx;
     if (this.departureDemo) { this.emit('instructor', { html: this.departureCommentary() }); return; }
+    if (c.arrival) { this.emit('instructor', { html: this.arrivalHint() }); return; }
     if (this.demoAp) { this.emit('instructor', { html: 'Watch the demo: notice the small, smooth control inputs and how thrust is used to hold the speed.' }); return; }
     if (this.departing) { this.emit('instructor', { html: this.departureHints().slice(0, 2).join('<br>') }); return; }
     if (c.circuit && c.circuit.leg) { this.emit('instructor', { html: `Fly heading <b>${String(c.circuit.hdg).padStart(3, '0')}</b>, <b>${c.circuit.altFt} ft</b>, about ${c.circuit.speedKts} kt with flaps 5. The navigation display shows the circuit ([[ndView]]).` }); return; }
@@ -830,6 +944,18 @@ export class Game {
     this.emit('instructor', { html: hints.slice(0, 2).join('<br>') });
   }
 
+  /** The instructor on the taxi in, flown or watched. */
+  arrivalHint() {
+    const a = this.ctx.arrival, st = this.sim.state, inp = this.sim.aircraft.input, kt = st.groundSpeed / KTS, d = a.dock, demo = !!this.crewDemo;
+    if (demo) return { vacate: 'The runway is left at the first exit it can slow down for: <b>25 kt</b> along it, <b>8 kt</b> for the turn.', taxi: 'Clear of the runway: speedbrake down, flaps up. Then the line, at <b>15 kt</b> and <b>8 kt</b> in the turns.',
+      dock: 'The display on the terminal counts down to the mark. Walking pace, and the brakes to a stop on it.', shutdown: 'Parking brake first, then the engines.' }[this.demoAp.phase] || '';
+    if (st.surface === 'grass') return '<b>You are on the grass.</b> Steer back to the pavement, slowly.';
+    if (a.phase === 'runway') return kt > 12 && st.x - TAXIWAY_CONNECTORS[a.exit] < 130 && !a.turnRound ? `Slow for the turn: about <b>10 kt</b> ([[brakes]]), then left with [[rudder]].` : `Roll on to exit <b>${a.exitName}</b>, no faster than 25 kt. [[rudder]] steers the nosewheel.`;
+    if (a.phase === 'taxi') return kt > 22 ? 'Taxi speed: <b>brake to about 15 kt</b> ([[brakes]]), 8 kt before a turn.' : inp.speedbrake > 0.05 ? 'Speedbrake down ([[speedbrake]]).' : inp.flapIndex > 0 ? 'Flaps up ([[flapsUp]]).' : 'Follow the line. A little thrust ([[thrustUp]]) keeps you rolling.';
+    if (a.phase === 'stand') return d && d.toGo < -1 ? 'Past the mark: that is as far as it goes. Set the parking brake.' : kt > 6 ? 'Walking pace onto the stand: <b>under 5 kt</b> ([[brakes]]).' : 'Keep the line under you and brake as the display counts down to zero ([[brakes]]).';
+    return a.phase === 'parked' ? 'Parking brake set. Now the engines.' : '';
+  }
+
   /** What the instructor points out while the departure demo flies. */
   departureCommentary() {
     const ap = this.departureDemo, st = this.sim.state, T = this.takeoff, V = T.speeds, aglFt = st.agl / FT;
@@ -863,6 +989,10 @@ export class Game {
   checklist() {
     const st = this.sim.state, inp = this.sim.aircraft.input, t = this.takeoff, d = this.ctx.departure, c = this.ctx.circuit;
     if (this.mode !== 'training') return null;
+    if (this.ctx.arrival) {
+      const a = this.ctx.arrival, off = this.sim.aircraft.engines.every((e) => !e.running || e.failed);
+      return a.phase === 'runway' ? null : [{ text: 'Speedbrake down', done: inp.speedbrake < 0.05 }, { text: 'Flaps up', done: inp.flapIndex === 0 }, { text: 'Parking brake set', done: !!a.rec.parked }, { text: 'Engines off', done: off }];
+    }
     if (this.departing) {
       if (st.onGround) {
         if (t.started || !['ready', 'taxi', 'lineup', 'cleared'].includes(d.phase)) return null;

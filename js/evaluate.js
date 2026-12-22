@@ -142,7 +142,7 @@ export function evaluateLanding(ac, ctx = {}) {
     if (ctx.usedReversers) used.push('reversers');
     if (ctx.usedSpeedbrake) used.push('speedbrakes');
     if (ctx.maxBrake > 0.2 || ac.input.autobrake > 0) used.push('brakes');
-    decelNote = `Stopped after a ${roll.toFixed(0)} m roll-out using ${used.join(', ') || 'aerodynamic drag only'}.`;
+    decelNote = `${ctx.taxiIn ? 'Slowed to taxi speed' : 'Stopped'} after a ${roll.toFixed(0)} m roll-out using ${used.join(', ') || 'aerodynamic drag only'}.`;
     if (!ctx.usedSpeedbrake) { decelPts -= 2; decelNote += ' Speedbrakes were not deployed.'; }
     // Boeing: max reverse to 60 kts, then reverse idle (at low speed the exhaust can be blown back
     // into the inlets and throw up debris)
@@ -190,6 +190,7 @@ export function fmtOutcome(o) {
   return {
     success: 'LANDED', crash: 'CRASHED', overrun: 'RUNWAY OVERRUN', excursion: 'RUNWAY EXCURSION',
     takeoff: 'AIRBORNE', rejected: 'REJECTED TAKE-OFF', tailstrike: 'TAIL STRIKE',
+    parked: 'AT THE GATE', collision: 'STRUCK THE TERMINAL',
     belly: 'BELLY LANDING', collapse: 'GEAR COLLAPSE', undershoot: 'LANDED SHORT', missed: 'MISSED THE RUNWAY',
   }[o] || o.toUpperCase();
 }

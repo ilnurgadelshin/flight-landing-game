@@ -11,7 +11,7 @@ the rigid-body physics engine. No build step, no server-side code.
 You sit in the captain's seat at a fictional airport, Westhaven International.
 A departure starts at the gate (pushback, engine start, taxi) or lined up on
 runway 27, and the take-off is graded; it can carry on round the circuit to a
-landing. An arrival starts on final approach to runway 27: you fly the ILS
+landing, and from the gate back to the gate. An arrival starts on final approach to runway 27: you fly the ILS
 down a 3° glideslope, flare, touch down in the touchdown zone and stop the
 aircraft, and the landing is graded. Both are flown in clear weather, a strong
 tailwind, a heavy crosswind or a severe storm with 900 m visibility, and
@@ -115,7 +115,9 @@ deployment" in the Actions tab).
    up. Hold V2 + 10 to 25 with pitch.
 4. At 1,000 ft lower the nose and bring the flaps up as the speed builds; at
    1,500 ft set climb thrust. The take-off ends at 3,000 ft, or goes on round
-   the circuit to the approach.
+   the circuit to the approach, and from the gate back to it: leave the runway
+   at the exit given, follow the line, stop as the display on the terminal
+   counts down to zero, parking brake, engines off.
 5. An engine fails? Before V1 close the levers and stop. After it, rudder
    towards the live engine, and go.
 
@@ -1192,7 +1194,8 @@ is no threat (this also applies to go-arounds).
 
 ### The whole flight
 
-With **After take-off: circuit and landing** chosen in the menu (a departure's option), the flight
+With **After take-off: circuit and landing** (from the gate: **land, back to the gate**) chosen in
+the menu, a departure's option, the flight
 does not end at 3,000 ft. The take-off is scored there and kept, and a controller's vectors
 lead round the left-hand circuit the chart draws for the missed approach (`js/circuit.js`):
 heading 180 climbing to 3,000 ft, heading 090 on the downwind 4 nm south of the runway, heading
@@ -1200,7 +1203,8 @@ heading 180 climbing to 3,000 ft, heading 090 on the downwind 4 nm south of the 
 the ILS as on any approach. Each vector is given as its leg begins, with the turn's own radius
 allowed for; the navigation display shows the circuit and its heading bug follows the vectors.
 From the runway the flight takes about 19 minutes. The debrief is the landing's, headed by one
-line each for the take-off and the landing, and the score is the average of the two; a landing
+line each for the take-off and the landing, and the score is the average of the two
+(back at the gate the taxi in counts too, below); a landing
 that fails fails the flight, and a rejected take-off ends it on the runway.
 
 The flight burns about 0.9 t of fuel on the way round, so it lands that much lighter and Vref
@@ -1215,6 +1219,36 @@ the taxi speed, the rotation, the gear, the climb speed, the flaps and climb thr
 
 On one engine the approach is flown and landed with flaps 15, as a 737 does (less drag, and a
 go-around still possible); the debrief takes that as the right setting.
+
+### Back to the gate
+
+A whole flight that started at the gate ends there (`js/taxi-in.js`). One from the runway still ends
+on the runway.
+
+- **The landing is scored at 30 kt**, as the roll-out ends; the replay stops there too. From here
+  the rudder control works the tiller, as on the way out. A landing that failed ends where it stops.
+- **The exit** is the next connector the aircraft can slow down for (1 m/s²); the message names it
+  and the line on the pavement shows the way to stand 4: by taxiway A from A1, A2 and A4, straight
+  across it from A3. Rolled past, the next one is given; another connector taken, the line starts
+  again from it; with none left, it leads round a turn on the runway (15 m radius, at walking pace).
+- **After landing,** clear of the runway: speedbrake down, flaps up.
+- **The stand:** the display on the terminal in front of stand 4, as airports have them, counts the
+  metres down to the mark with an arrow towards the line, then STOP, and OK once parked. The step
+  control sets the parking brake and then stops the engines; the jet bridge comes out as they run
+  down. (It is there when the flight begins, and pulls back for the pushback.) Stopped anywhere
+  else, the step control offers to end the flight there instead.
+- **With the full procedures** the overhead panel has two more checklists, AFTER LANDING and
+  SHUTDOWN: the lights and probe heat, the APU or the stand's power, the start levers to CUTOFF, then
+  the beacon, the pumps and the window heat. The flight ends when you say so.
+- **Graded out of 100:** the exit made 10, taxi speed 25 (about 15 kt, 8 in the turns), every wheel
+  on the pavement 20, the after-landing items 10, the parking 25 (full marks within 0.6 m of the mark
+  and the line, none from 3 m), the shutdown 10. It counts a fifth of the flight's score, the take-off
+  and the landing two fifths each. Overrunning the stand into the terminal fails the flight. Ended
+  before the stand, it is not counted at all.
+
+The demo flies it too (`js/arrival-pilot.js`). In 25 flights over the four weathers, light and heavy,
+on two engines and one, with both sets of procedures, it parked within 0.3 m of the mark every time.
+From gate to gate takes about 27 minutes, four to eight of them taxiing in.
 
 ### The departure demo
 
@@ -1232,7 +1266,8 @@ thrust, brake, flap, gear, trim and column inputs.
   then V2 + 17 with pitch, the flaps on schedule and climb thrust.
 - **An engine failure:** stopped before V1 with RTO, speedbrakes and reverse; after V1 flown away
   on one engine at V2 to V2 + 20.
-- **A whole flight** goes on with the autoland round the circuit to the landing, on one engine too.
+- **A whole flight** goes on with the autoland round the circuit to the landing, on one engine too,
+  and from the gate back to it.
 - **Taking over:** any flight control, or the parking brake, a step or a panel switch. The step
   control then offers the step the departure is at.
 
@@ -1391,7 +1426,8 @@ a module to what it uses; nothing points back up.
 | `js/evaluate.js` | Landing grading and outcomes |
 | `js/takeoff.js`, `js/pushback.js`, `js/taxi-route.js`, `js/circuit.js` | A departure: speeds, calls and grading of the take-off; the tug; the taxi route; the vectors round the circuit |
 | `js/systems.js` | The aircraft's systems for the full procedures: electrics, APU, fuel, hydraulics, air, engine start, checklists |
-| `js/departure-pilot.js` | The departure demo's pilot, and Flight School's flight director in the climb |
+| `js/taxi-in.js` | The taxi back to the gate: exits, routes, docking and grading |
+| `js/departure-pilot.js`, `js/arrival-pilot.js`, `js/demo-crew.js` | The demos' crews on a departure (also Flight School's flight director in the climb) and on the taxi in, and what they share |
 | `js/autopilot.js`, `js/autothrottle.js` | Test pilot used by the tests and the autoland demo; the autothrottle it flies, and the player's optional one |
 | `vendor/` | Three.js, its post-processing add-ons (`vendor/addons/`) and cannon-es (no install needed to play) |
 | `test/` | Test suites, playtest harness and findings (below) |

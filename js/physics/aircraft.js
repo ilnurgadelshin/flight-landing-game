@@ -332,6 +332,14 @@ export class Aircraft {
     return true;
   }
 
+  /** Stop a running engine (the start lever to CUTOFF): the fan runs down. */
+  stopEngine(index) {
+    const e = this.engines[index];
+    if (!e.running && !e.starting) return false;
+    e.running = false; e.starting = false; e.manualStart = false;
+    return true;
+  }
+
   // ----- main fixed step ---------------------------------------------------------
   step(dt) {
     this.time += dt;
@@ -669,9 +677,9 @@ export class Aircraft {
         // most of the work; the nosewheel is lightly loaded)
         let maxSteer = g.cfg.steerMaxDeg * DEG;
         if (this.tillerAssist) {
-          // Before a flight (the gate, the taxi out) the rudder control also works the tiller: the
+          // Taxiing (out to a take-off, or in after a whole flight) the rudder control also works the tiller: the
           // nosewheel turns as far as the speed allows, up to the tiller's angle at walking pace,
-          // and moves at the tiller's rate. A landing's roll-out keeps the pedals' ±7° alone.
+          // and moves at the tiller's rate. A landing's roll-out has the pedals' ±7° alone.
           const v = Math.max(gsNow, 0.5);
           maxSteer = clamp(Math.atan(TILLER.wheelbase * TILLER.lateralAccel / (v * v)), maxSteer, TILLER.maxDeg * DEG);
           const want = this.systems && !this.systems.limits.steering ? 0 : inp.yaw * maxSteer, step = TILLER.rateDeg * DEG * dt;
@@ -704,7 +712,7 @@ export class Aircraft {
         // Taxiing a departure, the rudder control with the brakes held is the toe brakes: more on
         // the side of the turn, less on the other, which tightens a slow turn as pilots do.
         const toe = this.tillerAssist && !inp.parkingBrake && gsNow < 30 * KTS ? clamp(inp.yaw, -1, 1) * (g.name === 'left' ? 1 : -1) : 0;
-        const fb = -brakeCmd * (1 - Math.max(0, toe)) * maxBrake * sign(vLong) * clamp(Math.abs(vLong) / 0.3, 0, 1);
+        const fb = -brakeCmd * (1 - Math.max(0, toe)) * maxBrake * sign(vLong) * clamp(Math.abs(vLong) / (inp.parkingBrake ? 0.05 : 0.3), 0, 1);   // (set to park, it holds against idle thrust almost without creeping)
         fLong += fb;
         brakePower += Math.abs(fb * vLong);
       }

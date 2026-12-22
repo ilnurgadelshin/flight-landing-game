@@ -387,6 +387,27 @@ if (want('depart')) {
   check('its displays are a take-off\'s: N1 and TO/GA, TAKE-OFF CONFIG, V2 selected, VR and then V2 + 15 as the target',
     demo.roll.fma === 'N1//TO/GA' && demo.roll.lower === 'TAKE-OFF CONFIG' && demo.roll.mcp === 153 && demo.roll.target === 'VR 143' && demo.climb.fma === 'THR HLD/HDG SEL/TO/GA' && demo.climb.target === 'V2+15 168' && demo.clean.fma === 'N1/HDG SEL/MCP SPD' && demo.clean.target === 'CLB 220' && demo.clean.lower === 'TAKE-OFF CONFIG', JSON.stringify([demo.roll, demo.climb, demo.clean]));
   check('it ends with a graded take-off and its replay, without an error', demo.end.state === 'finished' && demo.end.score >= 90 && demo.end.replay === 'Watch the take-off' && !demo.errors.length, JSON.stringify(demo.end) + demo.errors.join());
+  // a whole flight from the gate goes back to it: flown by the demo here, the page followed at each step
+  const home = await page.evaluate(() => {
+    const s = window.__sim, g = s.game, w = s.world, el = (id) => document.getElementById(id), out = {}, pick = (id) => document.querySelector(`[data-start="${id}"]`).click();
+    pick('runway'); out.runwayText = el('opt-flight').options[1].textContent; pick('gate'); out.gateText = el('opt-flight').options[1].textContent;
+    s.start({ mode: 'game', scenarioId: 'clear', startId: 'gate', wholeFlight: true, demo: true, seed: 7, sound: false });
+    const look = () => { for (let i = 0; i < 6; i++) { s.presentation.frame(1 / 60, 1 / 60); s.view.update(1 / 60); } return { msg: el('mode-msg').textContent, line: w.taxiGuidance.line.visible, points: w.taxiGuidance.line.geometry.attributes.position.count, bridge: w.jetBridge.position.x, face: { ...w.dockingDisplay.face } }; };
+    // (the ground scene moves with the flight, so it is stepped with it)
+    const until = (f, max) => { for (let i = 0; i < max * 30 && !f(g.ctx.arrival) && g.state === 'flying'; i++) { g.update(1 / 30); if (i % 15 === 0) s.presentation.frame(1 / 30, 0.5); } return look(); };
+    out.gate = look(); out.push = until(() => g.ctx.departure.phase === 'ready', 200);
+    out.exit = until((a) => a && a.phase === 'runway', 2000); out.dock = until((a) => a && a.phase === 'stand' && a.dock.toGo < 12, 900);
+    out.off = until((a) => a && a.phase === 'off' && a.offT > 5.5, 200);
+    until(() => false, 60);
+    out.end = { state: g.state, outcome: el('res-outcome').textContent, headline: el('res-headline').textContent, rows: [...el('res-table').rows].slice(0, 3).map((r) => r.cells[0].querySelector('b').textContent), legend: el('lg-marks').textContent, replay: el('btn-replay').textContent,
+      voices: s.audioLog().filter((a) => a.kind === 'voice').map((a) => a.text).slice(-1) };
+    out.errors = s.errors.slice(); g.quitToMenu(); pick('short');
+    return out;
+  });
+  check('the menu says a whole flight from the gate comes back to it, and one from the runway ends with the landing', home.gateText === 'land, back to the gate' && home.runwayText === 'circuit and landing', `${home.gateText} / ${home.runwayText}`);
+  check('the jet bridge is at the aircraft on the stand, pulls back for the pushback and returns once the engines have stopped', home.gate.bridge > -0.01 && home.push.bridge < -1.9 && home.dock.bridge < -1.9 && home.off.bridge > -0.4, [home.gate, home.push, home.dock, home.off].map((x) => x.bridge.toFixed(1)).join(' → '));
+  check('after the landing the line drawn is the way to the gate, and the display counts down on the stand', home.exit.line && home.exit.points !== home.push.points && /vacate left at A\d/.test(home.exit.msg) && /^1\d$/.test(home.dock.face.main) && home.dock.face.top === '737-800' && home.off.face.main === 'OK' && !home.off.line, `${home.exit.msg} | ${home.dock.face.main} | ${home.off.face.main}`);
+  check('it ends at the gate with one debrief for the three parts, the landing\'s replay and the word on the landing', home.end.state === 'finished' && home.end.outcome === 'AT THE GATE' && home.end.rows.join() === 'Take-off,Landing,Taxi to the gate' && /gate/.test(home.end.legend) && home.end.replay === 'Watch the landing' && !home.errors.length, JSON.stringify(home.end) + home.errors.join());
   // Flight School before a departure: its own pages, each pointing at a part of the flight deck
   const school = await page.evaluate(async () => {
     const s = window.__sim, g = s.game, el = (id) => document.getElementById(id), ui = await import('./js/ui.js'), out = {};

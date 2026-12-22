@@ -1,6 +1,7 @@
 // Static airport fittings. Repeated pieces are instanced to keep the cost small.
 import * as THREE from 'three';
 import { makeRng } from '../physics/atmosphere.js';
+import { TAXI_IN_STAND } from '../taxi-in.js';
 
 export function addAirportDetail(scene, lowDetail) {
   const batches = new Map(), rng = makeRng(941);
@@ -10,6 +11,11 @@ export function addAirportDetail(scene, lowDetail) {
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x,y,z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),yaw),new THREE.Vector3(w,h,d));
     batches.get(key).transforms.push(m);
   };
+  const jetBridge=new THREE.Group();jetBridge.name='Stand 4 jet bridge';
+  const moving=(color,x,y,z,w,h,d,yaw=0,metallic=false)=>{
+    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color,roughness:metallic?.68:.92,metalness:metallic?.22:0}));
+    m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;jetBridge.add(m);
+  };
   // Jet bridges, yellow stand guidance and ramp service vehicles.
   for (let i=0;i<5;i++) {
     const x=-320+i*160;
@@ -17,12 +23,17 @@ export function addAirportDetail(scene, lowDetail) {
     add(0x485b61,x-13.2,5,414,0.12,1.2,31,0,true);
     add(0x747e7c,x-11,2,401,1.6,4,1.6,0,true);
     // Articulated head reaches the aircraft door; the old bridges stopped in mid-air.
-    add(0x929d97,x-6.8,4.6,399,8.5,2.8,3.3,0,true);
-    add(0x37443e,x-2.4,4.6,399,.55,2.8,3.5);
-    for(let dx=-10;dx<-2.5;dx+=1.8)add(0x576961,x+dx,4.9,397.3,1.4,1.1,.1,0,true);
+    // Stand 4's is a group of its own: it moves for a departure and an arrival (js/world/taxi-guidance.js).
+    const head=i===TAXI_IN_STAND.index?moving:add;
+    head(0x929d97,x-6.8,4.6,399,8.5,2.8,3.3,0,true);
+    head(0x37443e,x-2.4,4.6,399,.55,2.8,3.5);
+    for(let dx=-10;dx<-2.5;dx+=1.8)head(0x576961,x+dx,4.9,397.3,1.4,1.1,.1,0,true);
     add(0x737d75,x-11,.4,401,3.4,.8,2.2);
     add(0xc8a24a,x,0.037,331,0.22,0.01,66);
     add(0xc8a24a,x,0.038,357,16,0.01,0.22);
+    // the lead-in line goes on to where the nosewheel stops, and its stop bar
+    add(0xc8a24a,x,0.037,378.6,0.22,0.01,29.2);
+    add(0xc8a24a,x,0.038,393.2,3.2,0.01,0.3);
     add(0xc8a24a,x-40,0.037,348,0.2,0.01,80);
     add(0xc8a24a,x+40,0.037,348,0.2,0.01,80);
     add(0xdddcd1,x+24,1,383,2.4,1.8,5.8);
@@ -52,6 +63,8 @@ export function addAirportDetail(scene, lowDetail) {
     batch.transforms.forEach((m,i)=>mesh.setMatrixAt(i,m));
     mesh.castShadow=true; mesh.receiveShadow=true; scene.add(mesh);
   }
+  scene.add(jetBridge);
+  return { jetBridge };
 }
 
 export function addWater(scene) {

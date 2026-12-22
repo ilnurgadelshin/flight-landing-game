@@ -76,6 +76,9 @@ export const DEPARTURE_STEPS = [
     body: `Out of 100:<ul><li><b>Configuration</b> and the <b>centreline</b> on the roll</li><li><b>Rotation</b>: at VR, at 2 to 3° a second, the tail clear</li><li><b>Gear up</b> within 8 s of the positive rate</li><li><b>Climb speed</b> V2 + 10 to 25, straight ahead</li><li><b>After take-off</b>: flaps up on schedule, climb thrust at 1500 ft, under 250 kt</li></ul>A tail strike or leaving the runway fails it.` },
 ];
 export const DEPARTURE_FROM_RUNWAY = 2;
+// one more page for a whole flight from the gate, which taxis back to it
+export const TAXI_IN_STEP = { title: 'Back to the gate', anchor: 'rudder', look: 1, touch: { anchor: '#t-rudder' },
+  body: `After the circuit and the landing you taxi back to gate 4.<ul><li>The landing is scored once you have slowed to <b>30 kt</b>. Leave the runway at the exit in the message: about <b>10 kt</b> for the turn. Roll past it and you get the next one.</li><li>Clear of the runway: speedbrake down ([[speedbrake]]), flaps up ([[flapsUp]]). Then follow the line, 15 kt and 8 kt in the turns.</li><li>On the stand the display on the terminal counts down the metres to the mark: walking pace, and brake to a stop ([[brakes]]).</li><li>[[departure]]: the parking brake, then the engines. Stopped anywhere else, it ends the flight there.</li></ul>The taxi in counts for a fifth of the score.` };
 
 /** A school page as the active control scheme shows it. */
 export function schoolPage(s) {
@@ -156,6 +159,7 @@ export class UI {
     $('opt-weight-label').classList.toggle('hidden', !ground); $('opt-failure-label').classList.toggle('hidden', !ground); $('opt-flight-label').classList.toggle('hidden', !ground);   // a departure's own choice
     $('opt-proc-label').classList.toggle('hidden', !APPROACH_STARTS[this.selection.start].stand);   // from the gate only
     $('depart-opts').classList.toggle('hidden', !ground);
+    $('opt-flight').options[1].textContent = APPROACH_STARTS[this.selection.start].stand ? 'land, back to the gate' : 'circuit and landing';
     $('btn-demo').textContent = ground ? 'Watch a departure demo' : 'Watch an autoland demo';
     $('btn-start').textContent = APPROACH_STARTS[this.selection.start].stand ? 'Start at the gate' : ground ? 'Start take-off' : 'Start approach';
   }
@@ -531,7 +535,7 @@ export class UI {
     // a take-off's debrief: its own legend, and the replay is of the take-off
     const to = !!res.takeoff;
     $('lg-air').textContent = to ? 'in the air' : res.wholeFlight ? 'take-off and approach' : 'approach'; $('lg-ga').style.display = to ? 'none' : ''; $('lg-ga').textContent = res.wholeFlight ? 'circuit' : 'go-around and circuit';
-    $('lg-marks').textContent = to ? '■ lift-off, end' : res.wholeFlight ? '■ lift-off, stop · ▲ go-around · ● touchdown' : '▲ go-around · ● touchdown · ■ stop';
+    $('lg-marks').textContent = to ? '■ lift-off, end' : res.wholeFlight ? `■ lift-off, ${res.wholeFlight.taxi && res.wholeFlight.taxi.score !== null ? 'gate' : 'stop'} · ▲ go-around · ● touchdown` : '▲ go-around · ● touchdown · ■ stop';
     $('btn-replay').textContent = to ? 'Watch the take-off' : 'Watch the landing';
     const n = $('res-notes'); n.innerHTML = '';
     for (const note of res.notes) { const d = document.createElement('div'); d.textContent = note; n.appendChild(d); }
