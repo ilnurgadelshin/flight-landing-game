@@ -54,6 +54,8 @@ an ordinary laptop, phone or tablet:
   would, with the findings fixed and replayed (see
   [Testing](#testing) and `test/PLAYTEST-FINDINGS.md`).
 
+The graphics are being brought up to date step by step: [the plan](docs/VISUAL-PLAN.md).
+
 ## Running it
 
 The game uses ES modules, so it must be served over HTTP (browsers block

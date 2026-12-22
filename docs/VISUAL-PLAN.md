@@ -1,0 +1,100 @@
+# Making it look modern: the plan
+
+The goal is a game that no longer looks like an early-90s simulator: the quality of
+[Ride a bike through New York](https://bikenyc.netlify.app/) in what a pilot sees. That is the airport
+from the ground, the runway, the last miles of an approach, and the night.
+
+![Today, and a test with new light, runway and tree colours](visual-plan-test.jpg)
+
+*Left: today. Right: a rough test, not in the game. Only the sun, the colours, the runway surface and
+the tint of the trees differ.*
+
+## Why it looks dated
+
+Found by comparing the two games' pictures and ours with single things changed, December 2026.
+
+| # | Cause | What was seen |
+| --- | --- | --- |
+| 1 | **A phone always gets the reduced graphics**, however fast it is (`js/platform.js` `phone`) | No shadows, no glow, no grading, flat oval clouds, 14,000 trees instead of 70,000. A computer drops to nearly the same after a short speed check at the start, and nothing says so |
+| 2 | **Flat light** | The sun is behind the pilot's shoulder, so nothing shows its shaded side. Moving the sun and grading the picture changed more than any other single test |
+| 3 | **Surfaces without detail close up** | The runway is one picture over 3 km (37 cm a pixel along it): a third of the fine detail of the other game's street, and half as bright. The apron and the grass are as plain |
+| 4 | **An empty airport of plain boxes** | At the gate: untextured blocks for the jet bridge, an empty apron, no vehicles or people. It is the first thing a flight from the gate shows |
+| 5 | **Trees all alike** | One yellow-green, evenly scattered; on a phone, dots on a green blanket |
+| 6 | **Black nights** | 29 lamps outside the airport. At most 0.1 % of the ground is brighter than a dim glow; 70 to 95 % in the other game's night shots |
+| 7 | **Nothing ties the aircraft to the ground** | It casts no shadow on the runway |
+
+What is good and stays: the flight deck, the terrain and its aerial photographs, the runway markings,
+the sky model, everything about the flying.
+
+## How each step is judged
+
+- **Eight views,** on phone and computer graphics, before and after: the gate, the taxiway, lined up,
+  lift-off, 5 miles out, 1 mile out, touchdown, and 1.5 miles out at night. Both runways where they differ.
+- **In motion too:** no shimmer or popping (the runway, label and light stability suites).
+- **Speed:** a steady 60 frames a second on a computer, 40 or more on a phone. The start-up download
+  stays below 9 MB on a phone and 15 MB on a computer.
+- **The player decides,** on their own phone, after each milestone. A step that does not look clearly
+  better is changed or dropped, not kept because it was built.
+
+## The steps
+
+### Milestone 1: one flight that looks right
+
+From lined up to lift-off, and the last mile to a stop.
+
+1. **Better graphics for fast phones.** A *Graphics* choice in the menu (automatic, high, low) that says
+   which is in use. A phone tier between today's two: shadows, grading, 3D clouds and more trees, each
+   measured on a real phone and dropped in order when frames get slow.
+2. **Light.** The sun to the side, so hills, trees and buildings have a lit and a shaded side; warm light
+   and cool shadows; the grade inside the materials on phones, which have no second pass. Darkening
+   where things meet the ground. Checked on both runways and in every weather.
+3. **The ground you roll on.** Asphalt with visible stone, joints, cracks, patches, worn paint and a
+   lighter grey, for the runway, the taxiways and the apron. Grass with blades and tufts beside them.
+4. **The aircraft's own shadow** on the ground, which also shows the height in the flare.
+5. **The phone's step button** (*Release parking brake*) no longer covers the speed and the altitude.
+
+### Milestone 2: night and sunset
+
+6. **Lights** on the houses, along the roads and in the towns at their real places (one draw call),
+   dimmer and less regular than in the first test. Lit windows on the approach's buildings.
+7. **A sunset** beside *Night* in the menu. The sky for it exists; only the storm uses it today.
+
+### Milestone 3: an airport that is in use
+
+8. **The gate and terminal rebuilt:** a real jet bridge, glass with an interior behind it, weathered
+   walls, stand markings, oil stains, lamp masts.
+9. **Things on the apron:** baggage carts, fuel and catering trucks, cones, chocks, ground crew, and
+   vehicles that move.
+10. **Better airliners** at the stands and in the air, seen close from the taxiway.
+
+### Milestone 4: the land and the sky
+
+11. **Woods:** several kinds, sizes and colours of tree, in groups with undergrowth and edges, and a
+    distant wood that is a surface instead of dots.
+12. **Villages and woods for runway 09,** whose side is plain farmland today.
+13. **Cars** on the roads, with headlights at night.
+14. **Clouds** with softer edges and shaded undersides, on phones too.
+15. **Sharper ground** between 2 and 6 miles out, where the photographs blur.
+
+### Milestone 5: the frame around it
+
+16. **The flight deck's light:** the sun moving over the panel, reflections in the glass, worn edges.
+17. **The readouts and buttons** in a calmer, modern style. The green blocks and the strip along the
+    bottom add to the old look.
+18. **An opening:** a flight over the airport while the game loads, instead of a *Loading* box.
+
+## What is not in it
+
+- **Street-level detail and crowds** in the villages: they pass at 150 knots.
+- **WebGPU,** which the other game uses. It is new on iPhones and has had serious bugs there. Nothing
+  above needs it.
+- **A promise of the same picture on a phone.** The other game's authors call it best on a desktop. A
+  phone gets the same light, surfaces and lamps with fewer objects.
+
+## Risks
+
+- **Speed on the phone** decides how much of each step it gets, and only a real phone can tell. Step 1
+  comes first for that reason.
+- **Fine detail can shimmer** in motion, which stills do not show.
+- **New models** are built in code or come from sources whose licence allows it, with credit in
+  `assets/credits.html`.
