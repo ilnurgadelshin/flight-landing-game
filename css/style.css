@@ -100,7 +100,10 @@ button.primary:hover { filter: brightness(1.1); }
 /* the next step of a departure from the gate: one button for pushback, engine start, parking brake */
 #btn-step { pointer-events: auto; margin-top: 6px; padding: 9px 20px; border-radius: 10px; border: 1px solid rgba(126,238,255,0.7); background: rgba(8,40,58,0.82); color: #dff8ff; font: 700 15px/1 inherit; letter-spacing: 2px; cursor: pointer; }
 #btn-step:hover, #btn-step:active { background: rgba(20,80,110,0.9); }
-body.touch #btn-step { font-size: 14px; padding: 11px 18px; }
+/* on a phone under the head-up scales, in the middle: beside the message it covered the speed and the altitude */
+body.touch #btn-step { position: fixed; z-index: 4; left: 50%; top: 51%; transform: translateX(-50%); margin: 0; max-width: 34vw; font-size: 14px; line-height: 1.25; padding: 11px 18px; }
+body.touch.view-hud #btn-step { top: 70%; }
+@media (max-width: 830px) { body.touch #btn-step { left: 52%; max-width: 27vw; padding: 9px 10px; font-size: 13px; letter-spacing: 1px; } }
 #checklist { position: absolute; top: 12px; right: 14px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 6px 10px; font-family: "Consolas", "Menlo", monospace; font-size: 12px; line-height: 1.5; text-align: left; }
 #checklist .done { color: #6f6; } #checklist .todo { color: #fc6; }
 #instructor { background: rgba(0, 40, 70, 0.75); border: 1px solid rgba(63,208,255,0.5); color: #dff6ff; padding: 8px 14px; border-radius: 8px; font-size: 14px; max-width: 640px; text-align: center; }

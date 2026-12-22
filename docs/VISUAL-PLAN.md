@@ -14,7 +14,7 @@ the tint of the trees differ.*
 | Milestone | What it brings | Rough working time | State |
 | --- | --- | --- | --- |
 | 0. Smooth first | Even motion on every screen, a readout of the frame rate (`?stats`), a frame's own work cut to a quarter | 3 hours | built, to be confirmed on a laptop and a phone |
-| 1. One flight that looks right | Graphics for fast phones, light, runway and grass, the aircraft's shadow, the phone button | 2 to 3 hours | the first three built; the shadow and the button are left |
+| 1. One flight that looks right | Graphics for fast phones, light, runway and grass, the aircraft's shadow, the phone button | 2 to 3 hours | done |
 | 2. Night and sunset | Lights on houses, roads and towns; a sunset to choose | 1 to 2 hours | not started |
 | 3. An airport that is in use | Gate and terminal, vehicles, ground crew, airliners | 2 to 3 hours | not started |
 | 4. The land and the sky | Woods, runway 09's villages, cars, clouds, sharper ground | 2 to 3 hours | not started |

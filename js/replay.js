@@ -23,6 +23,7 @@ export class Replay {
     this.game = game; this.world = world; this.view = view; this.audio = audio;
     this.active = false; this.onEnd = null;
     this.camera = new THREE.PerspectiveCamera(20, 1, 1, 60000);
+    this.nose = new THREE.Vector3();
     this.q0 = new THREE.Quaternion(); this.q1 = new THREE.Quaternion(); this.target = new THREE.Vector3();
   }
 
@@ -113,6 +114,8 @@ export class Replay {
     this.updateSound(dt, a, ground, landed, dist);
     w.drawCockpit = false;
     w.traffic?.update(dt, this.others(a, b, k), c.position, c.fov);
+    this.nose.set(0, 0, -1).applyQuaternion(m.quaternion);
+    w.traffic?.ownShadow({ x: m.position.x, z: m.position.z, height: Math.max(0, m.position.y - sceneryGroundHeight(m.position.x, m.position.z, w.groundLowDetail)), heading: Math.atan2(this.nose.x, -this.nose.z) });
     w.update(dt, this.game.sim.state, c.position);
     w.render();
   }

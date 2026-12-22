@@ -944,6 +944,17 @@ if (want('mobile')) {
   check('a phone is detected as a touch device', await mp.evaluate(() => document.body.classList.contains('touch') && window.__sim.inputManager.touchMode));
   const menu = await mp.evaluate(() => { const t = document.querySelector('.menu-panel h1').getBoundingClientRect(), b = document.getElementById('btn-start').getBoundingClientRect(); return { titleTop: Math.round(t.top), startBottom: Math.round(b.bottom), vh: innerHeight }; });
   check('menu fits a 393 px tall screen: title and Start both visible without scrolling', menu.titleTop >= 0 && menu.startBottom <= menu.vh, `title at ${menu.titleTop} px, Start ends at ${menu.startBottom} of ${menu.vh}`);
+  // the step button with its longest words: clear of the speed, the altitude and every control, in both views
+  const stepFit = [];
+  for (const [width, height, side, bottom] of [[852, 393, 59, 21], [926, 318, 50, 21], [812, 375, 50, 21], [667, 375, 0, 0], [667, 325, 0, 0]]) for (const mode of ['cockpit', 'hud']) {
+    await mp.setViewportSize({ width, height }); await mp.evaluate(([l, b]) => { const st = document.documentElement.style; st.setProperty('--sal', l + 'px'); st.setProperty('--sar', l + 'px'); st.setProperty('--sab', b + 'px'); }, [side, bottom]); await mp.waitForTimeout(300);
+    stepFit.push(await mp.evaluate((mode) => { const s = window.__sim; s.start({ scenarioId: 'clear', startId: 'gate', mode: 'game', sound: false, seed: 5 }); s.view.setMode(mode); for (let i = 0; i < 3; i++) s.presentation.frame(1 / 60, 0); s.ui.setStep('RELEASE PARKING BRAKE');
+      const r = document.getElementById('btn-step').getBoundingClientRect(), hits = []; for (const e of document.querySelectorAll('#touch .tbtn, #t-lever-body, #t-rudder, #t-stick-zone .tbase, #g-spd, #g-alt, #g-loc, #mode-msg')) { const b = e.getBoundingClientRect(); if (b.width && b.height && b.left < r.right - 1 && b.right > r.left + 1 && b.top < r.bottom - 1 && b.bottom > r.top + 1) hits.push(e.id || e.className); } return { at: `${innerWidth}x${innerHeight} ${mode} ${[r.left, r.top, r.right, r.bottom].map(Math.round).join()}`, h: Math.round(r.height), hits }; }, mode));
+  }
+  check('the step button covers neither the speed, the altitude nor a control on a phone, in both views', stepFit.every((f) => !f.hits.length && f.h >= 36), JSON.stringify(stepFit.filter((f) => f.hits.length || f.h < 36)));
+  const ownShade = await mp.evaluate(async () => { const s = window.__sim, m = s.world.traffic.own, at = async (y) => { s.start({ scenarioId: 'clear', startId: 'short', mode: 'game', sound: false, seed: 5 }); s.game.sim.aircraft.place({ x: 1000, y, z: 0, headingDeg: 270, iasKts: 145, flapIndex: 4, gearDown: true }); s.game.update(0.02); s.view.update(0.02); return { seen: m.visible, off: Math.hypot(m.position.x - 1000, m.position.z), dark: m.material.opacity }; }; return { low: await at(12), high: await at(90), far: await at(400) }; });
+  await mp.evaluate(() => { const s = window.__sim; s.ui.setStep(''); s.view.setMode('cockpit'); s.game.quitToMenu(); });
+  check('the aircraft has a shadow on the ground: nearer and darker the lower it is, none from high up', ownShade.low.seen && ownShade.high.seen && !ownShade.far.seen && ownShade.low.off < ownShade.high.off / 4 && ownShade.low.dark > ownShade.high.dark, JSON.stringify(ownShade));
   // the radio's words, the longest call, on three screens: clear of every control and of the speed and altitude
   const radioFit = [];
   // (a recent iPhone, the smallest with a notch, an iPhone SE without one, a tablet: size and side insets)

@@ -116,8 +116,13 @@ export function buildLandscape(world) {
       if(airfield>.001){
         vec3 grass=textureGrad(uGrass,vGroundXZ/18.0,groundDx/18.,groundDy/18.).rgb;
         // the scan's tufts without its colour, which has more red than green
-        float tuft=clamp(dot(grass,vec3(.3,.6,.1))*7.8,.35,1.9);
-        vec3 turf=vec3(.088,.128,.044)*mix(1.,tuft,nearGround*.8);
+        // (two sizes across each other, and only as far as tufts are seen: one alone repeated in rows from the air)
+        const mat2 across=mat2(.545,-.839,.839,.545);
+        vec3 other=textureGrad(uGrass,across*vGroundXZ/29.0+.31,across*groundDx/29.,across*groundDy/29.).rgb;
+        float tuft=clamp(dot(grass+other,vec3(.3,.6,.1))*3.9,.35,1.9),seen=1.-smoothstep(60.,620.,length(vViewPosition));
+        float broad=airportPatch(vGroundXZ*.0137+3.1)+.6*airportPatch(vGroundXZ*.043+9.7);
+        vec3 turf=vec3(.088,.128,.044)*mix(1.,tuft,seen*.8)*(.86+.18*broad);
+        turf=mix(turf,turf*vec3(1.18,1.03,.80),smoothstep(.95,1.4,broad)*.6);
         turf=airportTurf(turf,vGroundXZ,1.-smoothstep(1000.,2200.,length(vViewPosition)));
         land=mix(land,turf,airfield*uReady);
       }

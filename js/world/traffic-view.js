@@ -4,6 +4,7 @@
 // what does not move) and their lights, which are what is seen of them at night and far away.
 import * as THREE from 'three';
 import { FLEET } from '../traffic.js';
+import { TERRAIN } from '../physics/terrain.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const SPAN = 34, LENGTH = 38;            // m, about both types
@@ -53,8 +54,24 @@ export class TrafficView {
     this.group = new THREE.Group(); this.group.name = 'Traffic'; world.scene.add(this.group);
     this.glow = glow(); this.shadowMap = silhouette();
     this.v = new THREE.Vector3(); this.f = new THREE.Vector3();
+    this.own = this.shade('Own shadow'); this.group.add(this.own);
     this.prepare();
   }
+
+  /** An aircraft's shadow: a soft outline laid on the ground. */
+  shade(name) {
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(128 / 2.6, 128 / 2.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.shadowMap, transparent: true, depthWrite: false, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    shadow.renderOrder = 1; shadow.name = name; shadow.visible = false; return shadow;
+  }
+  /** Lay it where the sun puts it, softer and fainter with the height (m, wheels above the ground); under an overcast straight below. */
+  layShadow(s, x, height, z, heading) {
+    const w = this.world, L = w.lightDir, sun = w.sun ? w.sun.intensity : 0, k = L && L.y > 0.15 ? Math.min(3, 1 / L.y) * clamp(sun / 2, 0, 1) : 0;
+    const sx = x - (L ? L.x : 0) * k * height, sz = z - (L ? L.z : 0) * k * height;
+    s.visible = height < 260; s.position.set(sx, TERRAIN.heightAt(sx, sz) + 0.07, sz); s.rotation.y = -heading;
+    s.material.opacity = (0.35 + 0.5 * clamp(sun / 3, 0, 1)) * clamp(1 - height / 260, 0, 1) * clamp(w.daylight ?? 1, 0.12, 1);
+  }
+  /** The player's own aircraft has one too: seen to the side in the flare, ahead when taxiing away from the sun, and in the replay. null: none. */
+  ownShadow(at) { if (at) this.layShadow(this.own, at.x, at.height, at.z, at.heading); else this.own.visible = false; }
 
   /** The models have been loaded: `build(type)` gives an airliner on its wheels, its nose along -z. */
   use(build) {
@@ -69,8 +86,7 @@ export class TrafficView {
     let j = this.jets.get(id); if (j) return j;
     const model = this.build(type); model.name = `Traffic ${id}`; model.rotation.order = 'YXZ';
     model.traverse((o) => { if (o.isMesh) o.castShadow = false; });   // the shadow map does not follow them
-    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(128 / 2.6, 128 / 2.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.shadowMap, transparent: true, depthWrite: false, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    shadow.renderOrder = 1; shadow.name = 'Traffic shadow';
+    const shadow = this.shade('Traffic shadow');
     const lamp = (color, x, y, z, size) => { const p = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false })); p.position.set(x, y, z); p.userData.size = size; model.add(p); return p; };
     const h = SPAN / 2 - 0.6;
     j = { model, shadow, gear: model.getObjectByName('Undercarriage') || null, lamps: {
@@ -91,7 +107,7 @@ export class TrafficView {
    */
   update(dt, list, eye, fov, at = null) {
     this.time += dt;
-    const w = this.world, L = w.lightDir, sun = w.sun ? w.sun.intensity : 0, density = 1.73 / Math.max(w.visibility || 5e4, 50), t = this.time;
+    const w = this.world, density = 1.73 / Math.max(w.visibility || 5e4, 50), t = this.time;
     for (const [id, j] of this.jets) if (!list || !list.some((a) => a.id === id)) j.model.visible = j.shadow.visible = false;
     this.drawTug(list);
     if (list) list.forEach((a, n) => {
@@ -99,11 +115,7 @@ export class TrafficView {
       const { x, y, z } = this.shown(j, a, at);
       m.visible = true; m.position.set(x, y, z); m.rotation.set(a.pitch, -a.heading, 0);
       if (j.gear) j.gear.visible = a.gear;
-      // the shadow: where the sun puts it, softer and fainter with the height; under an overcast straight below
-      const k = L && L.y > 0.15 ? Math.min(3, 1 / L.y) * clamp(sun / 2, 0, 1) : 0, s = j.shadow;
-      s.visible = a.y < 260;
-      s.position.set(x - (L ? L.x : 0) * k * y, 0.07, z - (L ? L.z : 0) * k * y); s.rotation.y = -a.heading;
-      s.material.opacity = (0.35 + 0.5 * clamp(sun / 3, 0, 1)) * clamp(1 - a.y / 260, 0, 1) * clamp(w.daylight ?? 1, 0.12, 1);
+      this.layShadow(j.shadow, x, y, z, a.heading);
       // the lights: points whose size follows the distance, dimmed by the haze, hidden by the cloud layer
       const d = this.v.copy(eye).sub(m.position).length(), near = d * Math.tan(fov * Math.PI / 360) * 0.0085, fog = density * d;
       const behindCloud = w.hasDeck && (a.y > w.cloudBase) !== (eye.y > w.cloudBase), bright = behindCloud ? 0 : Math.exp(-0.45 * fog * fog) * (0.55 + 0.45 * (1 - (w.daylight ?? 1)));

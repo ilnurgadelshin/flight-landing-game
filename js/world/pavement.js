@@ -87,7 +87,7 @@ export function detailPavement(mat, { color, normal, rough, wear }, { painted = 
           vec2 seam=.5-abs(fract(slabs)-.5),pixel=max(fwidth(slabs),vec2(.0001));
           float reach=max(max(pixel.x,pixel.y),.0025),joint=1.-smoothstep(.0022,.0022+reach,min(seam.x,seam.y));
           joint*=clamp(.008/reach,.14,1.);              // (thinner than a pixel: fainter instead)
-          vec3 concrete=vec3(.248,.244,.229)*(.86+.28*own)*mix(1.,stone,.30)*mix(1.,tone,.55);
+          vec3 concrete=vec3(.248,.244,.229)*(.86+.28*own)*mix(1.,stone,.30)*mix(1.,tone,.26);
           concrete*=(1.-.62*joint)*(1.-.60*wear.b);
           diffuseColor.rgb=concrete;
         }
