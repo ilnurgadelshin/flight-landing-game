@@ -98,7 +98,7 @@ const SKY_FRAG = /* glsl */`
 
 // Display-space grade for the world's picture: an S-curve about mid-grey and more saturation.
 const GRADE_SHADER = {
-  uniforms: { tDiffuse: { value: null }, uContrast: { value: 0.12 }, uSaturation: { value: 1.14 } },
+  uniforms: { tDiffuse: { value: null }, uContrast: { value: 0.2 }, uSaturation: { value: 1.16 } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse; uniform float uContrast, uSaturation; varying vec2 vUv;
@@ -112,15 +112,15 @@ const GRADE_SHADER = {
 };
 
 // Sun positions and air for each time of day. Colours are given as they should look on screen.
-const TOD = {
-  // day: a mid-afternoon sun 25° up, behind the aircraft's right shoulder on final: the landscape
-  // ahead is front-lit with relief and long shadows, the sky ahead is a deep blue, the terminal's
-  // runway-facing side is in the sun, and it shines in through the right-hand windows.
+export const TOD = {
+  // day: an afternoon sun 25° up and square to the runway: hills, woods and buildings have a lit and a shaded
+  // side on either approach, the terminal's runway-facing side is in the sun, and it shines in through the
+  // flight deck's side windows. Behind the shoulder, where it was, it lit everything alike.
   // exposure: the camera's, for the outside world (a low sun lights the ground less; the eye
   // adapts). cabin: the flight deck's own exposure (it is drawn separately): darker than the
   // world by day so the windows read as the bright part of the picture, and a little darker at night (the panel stays readable).
   // bloom: the glow's strength (high tier); less at night, when the runway's lights would merge.
-  day: { sun: [0.35, 0.42, -0.84], turbidity: 2.0, rayleigh: 2.5, scale: 0.1, sunIrr: 6.0, sunWhite: 0.35, cockpitEnv: 0.7, fill: 1.2, lights: 0.8, stars: 0, exposure: 1.6, cabin: 0.72, bloom: 0.45 },
+  day: { sun: [-0.12, 0.42, -0.90], turbidity: 2.0, rayleigh: 2.5, scale: 0.1, sunIrr: 7.0, sunWhite: 0.2, cockpitEnv: 0.7, fill: 1.2, lights: 0.8, stars: 0, exposure: 1.6, cabin: 0.72, bloom: 0.45 },
   dusk: { sun: [-0.85, 0.12, 0.5], turbidity: 4, rayleigh: 2.5, scale: 0.1, sunIrr: 5.0, sunWhite: 0.2, cockpitEnv: 0.3, fill: 0.5, lights: 2.5, stars: 0.3, exposure: 1.0, cabin: 0.85, bloom: 0.4 },
   night: { sun: [0.3, -0.4, 0.5], moon: [0.35, 0.55, -0.45], turbidity: 3, rayleigh: 2.5, scale: 0.1, sunIrr: 0, sunWhite: 1, cockpitEnv: 1, fill: 0.02, lights: 3, stars: 1, nightZenith: 0x03060f, nightHorizon: 0x111a2a, exposure: 1.0, cabin: 0.85, bloom: 0.12 },
 };

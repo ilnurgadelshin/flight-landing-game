@@ -290,7 +290,7 @@ export class FrameStats {
     const s = [...this.ms].sort((a, b) => a - b), mid = s[s.length >> 1], c = [...this.code].sort((a, b) => a - b), w = this.world;
     const late = this.ms.filter((x) => x > mid * 1.4).length / this.ms.length;
     const limit = this.pacer.limit, avg = this.t / this.ms.length, saving = avg > 31 && avg < 36 && (limit > 28 || (this.whole?.ms && this.whole.ms < 14));
-    const screen = saving ? '30 Hz (saving power)' : this.pacer.period && this.pacer.period < 20 ? `${Math.round(1000 / this.pacer.period)} Hz` : '? Hz';   // (a slow picture hides it)
+    const screen = saving ? '30 Hz (held back)' : this.pacer.period && this.pacer.period < 20 ? `${Math.round(1000 / this.pacer.period)} Hz` : '? Hz';   // (a slow picture hides it)
     this.el.textContent = `${Math.round(1000 * this.ms.length / this.t)} fps · uneven ${(100 * late).toFixed(0)} % · longest ${Math.round(s[s.length - 1])} ms · drawn in ${this.whole?.ms ? this.whole.ms.toFixed(0) : '?'} ms, our work ${c[c.length >> 1].toFixed(0)} · ${Math.round(this.draws / this.ms.length)} draws · `
       + `${w.quality} · ${w.renderer.domElement.width}×${w.renderer.domElement.height} (${w.pixelRatio.toFixed(2)}×) · screen ${screen}`;
     this.t = 0; this.ms = []; this.code = []; this.draws = 0;
