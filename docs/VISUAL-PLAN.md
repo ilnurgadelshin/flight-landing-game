@@ -64,8 +64,9 @@ start with the good graphics. The approach to runway 09 has its woods and hedger
 on computers too), and sunlit ground lights the walls that face away from the sun.
 
 **And after that:** 1357 × 466 with the good graphics by itself, at exactly 30 frames a second, and no faster at lower
-resolutions: most likely Low Power Mode, in which Safari shows no more. The game recognises that now, and `?stats` shows
-what a frame really takes.
+resolutions. Not Low Power Mode, in which Safari shows no more: the player checked, it is off (the game recognises that
+mode now all the same). The phone's battery is marked "Service", and iOS may slow a phone down for a worn battery, so its
+numbers can be lower than the model's. Open until `?stats` shows what a frame really takes there ("drawn in").
 
 On a computer the draw calls went from 1,246 to under 900; most of the rest are the woods, which milestone 4 redoes.
 
