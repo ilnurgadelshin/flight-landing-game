@@ -85,7 +85,7 @@ export class Presentation {
       if (s === 'menu' || s === 'finished') ui.setStep('');
     });
     on('school', () => {
-      const start = game.sim.start, steps = !start.ground ? (game.taxiesIn ? [...SCHOOL_STEPS.slice(0, -1), TAXI_IN_STEP, SCHOOL_STEPS.at(-1)] : undefined) : start.stand ? DEPARTURE_STEPS.concat(game.opts.wholeFlight ? TAXI_IN_STEP : []) : DEPARTURE_STEPS.slice(DEPARTURE_FROM_RUNWAY);
+      const start = game.sim.start, steps = !start.ground ? (game.taxiesIn ? [...SCHOOL_STEPS.slice(0, -1), TAXI_IN_STEP, SCHOOL_STEPS.at(-1)] : undefined) : start.stand ? DEPARTURE_STEPS.concat(game.taxiesIn ? TAXI_IN_STEP : []) : DEPARTURE_STEPS.slice(DEPARTURE_FROM_RUNWAY).concat(game.taxiesIn ? TAXI_IN_STEP : []);
       ui.showSchool((name) => view.anchorFor(name), (look) => { view.schoolLook = look; }, steps);
       ui.onSchoolDone = (skipped) => game.schoolDone(skipped);
     });

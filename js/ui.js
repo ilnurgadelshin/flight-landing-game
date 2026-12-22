@@ -80,6 +80,13 @@ export const DEPARTURE_FROM_RUNWAY = 2;
 export const TAXI_IN_STEP = { title: 'To the gate', anchor: 'rudder', look: 1, touch: { anchor: '#t-rudder' },
   body: `After the landing you taxi to gate 4.<ul><li>The landing is scored once you have slowed to <b>30 kt</b>. Leave the runway at the exit in the message: about <b>10 kt</b> for the turn. Roll past it and you get the next one.</li><li>Clear of the runway: speedbrake down ([[speedbrake]]), flaps up ([[flapsUp]]). Then follow the line, 15 kt and 8 kt in the turns.</li><li>On the stand the display on the terminal counts down the metres to the mark: walking pace, and brake to a stop ([[brakes]]).</li><li>[[departure]]: the parking brake, then the engines. Stopped anywhere else, it ends the flight there.</li></ul>The taxi in counts for a fifth of the score.` };
 
+// how far a departure goes (the menu's After take-off), from the runway and from the gate. Only the
+// entries a start has are in its list: Safari on an iPhone shows hidden ones.
+const AFTER_TAKEOFF = {
+  runway: [['takeoff', 'end at 3000 ft'], ['whole', 'circuit and landing'], ['gate', 'land, taxi to the gate']],
+  gate: [['takeoff', 'end at 3000 ft'], ['gate', 'land, back to the gate']],
+};
+
 /** A school page as the active control scheme shows it. */
 export function schoolPage(s) {
   const touch = getScheme() === 'touch' ? (s.touch || {}) : {};
@@ -101,7 +108,7 @@ export class UI {
       modeMsg: $('mode-msg'), instructor: $('instructor'), caption: $('gpws-caption'), checklist: $('checklist'),
       stall: $('alert-stall'), config: $('alert-config'), crashFlash: $('crash-flash'), rain: $('rain-overlay'),
     };
-    this.selection = { mode: 'game', scenario: 'clear', start: 'standard' };
+    this.selection = { mode: 'game', scenario: 'clear', start: 'standard', after: 'takeoff' };   // after: a departure's After take-off
     this.schoolIndex = 0;
     this.onStart = null; this.onDemo = null; this.onResume = null; this.onQuit = null; this.onAgain = null; this.onSchoolDone = null;
     this.onChart = null;             // (open) => void: the approach chart's buttons
@@ -145,6 +152,7 @@ export class UI {
       st.appendChild(g);
     }
     document.querySelectorAll('#mode-row .choice').forEach((b) => b.addEventListener('click', () => { this.selection.mode = b.dataset.mode; this.refreshMenu(); }));
+    $('opt-flight').addEventListener('change', (e) => { this.selection.after = e.target.value; });
     this.refreshMenu();
   }
 
@@ -159,12 +167,21 @@ export class UI {
     $('opt-weight-label').classList.toggle('hidden', !ground); $('opt-failure-label').classList.toggle('hidden', !ground); $('opt-flight-label').classList.toggle('hidden', !ground);   // a departure's own choice
     $('opt-proc-label').classList.toggle('hidden', !APPROACH_STARTS[this.selection.start].stand);   // from the gate only
     $('opt-after-label').classList.toggle('hidden', ground);                                     // an arrival's own choice
-    $('opt-flight').options[1].textContent = APPROACH_STARTS[this.selection.start].stand ? 'land, back to the gate' : 'circuit and landing';
+    this.fillAfterTakeoff(APPROACH_STARTS[this.selection.start].stand ? 'gate' : 'runway');
     $('btn-demo').textContent = ground ? 'Watch a departure demo' : 'Watch an autoland demo';
     $('btn-start').textContent = APPROACH_STARTS[this.selection.start].stand ? 'Start at the gate' : ground ? 'Start take-off' : 'Start approach';
   }
 
+  /** The After take-off list for a start, with the pilot's choice kept from one start to the other. */
+  fillAfterTakeoff(from) {
+    const e = $('opt-flight'), list = AFTER_TAKEOFF[from], want = this.selection.after;
+    if (e.dataset.from !== from) { e.dataset.from = from; e.replaceChildren(...list.map(([value, text]) => new Option(text, value))); }
+    // (a circuit from the gate always comes back to it)
+    e.value = list.some(([v]) => v === want) ? want : 'gate';
+  }
+
   getOptions() {
+    const start = APPROACH_STARTS[this.selection.start], after = $('opt-flight').value;
     return {
       mode: this.selection.mode,
       scenarioId: this.selection.mode === 'training' ? 'clear' : this.selection.scenario,
@@ -173,8 +190,8 @@ export class UI {
       night: $('opt-night').checked,
       weightKg: parseInt($('opt-weight').value, 10),
       failure: $('opt-failure').value,
-      wholeFlight: $('opt-flight').value === 'whole',
-      taxiIn: $('opt-after').value === 'gate',
+      wholeFlight: after !== 'takeoff',
+      taxiIn: (start.ground ? after : $('opt-after').value) === 'gate',
       procedures: $('opt-procedures').value === 'full' ? 'full' : 'simple',
       sound: $('opt-sound').checked,
       mouseSensitivity: parseFloat($('opt-mouse').value),

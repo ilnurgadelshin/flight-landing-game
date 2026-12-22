@@ -1195,8 +1195,8 @@ is no threat (this also applies to go-arounds).
 
 ### The whole flight
 
-With **After take-off: circuit and landing** (from the gate: **land, back to the gate**) chosen in
-the menu, a departure's option, the flight
+With **After take-off** set in the menu to **circuit and landing** or **land, taxi to the gate** (from
+the gate there is one choice, **land, back to the gate**), the flight
 does not end at 3,000 ft. The take-off is scored there and kept, and a controller's vectors
 lead round the left-hand circuit the chart draws for the missed approach (`js/circuit.js`):
 heading 180 climbing to 3,000 ft, heading 090 on the downwind 4 nm south of the runway, heading
@@ -1223,9 +1223,9 @@ go-around still possible); the debrief takes that as the right setting.
 
 ### To the gate after landing
 
-A whole flight that started at the gate ends there (`js/taxi-in.js`), and so does an arrival with
-**After landing: taxi to the gate** chosen in the menu. Otherwise an arrival ends where it stops on the
-runway, and so does a whole flight from the runway.
+A whole flight that started at the gate ends there (`js/taxi-in.js`). One from the runway does with
+**After take-off: land, taxi to the gate** chosen in the menu, and an arrival with **After landing:
+taxi to the gate**. Otherwise a flight ends where it stops on the runway.
 
 - **The landing is scored at 30 kt**, as the roll-out ends; the replay stops there too. From here
   the rudder control works the tiller, as on the way out. A landing that failed ends where it stops.

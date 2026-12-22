@@ -166,7 +166,13 @@ console.log('\n[T5] After an arrival, when it is chosen');
   check('the stand is kept free for it, and only when it taxies in', g.ownStand === 3 && rig({ startId: 'short', wholeFlight: false }).g.ownStand === null && rig({ startId: 'runway', wholeFlight: true }).g.ownStand === null);
   const N = arrive({ demo: true, taxiIn: false });
   check('not chosen, an arrival ends on the runway as before', N.g.state === 'finished' && N.g.result.outcome === 'success' && !N.g.result.taxiIn && Math.abs(N.g.sim.state.z) < 20 && !N.g.ctx.arrival);
-  check('a whole flight from the runway still ends there whatever the arrivals\' choice', !rig({ startId: 'runway', wholeFlight: true, taxiIn: true }).g.taxiesIn);
+  check('a flight from the runway: to the gate when it lands and chose to, never after a take-off alone', rig({ startId: 'runway', wholeFlight: true, taxiIn: true }).g.taxiesIn && !rig({ startId: 'runway', wholeFlight: false, taxiIn: true }).g.taxiesIn && !rig({ startId: 'runway', wholeFlight: true }).g.taxiesIn && !rig({ startId: 'gate', wholeFlight: false, taxiIn: true }).g.taxiesIn);
+
+  // from the runway, round the circuit, and to the gate
+  const W = rig({ startId: 'runway', wholeFlight: true, taxiIn: true, demo: true }), wg = W.g; W.fly(2400); const w = wg.result;
+  check('from the runway round the circuit to the gate: the stand free for it, one debrief for the three parts, scored as from the gate', wg.ownStand === 3 && wg.state === 'finished' && w.outcome === 'parked' && w.items.slice(0, 3).map((i) => i.label).join() === 'Take-off,Landing,Taxi to the gate' && w.score === Math.round(0.4 * w.wholeFlight.takeoff.score + 0.4 * w.wholeFlight.landing.score + 0.2 * w.taxiIn.score) && Math.hypot(wg.sim.state.x - 160, wg.sim.state.z - 380) < 1, w && w.headline);
+  const Wb = rig({ startId: 'runway', wholeFlight: true, taxiIn: true, demo: true }); Wb.fly(2400, (x) => x.ctx.arrival && x.ctx.arrival.phase === 'taxi'); Wb.g.action('reposition'); Wb.fly(1);
+  check('repositioned from the taxiway it is lined up on the runway again', Wb.g.ctx.departure.phase === 'lineup' && !Wb.g.ctx.arrival && Math.abs(Wb.g.sim.state.x - 1440) < 2 && !Wb.g.sim.aircraft.tillerAssist && !!Wb.g.departureDemo);
 
   // by hand from the landing on: the autoland hands over at the exit
   const H = arrive({ demo: true }, (x) => !!x.ctx.arrival), hg = H.g, inp = hg.sim.aircraft.input;
