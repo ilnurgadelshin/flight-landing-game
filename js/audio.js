@@ -3,6 +3,9 @@
 // tools/make-voice.py), played through the same Web Audio graph. A phrase without a clip falls
 // back to the browser's speech (speechSynthesis), then to an attention tone.
 //
+// Air traffic control has a channel of its own (radio()), with its own recordings in audio/radio/: a
+// controller never holds up a callout or a warning, and is turned down while one is spoken.
+//
 // The one-shot effects are made to be heard on a phone speaker too, which plays little below
 // ~400 Hz: every impact has a thump for headphones and a chirp, crunch or clank above it.
 //
@@ -25,6 +28,8 @@ export function silentWav() {
 }
 const silentWavUrl = () => URL.createObjectURL(new Blob([silentWav()], { type: 'audio/wav' }));
 
+const RADIO_LEVEL = 0.85;
+
 export class AudioSystem {
   /** @param opts { ios } an iPhone or iPad (js/platform.js isIOS) */
   constructor(opts = {}) {
@@ -34,6 +39,10 @@ export class AudioSystem {
     this.speechPrimed = false;     // an utterance has been spoken from a gesture
     this.clips = new Map();        // phrase -> AudioBuffer (audio/voice/)
     this.clipBase = opts.clipBase || 'audio/voice/';
+    this.radioClips = new Map();   // phrase id -> its MP3 (decoded as it is played: minutes of speech would fill a phone's memory)
+    this.radioBase = 'audio/radio/';
+    this.radioNow = null;          // { id, src } what the radio is playing
+    this.radioEnd = 0;             // when it ends (the context's time)
     this.fallbacks = [];           // phrases that had to use the browser's speech (no clip loaded)
     this.ctx = null;
     this.enabled = true;
@@ -66,6 +75,7 @@ export class AudioSystem {
     for (let i = 0; i < n; i++) { const x = (i / (n - 1) * 2 - 1) * 3, a = Math.abs(x); curve[i] = Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3)); }
     clip.curve = curve;
     this.master.connect(pre); pre.connect(clip); clip.connect(ctx.destination);
+    this.radioBus = ctx.createGain(); this.radioBus.gain.value = RADIO_LEVEL; this.radioBus.connect(this.master);
     const noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -110,6 +120,15 @@ export class AudioSystem {
       fetch(this.clipBase + slug(text) + '.mp3').then((r) => r.arrayBuffer()).then(decode).then((buf) => { this.clips.set(text, buf); }).catch(() => { /* this phrase is spoken by the browser */ }))))
       .then(() => this.clips.size, () => 0);
     return this.clipsReady;
+  }
+
+  /** Fetch the radio's recordings, once, after the callouts' (which matter more). Called on a gesture while the setting is on. */
+  loadRadio() {
+    if (this.radioReady || !this.ctx) return this.radioReady;
+    this.radioReady = Promise.resolve(this.clipsReady).then(() => fetch(this.radioBase + 'phrases.json')).then((r) => r.json())
+      .then((spec) => Promise.all(spec.phrases.map((p) => fetch(`${this.radioBase}${p.id}.mp3`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { this.radioClips.set(p.id, b); }).catch(() => { /* its words are still on the screen */ }))))
+      .then(() => this.radioClips.size, () => 0);
+    return this.radioReady;
   }
 
   /** The sound is playing (not waiting for a gesture, or interrupted by a call on iOS). */
@@ -360,11 +379,39 @@ export class AudioSystem {
     return true;
   }
 
+  /**
+   * A transmission on the radio (js/atc.js), or null: silence. One at a time: one that is still being
+   * said when the next comes is finished first. Without its recording there is a click of the squelch;
+   * the words are on the screen either way.
+   */
+  radio(id) {
+    if (!id) {
+      this.radioWanted = null; this.radioEnd = 0;
+      if (this.radioNow) { try { this.radioNow.src.stop(); } catch (e) { /* ended */ } this.radioNow = null; }
+      return;
+    }
+    const entry = { t: this.time, kind: 'radio', text: id }; this.log.push(entry);
+    if (!this.ctx || !this.enabled) return;
+    const data = this.radioClips.get(id);
+    if (!data) { entry.via = 'tone'; this.noise(0, 0.07, 1500, 0.12); return; }
+    const token = this.radioWanted = {};
+    const play = (buf) => {
+      if (this.radioWanted !== token) return;                          // the flight ended meanwhile, or the next call came
+      const src = this.ctx.createBufferSource(), at = Math.max(this.ctx.currentTime, this.radioEnd ? this.radioEnd + 0.15 : 0);
+      src.buffer = buf; src.connect(this.radioBus); src.start(at);
+      this.radioEnd = at + buf.duration; this.radioNow = { id, src }; entry.via = 'clip';
+      src.onended = () => { if (this.radioNow && this.radioNow.src === src) this.radioNow = null; };
+    };
+    const p = this.ctx.decodeAudioData(data.slice(0), play, () => {}); if (p && p.catch) p.catch(() => {});
+  }
+  /** The flight deck's voice is speaking: the radio waits its turn at a low level. */
+  duckRadio(on) { if (this.radioBus) this.radioBus.gain.setTargetAtTime(on ? RADIO_LEVEL * 0.25 : RADIO_LEVEL, this.ctx.currentTime, on ? 0.03 : 0.2); }
+
   /** Cut off the phrase being spoken (a more urgent one is waiting). */
   stopSpeaking() {
     if (this.clipSource) { try { this.clipSource.onended = null; this.clipSource.stop(); } catch (e) { /* ended */ } this.clipSource = null; }
     if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
-    this.speaking = false;
+    this.speaking = false; this.duckRadio(false);
   }
 
   pumpSpeech() {
@@ -372,7 +419,8 @@ export class AudioSystem {
     const item = this.speechQueue.shift();
     if (this.time - item.t > 4) return this.pumpSpeech();   // stale
     if (!this.enabled) return;
-    const done = () => { this.speaking = false; this.clipSource = null; this.pumpSpeech(); };
+    const done = () => { this.speaking = false; this.clipSource = null; this.duckRadio(false); this.pumpSpeech(); };
+    this.duckRadio(true);
     const clip = this.ctx && this.clips.get(item.text);
     if (clip) {
       // the recorded voice, through Web Audio like every other sound
@@ -397,7 +445,7 @@ export class AudioSystem {
       try { synth.speak(u); } catch (e) { done(); }
     } else {
       // fallback: attention tone
-      item.entry.via = 'tone';
+      item.entry.via = 'tone'; this.duckRadio(false);
       this.tone(item.priority >= 2 ? 900 : 700, 0.12, 'square', 0.1);
     }
   }
