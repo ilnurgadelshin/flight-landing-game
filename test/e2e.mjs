@@ -431,7 +431,7 @@ if (want('depart')) {
     s.start({ mode: 'game', scenarioId: 'clear', startId: 'gate', seed: 5, sound: false, atc: false }); g.action('departure'); out.plain = { towed: !!g.sim.aircraft.tow, sub: !el('radio').classList.contains('hidden') };
     out.errors = s.errors.slice(); g.quitToMenu(); return out;
   });
-  check('Air traffic control is a setting, on at first; its 58 recordings load after the callouts', radio.on === true && radio.off === false && radio.clips === 58 && radio.voices >= 30, `${radio.clips} and ${radio.voices}`);
+  check('Air traffic control is a setting, on at first; its 82 recordings load after the callouts', radio.on === true && radio.off === false && radio.clips === 82 && radio.voices >= 30, `${radio.clips} and ${radio.voices}`);
   check('the tower is heard from its recording, and its words are on the screen with who speaks', radio.first.text === 'takeoff-storm' && radio.first.via === 'clip' && radio.playing === 'takeoff-storm' && radio.sub.shown && radio.sub.who === 'TOWER' && /^Kestrel 421, wind 320\/22 gusting 36, runway 27, cleared for take-off\.$/.test(radio.sub.text) && radio.sub.cls === 'tower', JSON.stringify(radio.sub));
   check('a warning is not held up by it: spoken at once, the radio turned down under it and back up after', radio.duck.speaking && radio.duck.radioStill && radio.duck.during < radio.duck.before * 0.4 && radio.duck.after > radio.duck.before * 0.8, JSON.stringify(radio.duck));
   check('the first officer reads it back, and the end of the flight ends the radio', radio.second === 'takeoff-read' && radio.quit.hidden && !radio.quit.playing, radio.second);
@@ -527,6 +527,26 @@ if (want('depart')) {
   check('the simplified gate start has lit displays and no panel button', !cold.simple.panelButton && cold.simple.pfdLit > 200);
   check('no JavaScript errors with the full procedures', !cold.errors.length, cold.errors.join(' | '));
   check('no JavaScript errors in either departure', !flow.errors.length, flow.errors.join(' | '));
+  // the other aircraft: drawn where the rules have them, their stands without a parked airliner, a
+  // shadow on the ground, lights that blink; heard as one passes; none with the setting off
+  const others = await page.evaluate(async () => {
+    const s = window.__sim, g = s.game, w = s.world, el = (id) => document.getElementById(id), out = { on: s.ui.getOptions().traffic };
+    el('opt-traffic').checked = false; out.off = s.ui.getOptions().traffic; el('opt-traffic').checked = true;
+    await w.loadScenery();
+    const run = (until) => { while (g.time < until && g.state === 'flying') g.update(1 / 30); s.view.update(0.02); }, mesh = (id) => { const j = w.traffic.jets.get(id), a = g.traffic && g.traffic.list.find((x) => x.id === id); return { shown: j.model.visible, shadow: j.shadow.visible, off: a ? Math.hypot(j.model.position.x - a.x, j.model.position.y - a.y, j.model.position.z - a.z) : null, gear: j.gear.visible, under: Math.abs(j.shadow.position.z - (a ? a.z : 0)), y: j.model.position.y }; };
+    const flight = (o) => { s.start(Object.assign({ mode: 'game', scenarioId: 'clear', startId: 'gate', seed: 7, sound: false, demo: true, atc: true, traffic: true }, o)); g.sim.paused = false; };
+    flight(); run(40); out.push = mesh('falcon'); out.tug = !!w.traffic.tug && w.traffic.tug.visible; const stands = () => [0, 1, 2, 3, 4].filter((i) => w.standTaken(i)).join() + (w.parkedAircraft.children.length === 5 && w.parkedAircraft.children.some((c, i) => c.visible === w.standTaken(i)) ? ' (not so)' : ''); out.stands = stands();
+    while (g.state === 'flying' && !(g.traffic.get('osprey') && g.traffic.get('osprey').x < 1440)) g.update(1 / 30); s.view.update(0.02); s.view.update(0.02); out.landing = mesh('osprey'); const { TrafficView } = await import('./js/world/traffic-view.js'); out.loud = TrafficView.loudness(g.traffic.list, s.view.eye);
+    out.blinks = new Set(Array.from({ length: 40 }, () => { w.traffic.update(0.05, g.traffic.list, s.view.eye, 60); return w.traffic.jets.get('osprey').lamps.strobe[0].visible; })).size;
+    const d = g.efis.mode; out.nd = g.ndOpts().traffic.length; out.efis = d;
+    g.quitToMenu(); s.view.update(0.02); out.menu = [...w.traffic.jets.values()].some((j) => j.model.visible);
+    flight({ traffic: false, atc: false }); run(40); out.none = { shown: [...w.traffic.jets.values()].some((j) => j.model.visible || j.shadow.visible), stands: stands() };
+    g.quitToMenu(); return out;
+  });
+  check('the other aircraft are drawn where they are, on their wheels and with a shadow: one pushed back by its tug, one landing in front', [others.push, others.landing].every((m) => m.shown && m.shadow && m.gear && m.off < 0.01 && m.under < 60) && others.tug && others.landing.y < 12, JSON.stringify([others.push, others.landing]));
+  check('their stands and the flight\'s own have no parked airliner', others.stands === '1,3,4' && others.none.stands === '3', others.stands);
+  check('one passing is heard, its strobes blink', others.loud > 0.2 && others.blinks === 2, `${others.loud.toFixed(2)}`);
+  check('the setting is on, and turns them off; the menu has none', others.on === true && others.off === false && !others.none.shown && !others.menu);
 }
 
 // --------------------------------------------------------------------------- failure consequences

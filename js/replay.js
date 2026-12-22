@@ -111,8 +111,19 @@ export class Replay {
     c.lookAt(this.target); c.updateMatrixWorld();
     this.updateSound(dt, a, ground, landed, dist);
     w.drawCockpit = false;
+    w.traffic?.update(dt, this.others(a, b, k), c.position, c.fov);
     w.update(dt, this.game.sim.state, c.position);
     w.render();
+  }
+
+  /** The other aircraft between two of the recording's samples. */
+  others(a, b, k) {
+    if (!a.traffic) return null;
+    return a.traffic.map((p) => {
+      const q = b.traffic && b.traffic.find((o) => o.id === p.id); if (!q) return p;
+      const turn = Math.atan2(Math.sin(q.heading - p.heading), Math.cos(q.heading - p.heading));
+      return Object.assign({}, p, { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, z: p.z + (q.z - p.z) * k, heading: p.heading + turn * k, pitch: p.pitch + (q.pitch - p.pitch) * k });
+    });
   }
 
   /** The aircraft heard from the camera: the recorded engines and roll, fading with distance, and the touchdown. */

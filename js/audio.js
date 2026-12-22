@@ -102,6 +102,7 @@ export class AudioSystem {
     this.rain = noise('highpass', 3000, 0.4, 0);
     this.roll = noise('lowpass', 70, 0.7, 0);
     this.skid = noise('bandpass', 2200, 6, 0);
+    this.passing = noise('lowpass', 420, 0.6, 0);            // another aircraft's engines, through the windows
     if (!context && window.speechSynthesis) {
       const pick = () => {
         const vs = window.speechSynthesis.getVoices();
@@ -218,6 +219,7 @@ export class AudioSystem {
     this.wind.g.gain.setTargetAtTime(0.02 + spd * spd * 0.35 + st.speedbrake * 0.08 + (st.gearDown ? 0.03 : 0) * spd, t, 0.2);
     this.wind.f.frequency.setTargetAtTime(300 + spd * 900, t, 0.2);
     this.rain.g.gain.setTargetAtTime((env.rain || 0) * 0.12, t, 0.5);
+    this.passing.g.gain.setTargetAtTime((env.traffic || 0) * 0.55, t, 0.25);
     const gs = Math.min(1, st.groundSpeed / 70);
     this.roll.g.gain.setTargetAtTime(st.onGround ? 0.05 + gs * (st.surface === 'grass' ? 0.9 : 0.35) : 0, t, 0.1);
     this.roll.f.frequency.setTargetAtTime(st.surface === 'grass' ? 120 : 60 + gs * 40, t, 0.1);

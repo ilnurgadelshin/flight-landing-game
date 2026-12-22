@@ -1071,7 +1071,7 @@ ends to the runway (`js/taxi-route.js`; a training aid, not a real marking). A s
 drives it in a test: 1,690 m in about 290 s at 15 kt on the straights and 8 kt in the turns, never
 off the pavement and within 6 m of the line. Each connector has a runway holding position marking
 76 m from the centreline (two solid lines on the holding side, two dashed on the runway's);
-the airport is quiet, so the clearance to line up comes as the aircraft reaches it. The parallel
+the clearance to line up comes as the aircraft reaches it, unless another aircraft is in the way. The parallel
 taxiway is A and its connectors A1 (west) to A5 (by the 27 threshold); lit signs give the
 location and the runway at each holding point ("A5 | 27") and the direction to each connector
 along taxiway A ("← A5 | A"), and the clearance reads "via A, A5". The tug is
@@ -1277,18 +1277,56 @@ spoken, so it works without sound.
   the next approach; a rejected take-off is reported; an engine failure after V1 is a mayday once
   the aircraft is climbing.
 
-There are four voices: ground, tower, the approach and departure controller, and the first officer,
-whose voice is the one of the flight deck's callouts. Nobody speaks between 80 knots and 500 ft on a
+There are four voices for your own flight: ground, tower, the approach and departure controller, and the first officer,
+whose voice is the one of the flight deck's callouts. The other aircraft's crews have four more. Nobody speaks between 80 knots and 500 ft on a
 take-off that waited for its clearance. The radio has a channel of its own: a callout or a warning is
 never held up by it, and turns it down while it is spoken.
 
-All that can be said is 58 phrases, whole sentences recorded one by one (`audio/radio/`, 845 KB,
+All that can be said is 82 phrases, whole sentences recorded one by one (`audio/radio/`, 1.2 MB,
 loaded after the callouts on the first tap). The winds and headings in them come from the scenarios'
 and the circuit's own data. After changing a phrase, run `node tools/radio-phrases.mjs`, delete its
 clip and run `tools/make-voice.py --radio --missing`; `test/atc.test.mjs` fails while the list, the
 recordings and the code differ. As a check that they can be understood, a speech recogniser (Whisper
-small.en) was given every clip with its radio effect: it heard 98.7 % of the words, and most of the
-rest were its spellings of Westhaven.
+small.en) was given every clip with its radio effect: it heard 98.8 % of the words, and most of the
+rest were its spellings of Westhaven and Merlin.
+
+### Other aircraft
+
+The airport is not yours alone (`js/traffic.js`). Up to four airliners push back, taxi, take off, land
+and park while you fly. **Other aircraft** in the menu's settings turns them off.
+
+- **From the gate,** Falcon 88 leaves the stand next to yours as you push back, taxis ahead and takes
+  off first. As you taxi up behind it, Osprey 315 comes down the approach: you hold short of the
+  runway, it lands about 90 m in front of you, and once it has passed you line up behind it. The
+  take-off clearance comes when it has turned off.
+- **On an approach** Osprey 315 lands about 6 nm ahead of you. You are number two, and cleared to land when it
+  has left the runway. Heron 62 waits at the holding point and takes off once you have vacated.
+- **On a whole flight** both happen: Merlin 74 is the one ahead of you after the circuit.
+- **From the runway** Osprey 315 is just turning off as you wait for the take-off clearance.
+
+What starts each of them is something you do, not a clock, so you meet them whether you are quick or
+slow. They follow the taxiways, the glidepath and the runway on rails, at an airliner's speeds, keep
+their distance on the taxiways and use the runway one at a time. If you are on it when one is on
+short final, it goes around.
+
+**Not waiting has consequences.** Taxiing up too close behind one gives a warning, and a collision ends the
+flight. With an aircraft still on the runway on your short final you are told to go around; landing all the same is
+noted in the debrief. The demos wait and go around as you should.
+
+They are the two airliner models that stand at the terminal, with a shadow on the ground and their
+navigation, strobe, beacon and landing lights, which are what you see of them at night. The
+navigation display shows those in the air as a diamond with the height above or below you in hundreds
+of feet. You hear one passing close, and their calls to the tower while you are on its frequency. The
+replay shows them too. Without air traffic control in the settings they fly just the same, and the message
+line says when to hold short.
+
+`test/traffic.test.mjs` (in `npm test`) flies with them from every start and in every weather: nobody
+comes within 45 m of anybody else, nobody rolls on a runway with someone on it, no approach has to
+be broken off, and the scores are what they are without them. It also does what it should not: enters the runway early, runs into one, lands
+behind one that has stopped on the runway.
+
+Simplifications: they do not react to the wind, they always use the same stands and exit (A2), and
+one that goes around flies away and does not come back.
 
 ### The departure demo
 
@@ -1461,6 +1499,7 @@ a module to what it uses; nothing points back up.
 | `js/input.js`, `js/audio.js`, `js/gpws.js` | Keyboard, mouse yoke and touch input, synthesised sound and the recorded voice, warning system |
 | `audio/voice/`, `audio/radio/`, `tools/make-voice.py`, `tools/radio-phrases.mjs` | The voice callouts and warnings, and the radio (MP3 clips and their phrase lists), and the scripts that record them |
 | `js/atc.js` | Air traffic control: the phrases, who says what when, the clearances |
+| `js/traffic.js`, `js/world/traffic-view.js` | The other aircraft: where they are and what they leave free; how they are drawn, lit and heard |
 | `js/touch.js`, `js/platform.js`, `js/controls.js` | On-screen touch controls; phone support (orientation, full screen, pausing, wake lock, adaptive resolution); the control glossary that words hints for keys, touch or tilt |
 | `js/tilt.js`, `js/haptics.js`, `js/gamepad.js` | Tilt steering from the motion sensor; vibration and controller rumble; game controllers |
 | `manifest.webmanifest`, `icons/`, `tools/make-icons.mjs` | Home-screen app: manifest, icons, and the script that renders the icons |

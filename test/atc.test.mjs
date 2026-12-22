@@ -28,8 +28,8 @@ console.log('\n[A1] The phrases and their recordings');
   check('each has its recording, and there are no others', !missing.length && !extra.length, [...missing, ...extra].join(', '));
   const worst = ids.map((id) => [id, secs(id) - spokenSeconds(id)]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
   check('a recording is as long as the rules take it to be, within a second: the next call does not run into it', Math.abs(worst[1]) < 1, `${worst[0]} ${worst[1].toFixed(2)} s`);
-  check('four speakers, a voice for each', new Set(Object.values(PHRASES).map((p) => p.who)).size === 4 && Object.keys(SPEAKERS).every((w) => spec.voices[w]) && new Set(Object.values(spec.voices)).size === 4);
-  check('every call has the callsign, spoken digit by digit and shown as a number', ids.every((id) => /Kestrel four two one/.test(PHRASES[id].say) && /Kestrel 421/.test(PHRASES[id].show)));
+  check('eight speakers, a voice for each: the controllers, the crew, the four other aircraft', new Set(Object.values(PHRASES).map((p) => p.who)).size === 8 && Object.keys(SPEAKERS).every((w) => spec.voices[w]) && new Set(Object.values(spec.voices)).size === 8);
+  check('every call has the callsign, spoken digit by digit and shown as a number', ids.every((id) => (/Kestrel four two one/.test(PHRASES[id].say) && /Kestrel 421/.test(PHRASES[id].show)) || (/(Falcon eight eight|Osprey three one five|Heron six two|Merlin seven four)/.test(PHRASES[id].say) && /(Falcon 88|Osprey 315|Heron 62|Merlin 74)/.test(PHRASES[id].show))));
   check('nothing spoken has a digit in it, nothing shown is spelled out', ids.every((id) => !/\d/.test(PHRASES[id].say) && !/niner|decimal|Alpha|[|[\]]/.test(PHRASES[id].show)));
   check('the winds are the ones flown', Object.values(SCENARIOS).every((s) => PHRASES[`takeoff-${s.id}`].show.includes(windReport(s).show) && PHRASES[`land-${s.id}`].say.includes(windReport(s).say)), windReport(SCENARIOS.storm).say);
 }

@@ -14,6 +14,7 @@ import { getScheme } from './controls.js';
 import { SCHOOL_STEPS, DEPARTURE_STEPS, DEPARTURE_FROM_RUNWAY, TAXI_IN_STEP } from './ui.js';
 import { PANEL } from './systems.js';
 import { SPEAKERS, spokenSeconds } from './atc.js';
+import { TrafficView } from './world/traffic-view.js';
 
 const CONTROL_SOUNDS = { systemSwitch: 'click', departure: 'click', parkingBrake: 'click', gear: 'gear', flapsDown: 'flaps', flapsUp: 'flaps', speedbrake: 'click', armSpeedbrake: 'click', autobrake: 'click', autothrottle: 'click', toga: 'chime', ndRange: 'click', ndMode: 'click' };
 const ND_PERIOD = 1 / 15;            // s between redraws of the ND view's sharp copy of the display
@@ -65,7 +66,9 @@ export class Presentation {
       ui.setStep('');
       // a flight's own stand, left or taxied to, is free of the parked airliner that otherwise stands there
       world.freeStand = game.ownStand;
-      world.parkedAircraft?.children.forEach((stand, i) => { stand.visible = i !== world.freeStand; });
+      world.trafficStands = game.traffic ? game.traffic.emptyStands : [];
+      world.parkedAircraft?.children.forEach((stand, i) => { stand.visible = !world.standTaken(i); });
+      if (world.sun.castShadow) world.sun.shadow.needsUpdate = true;
       world.taxiGuidance?.reset(world.freeStand === null || !!game.sim.start.stand);
     });
     on('state', ({ state: s, prev }) => {
@@ -278,5 +281,8 @@ export class Presentation {
   }
 
   /** Per frame, after the view: engine, wind, rain and rolling sounds. */
-  sound(frameDt) { this.audio.update(frameDt, this.game.sim.state, { rain: this.raining ? 1 : 0 }); }
+  sound(frameDt) {
+    const g = this.game, near = g.traffic && g.state === 'flying' ? TrafficView.loudness(g.traffic.list, this.view.eye) : 0;
+    this.audio.update(frameDt, g.sim.state, { rain: this.raining ? 1 : 0, traffic: near });
+  }
 }

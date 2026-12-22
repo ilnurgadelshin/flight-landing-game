@@ -10,7 +10,7 @@
 // ndModel() is pure (state and settings in, shapes in the 512 px canvas out; test/nav.test.mjs);
 // drawND() paints them. The flight deck's ND and the ND view's sharp copy over it (js/view.js) draw
 // the same model.
-import { RUNWAY, NM, KTS, DEG } from './config.js';
+import { RUNWAY, NM, KTS, DEG, FT } from './config.js';
 import { AIRPORT, ILS27, FIXES, onCentreline, missedPath } from './nav.js';
 
 export const ND_RANGES = [5, 10, 20, 40, 80, 160];
@@ -95,6 +95,10 @@ export function ndModel(st, efis, opts = {}) {
     m.glide = ils.gsValid ? { dots: Math.max(-2.5, Math.min(2.5, -ils.gsDev / 0.35)) } : null;
     m.ilsText = [`${ILS27.ident} ${ILS27.freq}`, `CRS ${ILS27.courseDeg}`, ils.locValid ? `DME ${ils.dmeNm.toFixed(1)}` : 'DME ---'];
   }
+  // the other aircraft in the air, as the traffic collision avoidance system shows them: a diamond, the
+  // height above or below in hundreds of feet, an arrow when it climbs or descends
+  m.traffic = (opts.traffic || []).map((t) => Object.assign(toScreen(t.x, t.z), { rel: Math.round((t.y - st.agl) / FT / 100), trend: Math.abs(t.vs) < 2.5 ? 0 : Math.sign(t.vs), near: Math.hypot(t.x - st.x, t.z - st.z) < 6 * NM }))
+    .filter((t) => Math.hypot(t.x - geo.cx, t.y - geo.cy) < geo.r);
   // the offset from the centreline on the final approach (localizer received, within 2 nm of it)
   m.offset = st.ils.locValid && Math.abs(st.ils.lateral) < 2 * NM && -st.ils.along > -RUNWAY.length ? st.ils.lateral : null;
   return m;
@@ -157,6 +161,11 @@ export function drawND(g, m) {
   if (m.hdgLine && m.hdgBug !== null) {
     const a = m.hdgBug * DEG; g.strokeStyle = MAGENTA; g.lineWidth = 2; g.setLineDash([8, 8]);
     g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.sin(a) * r, cy - Math.cos(a) * r); g.stroke(); g.setLineDash([]);
+  }
+  for (const t of m.traffic) {
+    g.strokeStyle = g.fillStyle = CYAN; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(t.x, t.y - 9); g.lineTo(t.x + 7, t.y); g.lineTo(t.x, t.y + 9); g.lineTo(t.x - 7, t.y); g.closePath(); if (t.near) g.fill(); else g.stroke();
+    g.font = FONT_S; g.textAlign = 'center'; g.fillText(`${t.rel < 0 ? '-' : '+'}${String(Math.abs(t.rel)).padStart(2, '0')}${t.trend > 0 ? '↑' : t.trend < 0 ? '↓' : ''}`, t.x, t.y + (t.rel < 0 ? 26 : -16));
   }
   g.restore();
   // heading bug on the rose

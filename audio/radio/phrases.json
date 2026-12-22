@@ -3,7 +3,11 @@
   "crew": "am_michael",
   "ground": "am_fenrir",
   "tower": "af_sarah",
-  "approach": "am_puck"
+  "approach": "am_puck",
+  "falcon": "bm_george",
+  "osprey": "af_bella",
+  "heron": "am_eric",
+  "merlin": "bf_emma"
  },
  "speed": 1.12,
  "phrases": [
@@ -121,6 +125,126 @@
    "id": "stopping-ok",
    "who": "tower",
    "say": "Kestrel four two one, roger. Do you require assistance?"
+  },
+  {
+   "id": "taxi-behind",
+   "who": "ground",
+   "say": "Kestrel four two one, follow the Airbus ahead, taxi to holding point Alpha five, runway two seven, via Alpha."
+  },
+  {
+   "id": "taxi-behind-read",
+   "who": "crew",
+   "say": "Behind the Airbus, holding point Alpha five, runway two seven, via Alpha, Kestrel four two one."
+  },
+  {
+   "id": "hold-final",
+   "who": "tower",
+   "say": "Kestrel four two one, hold short of runway two seven, traffic is landing."
+  },
+  {
+   "id": "hold-ahead",
+   "who": "tower",
+   "say": "Kestrel four two one, hold short of runway two seven, one departure ahead."
+  },
+  {
+   "id": "hold-read",
+   "who": "crew",
+   "say": "Holding short, runway two seven, Kestrel four two one."
+  },
+  {
+   "id": "continue",
+   "who": "tower",
+   "say": "Kestrel four two one, continue approach, number two. Traffic ahead is landing."
+  },
+  {
+   "id": "continue-read",
+   "who": "crew",
+   "say": "Continue approach, number two, Kestrel four two one."
+  },
+  {
+   "id": "order-around",
+   "who": "tower",
+   "say": "Kestrel four two one, go around. I say again, go around. Traffic on the runway."
+  },
+  {
+   "id": "falcon-takeoff",
+   "who": "tower",
+   "say": "Falcon eight eight, runway two seven, cleared for take-off."
+  },
+  {
+   "id": "falcon-takeoff-read",
+   "who": "falcon",
+   "say": "Cleared for take-off, runway two seven, Falcon eight eight."
+  },
+  {
+   "id": "osprey-land",
+   "who": "tower",
+   "say": "Osprey three one five, runway two seven, cleared to land."
+  },
+  {
+   "id": "osprey-land-read",
+   "who": "osprey",
+   "say": "Cleared to land, runway two seven, Osprey three one five."
+  },
+  {
+   "id": "osprey-exit",
+   "who": "tower",
+   "say": "Osprey three one five, vacate left at Alpha two, contact Ground, one two one decimal seven."
+  },
+  {
+   "id": "osprey-exit-read",
+   "who": "osprey",
+   "say": "Left at Alpha two, one two one decimal seven, Osprey three one five."
+  },
+  {
+   "id": "osprey-around",
+   "who": "tower",
+   "say": "Osprey three one five, go around, the runway is not clear."
+  },
+  {
+   "id": "osprey-around-read",
+   "who": "osprey",
+   "say": "Going around, Osprey three one five."
+  },
+  {
+   "id": "heron-takeoff",
+   "who": "tower",
+   "say": "Heron six two, runway two seven, cleared for take-off."
+  },
+  {
+   "id": "heron-takeoff-read",
+   "who": "heron",
+   "say": "Cleared for take-off, runway two seven, Heron six two."
+  },
+  {
+   "id": "merlin-land",
+   "who": "tower",
+   "say": "Merlin seven four, runway two seven, cleared to land."
+  },
+  {
+   "id": "merlin-land-read",
+   "who": "merlin",
+   "say": "Cleared to land, runway two seven, Merlin seven four."
+  },
+  {
+   "id": "merlin-exit",
+   "who": "tower",
+   "say": "Merlin seven four, vacate left at Alpha two, contact Ground, one two one decimal seven."
+  },
+  {
+   "id": "merlin-exit-read",
+   "who": "merlin",
+   "say": "Left at Alpha two, one two one decimal seven, Merlin seven four."
+  },
+  {
+   "id": "merlin-around",
+   "who": "tower",
+   "say": "Merlin seven four, go around, the runway is not clear."
+  },
+  {
+   "id": "merlin-around-read",
+   "who": "merlin",
+   "say": "Going around, Merlin seven four."
   },
   {
    "id": "to-departure",

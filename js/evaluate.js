@@ -38,8 +38,10 @@ export function evaluateLanding(ac, ctx = {}) {
   const tdOffSide = !td.onRunway && Math.abs(td.lateralOffset) > halfW && td.distFromThreshold >= -20;
   const tdShort = td.distFromThreshold < -20 && !td.onRunway;
   const nowOffSide = st.onGround && Math.abs(st.z) > halfW + 1 && Math.abs(st.x) <= RUNWAY.length / 2 + 60;
-  const destroyedNote = dmg.destroyed ? (dmg.notes.find((n) => /destroyed|impact|cartwheel|terrain/i.test(n)) || dmg.notes[dmg.notes.length - 1]) : '';
-  if (tdShort) {
+  const destroyedNote = dmg.destroyed ? (dmg.notes.find((n) => /destroyed|impact|cartwheel|terrain|collision/i.test(n)) || dmg.notes[dmg.notes.length - 1]) : '';
+  if (dmg.collision) {
+    outcome = OUTCOME.CRASH; headline = destroyedNote;
+  } else if (tdShort) {
     outcome = OUTCOME.UNDERSHOOT; headline = `Landed ${(-td.distFromThreshold).toFixed(0)} m short of the runway`;
   } else if (tdOffSide) {
     outcome = OUTCOME.MISSED; headline = `Missed the runway — touched down ${Math.abs(td.lateralOffset).toFixed(0)} m ${td.lateralOffset > 0 ? 'right' : 'left'} of the centreline`;

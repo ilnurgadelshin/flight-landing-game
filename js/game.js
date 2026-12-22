@@ -28,7 +28,8 @@ import { Pushback } from './pushback.js';
 import { TakeoffMonitor, evaluateTakeoff, wholeFlightResult, takeoffTrim, cleanSpeed, configProblems, TAKEOFF } from './takeoff.js';
 import { DeparturePilot } from './departure-pilot.js';
 import { ArrivalPilot } from './arrival-pilot.js';
-import { Atc } from './atc.js';
+import { Atc, ATC } from './atc.js';
+import { Traffic, TRAFFIC } from './traffic.js';
 import { TaxiIn, evaluateTaxiIn, arrivalResult, TAXI_IN, TAXI_IN_STAND } from './taxi-in.js';
 import { Autopilot } from './autopilot.js';
 import { pastHoldingPoint } from './taxi-route.js';
@@ -100,7 +101,8 @@ export class Game {
     this.replayWait = 0.1;
     const st = this.sim.state;
     this.replay.push({ t: this.time, x: st.x, y: st.y, z: st.z, q: [st.quat[0], st.quat[1], st.quat[2], st.quat[3]], ground: !!st.onGround,
-      n1: (st.n1[0] + st.n1[1]) / 2, reverser: st.reverser, speed: st.groundSpeed });   // for the replay's sound
+      n1: (st.n1[0] + st.n1[1]) / 2, reverser: st.reverser, speed: st.groundSpeed,   // for the replay's sound
+      traffic: this.traffic ? this.traffic.snapshot() : null });
     if (this.replay.length > 600) this.replay.shift();
   }
   mark(type, text = '') {
@@ -118,7 +120,7 @@ export class Game {
    */
   ndOpts() {
     const ap = this.demoAp, mcp = ap ? ap.mcp : null, fma = ap ? ap.fma : null;
-    return { hdgBug: mcp ? mcp.hdg : this.ctx.circuit ? this.ctx.circuit.hdg : RUNWAY.headingDeg, hdgSel: !!fma && fma.roll === 'HDG SEL', circuit: this.inCircuit() };
+    return { hdgBug: mcp ? mcp.hdg : this.ctx.circuit ? this.ctx.circuit.hdg : RUNWAY.headingDeg, hdgSel: !!fma && fma.roll === 'HDG SEL', circuit: this.inCircuit(), traffic: this.traffic ? this.traffic.airborne : null };
   }
   /** A go-around and its circuit are under way (the display's and the debrief map's sense). */
   inCircuit() { const ap = this.demoAp; return ap ? ap.phase === 'goaround' || ap.phase === 'missed' : this.ctx.gaMode || !!this.ctx.circuit; }
@@ -144,8 +146,15 @@ export class Game {
   crew() {
     return { departure: () => this.ctx.departure, arrival: () => this.ctx.arrival || null, takeoff: () => this.takeoff, systems: () => this.systems,
       step: () => this.departureStep(), set: (id, to) => this.setSystemSwitch(id, to),
-      cleared: (what) => !this.atc || this.atc.cleared[what],
+      cleared: (what) => this.mayGo(what),
+      gap: () => (this.traffic ? this.traffic.gap(this.sim.state) : Infinity),
       control: (name, value) => { this.emit('control', { name, value }); this.log('demo', `${name} ${value}`); } };
+  }
+  /** Cleared for the taxi, the runway or the take-off: by the controllers, or without them when nobody is in the way. */
+  mayGo(what) {
+    const T = this.traffic;
+    if (this.atc) return this.atc.cleared[what];
+    return !T || { push: true, taxi: !T.blocksTaxi, lineup: !T.holdFor, takeoff: T.canTakeOff, land: T.canLand }[what];
   }
   engageDeparturePilot() { return this.controls.engagePilot(new DeparturePilot(this.sim.aircraft, this.crew())); }
   /** Put the autoland in command without announcing a demo (tests, automation). */
@@ -407,6 +416,8 @@ export class Game {
   /** Air traffic control for this flight (the menu's setting; opts.atc), from its beginning. Null without it: nothing is waited for. */
   newAtc() {
     this.atc = this.opts.atc ? new Atc({ scenarioId: this.opts.scenarioId, start: this.sim.start }) : null;
+    // the other aircraft (the menu's setting; opts.traffic): js/traffic.js
+    this.traffic = this.opts.traffic ? new Traffic({ start: this.sim.start, whole: !!this.opts.wholeFlight, radio: !!this.atc }) : null;
     this.emit('radio', { id: null });                       // nobody is speaking
   }
 
@@ -421,7 +432,7 @@ export class Game {
     const c = this.ctx, ap = this.demoAp, st = this.sim.state, d = c.departure;
     // (a go-around is over for the controllers once the aircraft is back on a long final)
     const goingAround = c.gaMode && (ap && !ap.ground ? ap.phase === 'goaround' || ap.phase === 'missed' : !(c.gaTimer > 60 && st.vs < 0));
-    for (const e of this.atc.update(dt, { st, departure: d, takeoff: this.takeoff, leg: this.circuitLeg(), goingAround, arrival: c.arrival || null })) {
+    for (const e of this.atc.update(dt, { st, departure: d, takeoff: this.takeoff, leg: this.circuitLeg(), goingAround, arrival: c.arrival || null, traffic: this.traffic })) {
       if (e.type === 'said') { this.emit('radio', { id: e.id, who: e.who, show: e.show }); this.log('radio', `${e.who}: ${e.show}`); continue; }
       this.log('radio', `cleared: ${e.what}`);
       if (e.what === 'push' && d.phase === 'gate') this.startPushback();
@@ -430,6 +441,37 @@ export class Game {
       else if (e.what === 'takeoff' && this.takeoff && !this.takeoff.started) { if (d.phase === 'lineup') this.departurePrompt(); else this.message(this.takeoffBrief(this.briefed), 'ga'); }
       else if (e.what === 'land' && !ap) this.message('RUNWAY 27, CLEARED TO LAND', 'ga', 5);
     }
+  }
+
+  /** One step of the other aircraft, and what the player has to know of them. */
+  trafficStep(dt) {
+    const c = this.ctx, st = this.sim.state, d = c.departure, T = this.traffic, ap = this.demoAp;
+    const calls = T.update(dt, { st, departure: d, leg: this.circuitLeg(), arrival: c.arrival || null });
+    if (this.atc) for (const ids of calls) this.atc.overhear(ids);
+    const near = T.hit(st);
+    if (near && !this.sim.aircraft.damage.destroyed) { this.sim.aircraft.damage.collision = true; this.sim.aircraft.destroy('Collision with another aircraft'); return; }
+    // at the holding point: why it waits, and without a tower to say so, that it need not any longer
+    if (d && d.phase === 'taxi' && !d.holdPassed && st.x > ATC.readyX && st.z < 160 && !(this.atc && this.atc.cleared.lineup)) {
+      const why = T.holdFor;
+      if (why !== (d.holdFor || '')) {
+        d.holdFor = why;
+        if (why) { this.message(`HOLD SHORT OF RUNWAY 27 — ${why === 'final' ? 'an aircraft is landing' : 'the aircraft ahead takes off first'}`, 'ga'); this.log('traffic', `hold short: ${why}`); }
+        else if (!this.atc) { this.message('RUNWAY 27 — CLEARED TO LINE UP AND TAKE OFF', 'ga', 6); d.told = true; }
+      }
+    }
+    // taxiing up behind one
+    c.gapQuiet = Math.max(0, (c.gapQuiet || 0) - dt);
+    if (st.onGround && !ap && st.groundSpeed > 2.5 && Math.abs(st.z) > 45 && !c.gapQuiet && T.gap(st) < TRAFFIC.spacingM + 6 * st.groundSpeed - 15) { c.gapQuiet = 15; this.message('AIRCRAFT AHEAD — slow down', 'warn', 4); }
+    // short final, and the runway is not free
+    const nm = st.distToThreshold / NM, landing = !st.onGround && nm > 0 && nm < 0.6 && st.vs < 0 && !c.gaMode && Math.abs(st.lateralOffset) < 300;
+    if (landing && !c.toldAround && !T.canLand) {
+      c.toldAround = true; this.log('traffic', 'the runway is not free: go around');
+      if (ap && ap.canGoAround) ap.goAround('an aircraft is on the runway');
+      else this.message('GO AROUND — an aircraft is on the runway', 'warn', 8);
+    }
+    if (c.toldAround && (c.gaMode || st.agl > 250)) c.toldAround = false;
+    // (the runway may have become free in the last seconds: then there is nothing to say)
+    if (c.toldAround && st.onGround) { c.toldAround = false; if (!T.canLand) c.landedOnBusy = true; }
   }
 
   // ------------------------------------------------------------------ departure
@@ -905,12 +947,14 @@ export class Game {
       if (c.circuit.done) c.circuit = null;
     }
     // the holding point: the tower's clearance came on the way to it; without the radio it comes here,
-    // this airport being quiet
+    // unless one of the other aircraft is in the way (trafficStep)
     if (c.departure && c.departure.phase === 'taxi' && !c.departure.holdPassed && st.onGround && pastHoldingPoint(st.x, st.z)) {
       c.departure.holdPassed = true; this.log('departure', 'passed the holding point');
-      if (!this.atc) this.message('RUNWAY 27 — CLEARED TO LINE UP AND TAKE OFF', 'ga', 6);
+      if (!this.atc && this.traffic && this.traffic.holdFor) { c.departure.incursion = true; this.message('HOLD SHORT OF RUNWAY 27 — it is not free', 'warn', 6); this.log('departure', 'on to the runway while it was not free'); }
+      else if (!this.atc) { if (!c.departure.told) this.message('RUNWAY 27 — CLEARED TO LINE UP AND TAKE OFF', 'ga', 6); }
       else if (!this.atc.cleared.lineup) { c.departure.incursion = true; this.message(this.atc.missing('lineup'), 'warn', 6); this.log('departure', 'on to the runway without a clearance'); }
     }
+    if (this.traffic && !c.finished && this.state === 'flying') this.trafficStep(dt);
     if (this.atc && !c.finished) {
       // take-off thrust before the clearance: the take-off is flown, and the debrief has a word on it
       if (this.takeoff && this.takeoff.started && !c.rollSeen) { c.rollSeen = true; if (!this.atc.cleared.takeoff) { c.departure.uncleared = true; this.message(this.atc.missing('takeoff'), 'warn', 4); this.log('departure', 'took off without a clearance'); } }
@@ -960,7 +1004,8 @@ export class Game {
       res = this.takeoffResult ? wholeFlightResult(this.takeoffResult, c.landing, taxi) : arrivalResult(c.landing, taxi);
     } else if (this.takeoffResult) res = wholeFlightResult(this.takeoffResult, res);
     const dep = c.departure;
-    if (dep && (dep.incursion || dep.uncleared)) res.notes = [...res.notes, dep.uncleared ? 'The take-off roll began without the take-off clearance.' : 'Taxied on to the runway without a clearance.'];
+    if (dep && (dep.incursion || dep.uncleared)) res.notes = [...res.notes, dep.uncleared ? 'The take-off roll began without the take-off clearance.' : this.atc ? 'Taxied on to the runway without a clearance.' : 'Taxied on to the runway while it was not free.'];
+    if (c.landedOnBusy) res.notes = [...res.notes, 'Landed while another aircraft was on the runway: a go-around was called for.'];
     this.result = res;
     this.path.wait = 0; this.recordPath(0);
     if (!(c.arrival && c.arrival.rec.parked)) this.mark(this.sim.aircraft.damage.destroyed ? 'crash' : (this.sim.state.onGround ? 'stop' : 'end'), res.outcome);
