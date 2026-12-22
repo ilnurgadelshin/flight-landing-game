@@ -19,7 +19,7 @@ the tint of the trees differ.*
 | 4. The land and the sky | Woods, runway 09's villages, cars, clouds, sharper ground | 2 to 3 hours | not started |
 | 5. The frame around it | The flight deck's light, readouts, an opening | 1 to 2 hours | not started |
 
-The times are guesses for Claude's own work, 8 to 12 hours in all, without the player's checks in between.
+The times are guesses for Claude's own work, 8 to 13 hours in all, without the player's checks in between.
 Each milestone is looked at on the player's device before the next one starts.
 
 **Wanted before step 1:** how much a real phone can draw. Open
