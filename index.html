@@ -90,7 +90,7 @@
   <div id="menu" class="overlay">
     <div class="panel menu-panel">
       <h1>BOEING 737-800 <span>FLIGHT SIMULATOR</span></h1>
-      <p class="sub">Westhaven International, runway 27. Push back from the gate, take off, fly the approach and land.</p>
+      <p class="sub">Westhaven International. Push back from the gate, take off, fly the approach and land.</p>
 
       <div class="menu-section" id="start-section">
         <h2>What to fly</h2>
@@ -106,7 +106,7 @@
       </div>
 
       <div class="menu-section" id="scenario-section">
-        <h2>Weather <label class="h2-opt"><input type="checkbox" id="opt-night" /> Night</label></h2>
+        <h2>Weather <span class="h2-opts"><label class="h2-opt">Runway <select id="opt-runway"><option value="wind">by the wind</option><option value="27">27</option><option value="09">09</option></select></label> <label class="h2-opt"><input type="checkbox" id="opt-night" /> Night</label></span></h2>
         <div class="choice-row" id="scenario-row"></div>
       </div>
 
@@ -212,7 +212,7 @@
       <div id="sys-body"><div id="sys-groups"></div><div id="sys-side"><div id="sys-gauges"></div><div id="sys-lists"></div></div></div>
     </div>
   </div>
-  <div id="chart" class="hidden" role="dialog" aria-label="Approach chart, ILS runway 27">
+  <div id="chart" class="hidden" role="dialog" aria-label="Approach chart">
     <div id="chart-scroll"><canvas id="chart-canvas" width="1200" height="800"></canvas></div>
     <button id="chart-close" aria-label="Close the chart">✕</button>
   </div>

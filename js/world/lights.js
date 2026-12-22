@@ -110,9 +110,12 @@ export class AirfieldLights {
 
   build() {
     const L = RUNWAY.length, halfL = L / 2, halfW = RUNWAY.width / 2;
-    const thr = RUNWAY.thresholdX;      // +x end = threshold of 27 (aircraft lands toward -x)
+    // (the runway's own lights are built as for runway 27, landing toward -x, and turn with the runway in
+    // use: useRunway below)
+    const thr = L / 2;
+    this.dir = 1; this.turning = this.entries.length;
     const y = 0.35;
-    // ---- approach lighting system (ALSF-2) for runway 27, extending +x from the threshold
+    // ---- approach lighting system (ALSF-2), extending from the threshold
     for (let d = 30; d <= 900; d += 30) {
       const x = thr + d;
       // centreline barrette: 5 lights, 1 m apart
@@ -129,7 +132,7 @@ export class AirfieldLights {
     for (let z = -halfW; z <= halfW; z += 3) this.add(thr, y, z, 'green', 1.1);
     for (let z = halfW + 3; z <= halfW + 12; z += 3) { this.add(thr, y, z, 'green', 1.0); this.add(thr, y, -z, 'green', 1.0); }
     this.add(thr - 2, y + 0.8, halfW + 14, 'white', 2.2, 'reil'); this.add(thr - 2, y + 0.8, -halfW - 14, 'white', 2.2, 'reil');
-    // ---- runway end (09 end, x = -halfL) shows red to a landing 27 aircraft
+    // ---- the runway's far end shows red to a landing aircraft
     for (let z = -halfW; z <= halfW; z += 3) this.add(-halfL, y, z, 'red', 1.1);
     // ---- edge lights every 60 m; amber for the last 600 m
     for (let x = -halfL + 30; x < halfL; x += 60) {
@@ -148,11 +151,12 @@ export class AirfieldLights {
     for (let d = 30; d <= 900; d += 30) {
       for (let i = 0; i < 3; i++) { this.add(thr - d, y - 0.1, 11 + i * 1.5, 'white', 0.75); this.add(thr - d, y - 0.1, -11 - i * 1.5, 'white', 0.75); }
     }
-    // ---- PAPI: 4 units on the left of 27 (left = +z when flying -x), 320 m from the threshold, 9 m spacing
+    // ---- PAPI: 4 units on the left (+z when flying -x), 320 m from the threshold, 9 m spacing
     this.papi = [];
     const papiX = thr - RUNWAY.papiDistance;
     for (let i = 0; i < 4; i++) this.papi.push(this.add(papiX, 0.9, RUNWAY.papiOffset + i * 9, 'white', 3.4, 'papi'));
     this.papiAngles = [3.5, 3.1667, 2.8333, 2.5]; // nearest the runway first
+    this.turned = this.entries.length;
     // ---- taxiway: blue edge lights along the parallel taxiway (z = 120..150) and connectors, green centreline
     for (let x = -halfL; x <= halfL; x += 50) { this.add(x, y, 118, 'blue', 0.7); this.add(x, y, 152, 'blue', 0.7); this.add(x + 25, y - 0.1, 135, 'green', 0.5); }
     for (const cx of [-1450, -700, 0, 700, 1450]) {
@@ -191,6 +195,17 @@ export class AirfieldLights {
     this.points.frustumCulled = false;
     this.points.renderOrder = 5;
     this.scene.add(this.points);
+  }
+
+  /**
+   * The runway in use (its `dir`, js/config.js): its approach lights, PAPI, touchdown zone and the colours
+   * towards its far end are lit, as a tower switches them. 09's are 27's turned by 180° about the centre.
+   */
+  useRunway(dir) {
+    if (dir === this.dir) return;
+    this.dir = dir; const at = this.points.geometry.getAttribute('position');
+    for (let i = this.turning; i < this.turned; i++) { const e = this.entries[i]; e.x = -e.x; e.z = -e.z; at.setXYZ(i, e.x, e.y, e.z); }
+    at.needsUpdate = true;
   }
 
   setColor(i, c) { this.colAttr.setXYZ(i, c[0], c[1], c[2]); }
@@ -237,7 +252,7 @@ export class AirfieldLights {
         const dx = eye.x - e.x, dz = eye.z - e.z, dy = eye.y - e.y;
         const horiz = Math.hypot(dx, dz);
         const ang = Math.atan2(dy, Math.max(horiz, 1)) / DEG;
-        const azimuth = Math.atan2(Math.abs(dz), dx) / DEG;
+        const azimuth = Math.atan2(Math.abs(dz), this.dir * dx) / DEG;
         // FAA AC 150/5345-28H §3.2.1: full red-to-white width is at most
         // 3 arcminutes at beam centre and 5 at the edges.
         const halfWidth = THREE.MathUtils.lerp(3, 5, Math.min(azimuth / 10, 1)) / 120;

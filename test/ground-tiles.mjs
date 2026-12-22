@@ -11,7 +11,8 @@ try{
   for(const tier of ['high','low']){
     const page=await browser.newPage({viewport:{width:320,height:200}}),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')errors.push(m.text());});
+    page.on('console',m=>{if((m.type()==='error'||m.type()==='warning')&&!/GPU stall due to ReadPixels/.test(m.text()))errors.push(m.text());   // (its own reading back)
+   });
     await page.goto(url+'/?quality='+tier);await page.waitForFunction(()=>window.__sim,null,{timeout:scaledTimeout(120000)});
     await completeScenery(page);
     const r=await page.evaluate(async()=>{

@@ -1,5 +1,5 @@
 {
-  "license": "Public domain \u2014 USDA NAIP / USGS",
+  "license": "Public domain — USDA NAIP / USGS",
   "origin": [
     -77.615,
     40.828
@@ -9,6 +9,7 @@
   "tiles": [
     {
       "id": "1_-1",
+      "runway": "27",
       "center": [
         1500,
         -500
@@ -18,6 +19,7 @@
     },
     {
       "id": "1_0",
+      "runway": "27",
       "center": [
         1500,
         500
@@ -27,6 +29,7 @@
     },
     {
       "id": "2_-1",
+      "runway": "27",
       "center": [
         2500,
         -500
@@ -36,6 +39,7 @@
     },
     {
       "id": "2_0",
+      "runway": "27",
       "center": [
         2500,
         500
@@ -45,6 +49,7 @@
     },
     {
       "id": "3_-1",
+      "runway": "27",
       "center": [
         3500,
         -500
@@ -54,6 +59,7 @@
     },
     {
       "id": "3_0",
+      "runway": "27",
       "center": [
         3500,
         500
@@ -63,6 +69,7 @@
     },
     {
       "id": "4_-1",
+      "runway": "27",
       "center": [
         4500,
         -500
@@ -72,6 +79,7 @@
     },
     {
       "id": "4_0",
+      "runway": "27",
       "center": [
         4500,
         500
@@ -81,6 +89,7 @@
     },
     {
       "id": "5_-1",
+      "runway": "27",
       "center": [
         5500,
         -500
@@ -90,6 +99,7 @@
     },
     {
       "id": "5_0",
+      "runway": "27",
       "center": [
         5500,
         500
@@ -99,6 +109,7 @@
     },
     {
       "id": "6_-1",
+      "runway": "27",
       "center": [
         6500,
         -500
@@ -108,6 +119,7 @@
     },
     {
       "id": "6_0",
+      "runway": "27",
       "center": [
         6500,
         500
@@ -117,6 +129,7 @@
     },
     {
       "id": "7_-1",
+      "runway": "27",
       "center": [
         7500,
         -500
@@ -126,6 +139,7 @@
     },
     {
       "id": "7_0",
+      "runway": "27",
       "center": [
         7500,
         500
@@ -135,6 +149,7 @@
     },
     {
       "id": "8_-1",
+      "runway": "27",
       "center": [
         8500,
         -500
@@ -144,6 +159,7 @@
     },
     {
       "id": "8_0",
+      "runway": "27",
       "center": [
         8500,
         500
@@ -153,6 +169,7 @@
     },
     {
       "id": "9_-1",
+      "runway": "27",
       "center": [
         9500,
         -500
@@ -162,12 +179,193 @@
     },
     {
       "id": "9_0",
+      "runway": "27",
       "center": [
         9500,
         500
       ],
       "side": 1032,
       "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8628189.291027196%2C4985661.994645915%2C-8626825.430555992%2C4987025.855117119&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A+%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-2_-1",
+      "runway": "09",
+      "center": [
+        -1500,
+        -500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8642726.563491583%2C4986983.5648699505%2C-8641362.703020379%2C4988347.425341154&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-2_0",
+      "runway": "09",
+      "center": [
+        -1500,
+        500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8642726.563491583%2C4985661.994645915%2C-8641362.703020379%2C4987025.855117119&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-3_-1",
+      "runway": "09",
+      "center": [
+        -2500,
+        -500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8644048.133715617%2C4986983.5648699505%2C-8642684.273244413%2C4988347.425341154&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-3_0",
+      "runway": "09",
+      "center": [
+        -2500,
+        500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8644048.133715617%2C4985661.994645915%2C-8642684.273244413%2C4987025.855117119&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-4_-1",
+      "runway": "09",
+      "center": [
+        -3500,
+        -500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8645369.703939652%2C4986983.5648699505%2C-8644005.843468448%2C4988347.425341154&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-4_0",
+      "runway": "09",
+      "center": [
+        -3500,
+        500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8645369.703939652%2C4985661.994645915%2C-8644005.843468448%2C4987025.855117119&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-5_-1",
+      "runway": "09",
+      "center": [
+        -4500,
+        -500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8646691.274163688%2C4986983.5648699505%2C-8645327.413692484%2C4988347.425341154&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-5_0",
+      "runway": "09",
+      "center": [
+        -4500,
+        500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8646691.274163688%2C4985661.994645915%2C-8645327.413692484%2C4987025.855117119&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-6_-1",
+      "runway": "09",
+      "center": [
+        -5500,
+        -500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8648012.844387723%2C4986983.5648699505%2C-8646648.98391652%2C4988347.425341154&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-6_0",
+      "runway": "09",
+      "center": [
+        -5500,
+        500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8648012.844387723%2C4985661.994645915%2C-8646648.98391652%2C4987025.855117119&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-7_-1",
+      "runway": "09",
+      "center": [
+        -6500,
+        -500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8649334.414611759%2C4986983.5648699505%2C-8647970.554140553%2C4988347.425341154&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-7_0",
+      "runway": "09",
+      "center": [
+        -6500,
+        500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8649334.414611759%2C4985661.994645915%2C-8647970.554140553%2C4987025.855117119&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-8_-1",
+      "runway": "09",
+      "center": [
+        -7500,
+        -500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8650655.984835792%2C4986983.5648699505%2C-8649292.124364588%2C4988347.425341154&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-8_0",
+      "runway": "09",
+      "center": [
+        -7500,
+        500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8650655.984835792%2C4985661.994645915%2C-8649292.124364588%2C4987025.855117119&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-9_-1",
+      "runway": "09",
+      "center": [
+        -8500,
+        -500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8651977.555059828%2C4986983.5648699505%2C-8650613.694588624%2C4988347.425341154&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-9_0",
+      "runway": "09",
+      "center": [
+        -8500,
+        500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8651977.555059828%2C4985661.994645915%2C-8650613.694588624%2C4987025.855117119&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-10_-1",
+      "runway": "09",
+      "center": [
+        -9500,
+        -500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8653299.125283863%2C4986983.5648699505%2C-8651935.26481266%2C4988347.425341154&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
+    },
+    {
+      "id": "-10_0",
+      "runway": "09",
+      "center": [
+        -9500,
+        500
+      ],
+      "side": 1032,
+      "source": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=-8653299.125283863%2C4985661.994645915%2C-8651935.26481266%2C4987025.855117119&bboxSR=3857&imageSR=3857&size=2064%2C2064&format=jpg&compressionQuality=94&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image"
     }
   ]
 }

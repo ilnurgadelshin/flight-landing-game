@@ -93,7 +93,7 @@ export function geometry(camera, st, opts) {
 
   // runway outline, on the approach (drawn from the runway's corners)
   if (airborne && st.distToThreshold > -RUNWAY.length && st.distToThreshold < 15 * 1852) {
-    const x0 = RUNWAY.thresholdX, x1 = RUNWAY.thresholdX - RUNWAY.length, z = RUNWAY.width / 2, y = RUNWAY.elevation;
+    const x0 = RUNWAY.thresholdX, x1 = -RUNWAY.thresholdX, z = RUNWAY.width / 2, y = RUNWAY.elevation;
     const pts = [[x0, -z], [x1, -z], [x1, z], [x0, z]].map(([x, zz]) => project(camera, D.set(x, y, zz), W, H));
     if (pts.every(Boolean)) g.runway = pts;
   }

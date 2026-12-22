@@ -3,12 +3,14 @@
 import { Atmosphere } from './physics/atmosphere.js';
 import { Aircraft, CG_HEIGHT_ON_GROUND } from './physics/aircraft.js';
 import { deriveApproach } from './avionics.js';
-import { SCENARIOS, APPROACH_STARTS, RUNWAY, PHYSICS_DT, NM, FT, KTS, DEG } from './config.js';
+import { RUNWAY, useRunway, scenarioFor, startFor, PHYSICS_DT, NM, FT, KTS, DEG } from './config.js';
 
 export class Simulation {
-  constructor({ scenarioId = 'clear', startId = 'standard', seed = 7 } = {}) {
-    this.scenario = SCENARIOS[scenarioId];
-    this.start = APPROACH_STARTS[startId];
+  /** @param runway the runway in use, '27' or '09': its wind, its approach, its end to line up at (js/config.js) */
+  constructor({ scenarioId = 'clear', startId = 'standard', seed = 7, runway = '27' } = {}) {
+    useRunway(runway);
+    this.scenario = scenarioFor(scenarioId);
+    this.start = startFor(startId);
     this.atmosphere = new Atmosphere(this.scenario, seed);
     // the flight model publishes its state; the avionics add the approach geometry to it
     this.aircraft = new Aircraft({ atmosphere: this.atmosphere, derive: (st) => deriveApproach(st) });
@@ -25,7 +27,7 @@ export class Simulation {
 
   /** Put the aircraft on final approach for the selected start. */
   reposition(startId) {
-    if (startId) this.start = APPROACH_STARTS[startId];
+    if (startId) this.start = startFor(startId);
     const s = this.start;
     this.accumulator = 0;
     this.stepCount = 0;
@@ -45,7 +47,7 @@ export class Simulation {
       return;
     }
     const dist = s.distanceNm * NM;
-    const x = RUNWAY.thresholdX + dist;                 // east of the threshold, flying west
+    const x = RUNWAY.thresholdX + RUNWAY.dir * dist;    // before the threshold, flying towards it
     const alt = s.altFt * FT;
     // the standard/full starts are level slightly below the glideslope; the short final is on it.
     // place() sets the thrust and stabiliser trim for equilibrium so the aircraft starts stable.

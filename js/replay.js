@@ -2,6 +2,7 @@
 // aircraft's position and attitude ten times a second) flown by an airliner model from the apron,
 // followed by a camera on the grass near the touchdown point. Offered on the results screen.
 import * as THREE from 'three';
+import { RUNWAY } from './config.js';
 import { sceneryGroundHeight } from './world/scenery-ground.js';
 
 const LEAD = 20;          // s shown before the touchdown
@@ -57,7 +58,7 @@ export class Replay {
     this.cg = touch.ground ? touch.y - sceneryGroundHeight(touch.x, touch.z, w.groundLowDetail) : 3;
     this.t = Math.max(s[0].t, touch.t - LEAD); this.end = s[s.length - 1].t;
     // on the grass ahead of the touchdown, on the sunlit north side of the runway
-    const cx = touch.x - 260, cz = touch.z - 95;
+    const cx = touch.x - RUNWAY.dir * 260, cz = touch.z - 95;
     this.camera.position.set(cx, sceneryGroundHeight(cx, cz, w.groundLowDetail) + 3, cz);
     this.saved = { camera: w.camera, draw: w.drawCockpit };
     w.camera = this.camera; if (w.composer) w.composer.passes[0].camera = this.camera;

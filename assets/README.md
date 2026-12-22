@@ -242,8 +242,9 @@ It is scenery, not a geographic or navigation reference. Four images cover the 8
 8 km final-approach area at 2 m/px; phones load 1024 px variants. Exact export requests and extents are recorded
 in `scenery/sources.json`. Files are recompressed for delivery.
 
-`scenery/detail/` adds sixteen overlapping 1 km tiles along the last 8 km of the
-approach (x 2–10 km, z ±1 km). Downloaded 2026-09-27 from the same public-domain
+`scenery/detail/` adds overlapping 1 km tiles along the last 8 km of each approach and the
+kilometre around its threshold (|x| 1–10 km, z ±1 km): 18 east of the runway, for 27, downloaded
+2026-09-27, and 18 west of it, for 09, downloaded 2026-12-22, from the same public-domain
 service, with each exact export URL and extent in `detail/manifest.json`. High quality
 uses 2064 px exports sampled at 0.5 m/px; low uses 1032 px at 1 m/px. NAIP's underlying
 survey is generally 0.6 m: output sampling does not create finer survey detail.
@@ -252,7 +253,7 @@ detail textures are resident; movement evicts/disposes old textures. Missing til
 the broad imagery visible. Delivery uses WebP at the original pixel dimensions; exact
 encoded sizes are in `delivery.json`.
 
-Reproduce with `python3 tools/fetch-ground-detail.py` (Pillow and curl required).
+Reproduce with `npm install && node tools/fetch-ground-detail.mjs` (curl required).
 
 ### Elevation — public domain
 

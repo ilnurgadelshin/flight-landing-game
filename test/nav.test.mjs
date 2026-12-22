@@ -4,7 +4,7 @@
 //   node test/nav.test.mjs
 import { RUNWAY, NM, FT, DEG, KTS } from '../js/config.js';
 import { TERRAIN } from '../js/physics/terrain.js';
-import { ILS27, FIXES, MISSED, MSA_FT, glidepathFt, glidepathDistNm, onCentreline, ils27, bearingTo, missedPath, circuitPath } from '../js/nav.js';
+import { ILS, FIXES, MISSED, MSA_FT, glidepathFt, glidepathDistNm, onCentreline, ilsSignals, bearingTo, missedPath, circuitPath } from '../js/nav.js';
 import { ndModel, autoRange, activeFix, ND_RANGES } from '../js/nd.js';
 import { chartModel, chartStatic, toPlan, toProfile, PLAN, PROFILE } from '../js/chart.js';
 import { debriefModel, BOX } from '../js/debrief.js';
@@ -18,7 +18,7 @@ const thrX = RUNWAY.thresholdX;
 function at(distNm, hFt, { offM = 0, trackDeg = 270, headingDeg = trackDeg, windDirDeg = 270, windKts = 10, gsKts = 140 } = {}) {
   const st = { x: thrX + distNm * NM, z: -offM, alt: RUNWAY.elevation + hFt * FT, track: trackDeg * DEG, heading: headingDeg * DEG,
     groundSpeed: gsKts * KTS, tasKts: gsKts + 5, ias: gsKts, windDirDeg, windKts };
-  st.ils = ils27(st);
+  st.ils = ilsSignals(st);
   return st;
 }
 const efis = (mode = 'MAP', range = 20, auto = false) => ({ mode, range, auto });
@@ -28,19 +28,19 @@ console.log('\n[N1] ILS 27 signals and their coverage');
   const s = at(8, glidepathFt(8));
   check('on the centreline and the glidepath 8 nm out: both signals, both deviations zero', s.ils.locValid && s.ils.gsValid && near(s.ils.locDev, 0, 1e-9) && near(s.ils.gsDev, 0, 1e-6));
   check('the DME reads the slant distance to the threshold', near(s.ils.dmeNm, Math.hypot(8 * NM, glidepathFt(8) * FT) / NM, 1e-6), `${s.ils.dmeNm.toFixed(3)} nm`);
-  const dLoc = 8 * NM + ILS27.locAntennaAlong;
+  const dLoc = 8 * NM + ILS.locAntennaAlong;
   const r = at(8, glidepathFt(8), { offM: dLoc * Math.tan(1 * DEG) });
   check('1° right of the course (north of it, looking west): locDev +1°', near(r.ils.locDev, 1, 1e-6), r.ils.locDev.toFixed(4));
-  const dGs = 8 * NM + ILS27.gsAntennaAlong;
-  const hi = at(8, Math.tan((ILS27.gsDeg + 0.35) * DEG) * dGs / FT);
+  const dGs = 8 * NM + ILS.gsAntennaAlong;
+  const hi = at(8, Math.tan((ILS.gsDeg + 0.35) * DEG) * dGs / FT);
   check('0.35° above the glidepath: gsDev +0.35° (one dot)', near(hi.ils.gsDev, 0.35, 1e-6), hi.ils.gsDev.toFixed(4));
   // a point `nm` from the localizer antenna, `azDeg` off the course (the coverage is measured from the antenna)
-  const cover = (nm, azDeg) => { const d = nm * NM; return at((d * Math.cos(azDeg * DEG) - ILS27.locAntennaAlong) / NM, 3000, { offM: d * Math.sin(azDeg * DEG) }).ils; };
+  const cover = (nm, azDeg) => { const d = nm * NM; return at((d * Math.cos(azDeg * DEG) - ILS.locAntennaAlong) / NM, 3000, { offM: d * Math.sin(azDeg * DEG) }).ils; };
   check('the localizer: ±10° out to 25 nm', cover(24, 9).locValid && !cover(26, 9).locValid);
   check('the localizer: ±35° out to 17 nm, nothing wider', cover(14, 30).locValid && !cover(18, 30).locValid && !cover(10, 40).locValid);
-  check('nothing behind the localizer antenna (past the far end of the runway)', !at(-(ILS27.locAntennaAlong / NM) - 0.5, 1500).ils.locValid && at(-1, 1500).ils.locValid);
+  check('nothing behind the localizer antenna (past the far end of the runway)', !at(-(ILS.locAntennaAlong / NM) - 0.5, 1500).ils.locValid && at(-1, 1500).ils.locValid);
   check('the glideslope: out to 10 nm and ±8°, not behind its antenna', at(9.5, 3000).ils.gsValid && !at(10.5, 3000).ils.gsValid
-    && !at(5, 1600, { offM: Math.tan(9 * DEG) * (5 * NM + ILS27.gsAntennaAlong) }).ils.gsValid && !at(-0.5, 500).ils.gsValid);
+    && !at(5, 1600, { offM: Math.tan(9 * DEG) * (5 * NM + ILS.gsAntennaAlong) }).ils.gsValid && !at(-0.5, 500).ils.gsValid);
   check('glidepathFt and glidepathDistNm are inverse', [0.5, 2, 5, 9].every((d) => near(glidepathDistNm(glidepathFt(d)), d, 1e-9)));
   const fap = FIXES.find((f) => f.role === 'FAP');
   check('the final approach fix is where the glideslope meets 3000 ft', near(glidepathFt(fap.distNm), 3000, 20), `${fap.name} ${fap.distNm} nm: ${glidepathFt(fap.distNm).toFixed(0)} ft`);
@@ -88,7 +88,7 @@ console.log('\n[N2] The navigation display');
   check('MAP is track up (TRK 270), APP heading up (HDG 275): the runway 5° right of the top in APP', map.topLabel === 'TRK 270' && app.topLabel === 'HDG 275' && near(map.runwayLine[0].x, CX, 1e-6) && app.runwayLine[0].x < CX && app.trackLine === -5, `runway x ${app.runwayLine[0].x.toFixed(1)}`);
   check('the heading bug: at the top when the runway heading is selected on a straight-in final', ndModel(at(6, 1900), efis(), { hdgBug: 270 }).hdgBug === 0);
   check('the heading bug: 90° left for heading 180 while tracking 270; its line only while HDG SEL flies it', (() => { const h = ndModel(at(6, 1900), efis(), { hdgBug: 180, hdgSel: true }); const n = ndModel(at(6, 1900), efis(), { hdgBug: 180 }); return h.hdgBug === -90 && h.hdgLine && !n.hdgLine; })());
-  const offM = (8 * NM + ILS27.locAntennaAlong) * Math.tan(1 * DEG);
+  const offM = (8 * NM + ILS.locAntennaAlong) * Math.tan(1 * DEG);
   const rs = at(8, glidepathFt(8) + 100, { offM }), right = ndModel(rs, efis('APP', 10));
   check('APP: 1° right of the course, the course bar one dot left', right.loc && near(right.loc.dots, -1, 1e-6));
   check('APP: above the glidepath, the pointer below the centre (0.35° a dot)', right.glide && right.glide.dots < 0 && near(right.glide.dots, -rs.ils.gsDev / 0.35, 1e-9), `${right.glide.dots.toFixed(2)} dots`);

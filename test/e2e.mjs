@@ -417,7 +417,7 @@ if (want('depart')) {
   const radio = await page.evaluate(async () => {
     const s = window.__sim, g = s.game, A = s.audio, el = (id) => document.getElementById(id), out = { on: s.ui.getOptions().atc }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
     el('opt-atc').checked = false; out.off = s.ui.getOptions().atc; el('opt-atc').checked = true;
-    A.unlock(); out.clips = await A.loadRadio(); out.voices = await A.clipsReady;
+    A.unlock(); out.clips = await A.loadRadio((await import('./js/atc.js')).recorded('27')); out.voices = await A.clipsReady;
     s.start({ mode: 'game', scenarioId: 'storm', startId: 'runway', seed: 5, sound: true, atc: true }); s.setTimeScale(1);
     const air = () => A.log.filter((e) => e.kind === 'radio');
     for (let i = 0; i < 60 && !(air().length && air()[0].via); i++) await wait(100);
@@ -547,6 +547,24 @@ if (want('depart')) {
   check('their stands and the flight\'s own have no parked airliner', others.stands === '1,3,4' && others.none.stands === '3', others.stands);
   check('one passing is heard, its strobes blink', others.loud > 0.2 && others.blinks === 2, `${others.loud.toFixed(2)}`);
   check('the setting is on, and turns them off; the menu has none', others.on === true && others.off === false && !others.none.shown && !others.menu);
+  // runway 09: chosen by the wind or by hand; the lights, the line, the recordings and the photographs go with it
+  const nine = await page.evaluate(async () => {
+    const s = window.__sim, g = s.game, w = s.world, el = (id) => document.getElementById(id), L = w.lights, out = {}, { RUNWAY } = await import('./js/config.js');
+    const cards = () => [...document.querySelectorAll('#scenario-row .wind')].map((e) => e.textContent).join(' | '), pick = (v) => { el('opt-runway').value = v; el('opt-runway').dispatchEvent(new Event('change')); };
+    const papi = () => { const e = L.entries[L.papi[0]], a = L.points.geometry.getAttribute('position'), i = L.papi[0]; return [e.x, e.z, a.getX(i), a.getZ(i)].map(Math.round).join(); };
+    out.wind = { cards: cards(), runway: s.ui.getOptions().runway, papi: papi() };
+    s.ui.day = '09'; s.ui.refreshMenu(); out.east = { cards: cards(), runway: s.ui.getOptions().runway }; pick('27'); out.by27 = s.ui.getOptions().runway; pick('09'); out.by09 = s.ui.getOptions().runway; s.ui.day = '27'; s.ui.refreshMenu(); out.kept = s.ui.getOptions().runway;
+    s.start({ ...s.ui.getOptions(), mode: 'game', scenarioId: 'clear', startId: 'gate', demo: true, seed: 7, sound: true }); g.sim.paused = false; s.audio.unlock(); await s.audio.radioReady;
+    out.clips = ['takeoff-clear-09', 'taxi-09', 'stopping'].every((id) => s.audio.radioClips.has(id)) && !s.audio.radioClips.has('nonsense');
+    while (g.state === 'flying' && g.ctx.departure.phase !== 'taxi') g.update(1 / 30); s.presentation.frame(1 / 30, 1 / 30); s.view.update(0.02);
+    const line = w.taxiGuidance.line; line.geometry.computeBoundingBox(); out.flight = { runway: RUNWAY.ident, papi: papi(), line: line.visible && line.geometry.boundingBox.min.x < -1440, msg: el('mode-msg').textContent, hdg: Math.round(g.sim.state.heading * 180 / Math.PI) };
+    s.start({ mode: 'game', scenarioId: 'clear', startId: 'short', runway: '09', seed: 7, sound: false }); g.sim.paused = false; s.view.update(0.02); s.view.update(0.02); out.whites = L.papiWhites(s.view.eye); out.x = g.sim.state.x;
+    g.quitToMenu(); pick('wind'); s.start({ mode: 'game', scenarioId: 'clear', startId: 'short', seed: 7, sound: false }); out.back = { runway: RUNWAY.ident, papi: papi(), x: g.sim.state.x }; g.quitToMenu(); return out;
+  });
+  check('each weather says its wind and the runway it gives; an easterly day has 09', /^Wind 260° \/ 6 kt · Runway 27/.test(nine.wind.cards) && nine.wind.runway === '27' && /^Wind 100° \/ 6 kt · Runway 09 \| Wind 270° .* \| Wind 010° .* \| Wind 040° /.test(nine.east.cards) && nine.east.runway === '09', nine.east.cards);
+  check('or the runway is chosen, and stays chosen when the wind changes', nine.by27 === '27' && nine.by09 === '09' && nine.kept === '09');
+  check('from the gate to 09: its lights are the ones lit, the line leads to A1, the message and the recordings are its own', nine.flight.runway === '09' && nine.wind.papi === '1180,45,1180,45' && nine.flight.papi === '-1180,-45,-1180,-45' && nine.flight.line && /RUNWAY 09 VIA A, A1/.test(nine.flight.msg) && nine.flight.hdg === 270 && nine.clips, JSON.stringify(nine.flight));
+  check('on its final the PAPI shows two white and two red; the next flight is back on 27', nine.whites === 2 && nine.x < -8000 && nine.back.runway === '27' && nine.back.papi === nine.wind.papi && nine.back.x > 8000, `${nine.whites} white`);
 }
 
 // --------------------------------------------------------------------------- failure consequences

@@ -21,9 +21,14 @@ export const scaledTimeout=ms=>Math.round(ms*factor());
 const PROFILED=['goto','reload','waitForFunction','evaluate','screenshot','waitForEvent'];
 const prepared=new WeakSet();
 
-function preparePage(page,{lowResolution}){
+async function preparePage(page,{lowResolution}){
   // browser.newPage() opens its page through browser.newContext(): prepare each page once.
   if(prepared.has(page))return;prepared.add(page);
+  // The menu draws each day's wind, and with it the runway, at random. Tests get a westerly day and
+  // runway 27 (js/ui.js drawDay) unless their address asks for the other.
+  await page.addInitScript(()=>{
+    if(location.protocol.startsWith('http')&&!/[?&]runway=/.test(location.search))history.replaceState(history.state,'',location.pathname+(location.search?location.search+'&':'?')+'runway=27'+location.hash);
+  });
   // Playwright's 30 s default is tuned for a GPU: one software-rendered frame of the full
   // scenery can take longer on a busy machine.
   if(software())page.setDefaultTimeout(scaledTimeout(60000));

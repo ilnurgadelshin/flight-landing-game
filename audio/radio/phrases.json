@@ -420,6 +420,296 @@
    "id": "stand-across-read",
    "who": "crew",
    "say": "Cross Alpha, stand four, Kestrel four two one."
+  },
+  {
+   "id": "push-09",
+   "who": "ground",
+   "say": "Kestrel four two one, push and start approved, face west."
+  },
+  {
+   "id": "push-read-09",
+   "who": "crew",
+   "say": "Push and start approved, face west, Kestrel four two one."
+  },
+  {
+   "id": "taxi-09",
+   "who": "ground",
+   "say": "Kestrel four two one, taxi to holding point Alpha one, runway zero niner, via Alpha."
+  },
+  {
+   "id": "taxi-read-09",
+   "who": "crew",
+   "say": "Holding point Alpha one, runway zero niner, via Alpha, Kestrel four two one."
+  },
+  {
+   "id": "ready-09",
+   "who": "crew",
+   "say": "Westhaven Tower, Kestrel four two one, approaching Alpha one, ready for departure."
+  },
+  {
+   "id": "lineup-09",
+   "who": "tower",
+   "say": "Kestrel four two one, runway zero niner, line up and wait."
+  },
+  {
+   "id": "lineup-read-09",
+   "who": "crew",
+   "say": "Runway zero niner, line up and wait, Kestrel four two one."
+  },
+  {
+   "id": "takeoff-read-09",
+   "who": "crew",
+   "say": "Runway zero niner, cleared for take-off, Kestrel four two one."
+  },
+  {
+   "id": "land-read-09",
+   "who": "crew",
+   "say": "Runway zero niner, cleared to land, Kestrel four two one."
+  },
+  {
+   "id": "takeoff-clear-09",
+   "who": "tower",
+   "say": "Kestrel four two one, wind one zero zero, six knots, runway zero niner, cleared for take-off."
+  },
+  {
+   "id": "land-clear-09",
+   "who": "tower",
+   "say": "Kestrel four two one, wind one zero zero, six knots, runway zero niner, cleared to land."
+  },
+  {
+   "id": "takeoff-tailwind-09",
+   "who": "tower",
+   "say": "Kestrel four two one, wind two seven zero, one eight knots, gusting two two, runway zero niner, cleared for take-off."
+  },
+  {
+   "id": "land-tailwind-09",
+   "who": "tower",
+   "say": "Kestrel four two one, wind two seven zero, one eight knots, gusting two two, runway zero niner, cleared to land."
+  },
+  {
+   "id": "takeoff-crosswind-09",
+   "who": "tower",
+   "say": "Kestrel four two one, wind zero one zero, two eight knots, gusting three six, runway zero niner, cleared for take-off."
+  },
+  {
+   "id": "land-crosswind-09",
+   "who": "tower",
+   "say": "Kestrel four two one, wind zero one zero, two eight knots, gusting three six, runway zero niner, cleared to land."
+  },
+  {
+   "id": "takeoff-storm-09",
+   "who": "tower",
+   "say": "Kestrel four two one, wind zero four zero, two two knots, gusting three six, runway zero niner, cleared for take-off."
+  },
+  {
+   "id": "land-storm-09",
+   "who": "tower",
+   "say": "Kestrel four two one, wind zero four zero, two two knots, gusting three six, runway zero niner, cleared to land."
+  },
+  {
+   "id": "taxi-behind-09",
+   "who": "ground",
+   "say": "Kestrel four two one, follow the Airbus ahead, taxi to holding point Alpha one, runway zero niner, via Alpha."
+  },
+  {
+   "id": "taxi-behind-read-09",
+   "who": "crew",
+   "say": "Behind the Airbus, holding point Alpha one, runway zero niner, via Alpha, Kestrel four two one."
+  },
+  {
+   "id": "hold-final-09",
+   "who": "tower",
+   "say": "Kestrel four two one, hold short of runway zero niner, traffic is landing."
+  },
+  {
+   "id": "hold-ahead-09",
+   "who": "tower",
+   "say": "Kestrel four two one, hold short of runway zero niner, one departure ahead."
+  },
+  {
+   "id": "hold-read-09",
+   "who": "crew",
+   "say": "Holding short, runway zero niner, Kestrel four two one."
+  },
+  {
+   "id": "falcon-takeoff-09",
+   "who": "tower",
+   "say": "Falcon eight eight, runway zero niner, cleared for take-off."
+  },
+  {
+   "id": "falcon-takeoff-read-09",
+   "who": "falcon",
+   "say": "Cleared for take-off, runway zero niner, Falcon eight eight."
+  },
+  {
+   "id": "osprey-land-09",
+   "who": "tower",
+   "say": "Osprey three one five, runway zero niner, cleared to land."
+  },
+  {
+   "id": "osprey-land-read-09",
+   "who": "osprey",
+   "say": "Cleared to land, runway zero niner, Osprey three one five."
+  },
+  {
+   "id": "osprey-exit-09",
+   "who": "tower",
+   "say": "Osprey three one five, vacate right at Alpha four, contact Ground, one two one decimal seven."
+  },
+  {
+   "id": "osprey-exit-read-09",
+   "who": "osprey",
+   "say": "Right at Alpha four, one two one decimal seven, Osprey three one five."
+  },
+  {
+   "id": "heron-takeoff-09",
+   "who": "tower",
+   "say": "Heron six two, runway zero niner, cleared for take-off."
+  },
+  {
+   "id": "heron-takeoff-read-09",
+   "who": "heron",
+   "say": "Cleared for take-off, runway zero niner, Heron six two."
+  },
+  {
+   "id": "merlin-land-09",
+   "who": "tower",
+   "say": "Merlin seven four, runway zero niner, cleared to land."
+  },
+  {
+   "id": "merlin-land-read-09",
+   "who": "merlin",
+   "say": "Cleared to land, runway zero niner, Merlin seven four."
+  },
+  {
+   "id": "merlin-exit-09",
+   "who": "tower",
+   "say": "Merlin seven four, vacate right at Alpha four, contact Ground, one two one decimal seven."
+  },
+  {
+   "id": "merlin-exit-read-09",
+   "who": "merlin",
+   "say": "Right at Alpha four, one two one decimal seven, Merlin seven four."
+  },
+  {
+   "id": "crosswind-09",
+   "who": "approach",
+   "say": "Kestrel four two one, radar contact. Turn left heading three six zero, climb and maintain three thousand."
+  },
+  {
+   "id": "crosswind-read-09",
+   "who": "crew",
+   "say": "Left heading three six zero, climbing three thousand, Kestrel four two one."
+  },
+  {
+   "id": "downwind-09",
+   "who": "approach",
+   "say": "Kestrel four two one, turn left heading two seven zero, maintain three thousand, speed one eight zero knots."
+  },
+  {
+   "id": "downwind-read-09",
+   "who": "crew",
+   "say": "Left heading two seven zero, speed one eight zero, Kestrel four two one."
+  },
+  {
+   "id": "base-09",
+   "who": "approach",
+   "say": "Kestrel four two one, turn left heading one eight zero."
+  },
+  {
+   "id": "base-read-09",
+   "who": "crew",
+   "say": "Left heading one eight zero, Kestrel four two one."
+  },
+  {
+   "id": "intercept-09",
+   "who": "approach",
+   "say": "Kestrel four two one, turn left heading one two zero, maintain three thousand until established, cleared I L S approach runway zero niner."
+  },
+  {
+   "id": "intercept-read-09",
+   "who": "crew",
+   "say": "Left heading one two zero, cleared I L S runway zero niner, Kestrel four two one."
+  },
+  {
+   "id": "descend-09",
+   "who": "approach",
+   "say": "Kestrel four two one, Westhaven Approach, radar contact. Descend and maintain three thousand, expect the I L S runway zero niner."
+  },
+  {
+   "id": "descend-read-09",
+   "who": "crew",
+   "say": "Descending three thousand, expecting the I L S runway zero niner, Kestrel four two one."
+  },
+  {
+   "id": "approach-09",
+   "who": "approach",
+   "say": "Kestrel four two one, cleared I L S approach runway zero niner. Contact Tower, one one eight decimal three."
+  },
+  {
+   "id": "approach-read-09",
+   "who": "crew",
+   "say": "Cleared I L S runway zero niner, one one eight decimal three, Kestrel four two one."
+  },
+  {
+   "id": "inbound-09",
+   "who": "crew",
+   "say": "Westhaven Tower, Kestrel four two one, I L S runway zero niner."
+  },
+  {
+   "id": "exit-A2-09",
+   "who": "tower",
+   "say": "Kestrel four two one, vacate right at Alpha two. When clear, contact Ground, one two one decimal seven."
+  },
+  {
+   "id": "exit-A2-read-09",
+   "who": "crew",
+   "say": "Right at Alpha two, then one two one decimal seven, Kestrel four two one."
+  },
+  {
+   "id": "exit-A3-09",
+   "who": "tower",
+   "say": "Kestrel four two one, vacate right at Alpha three. When clear, contact Ground, one two one decimal seven."
+  },
+  {
+   "id": "exit-A3-read-09",
+   "who": "crew",
+   "say": "Right at Alpha three, then one two one decimal seven, Kestrel four two one."
+  },
+  {
+   "id": "exit-A4-09",
+   "who": "tower",
+   "say": "Kestrel four two one, vacate right at Alpha four. When clear, contact Ground, one two one decimal seven."
+  },
+  {
+   "id": "exit-A4-read-09",
+   "who": "crew",
+   "say": "Right at Alpha four, then one two one decimal seven, Kestrel four two one."
+  },
+  {
+   "id": "exit-A5-09",
+   "who": "tower",
+   "say": "Kestrel four two one, vacate right at Alpha five. When clear, contact Ground, one two one decimal seven."
+  },
+  {
+   "id": "exit-A5-read-09",
+   "who": "crew",
+   "say": "Right at Alpha five, then one two one decimal seven, Kestrel four two one."
+  },
+  {
+   "id": "backtrack-09",
+   "who": "tower",
+   "say": "Kestrel four two one, turn around on the runway, backtrack, and vacate at Alpha four."
+  },
+  {
+   "id": "backtrack-read-09",
+   "who": "crew",
+   "say": "Backtrack, vacate at Alpha four, Kestrel four two one."
+  },
+  {
+   "id": "clear-09",
+   "who": "crew",
+   "say": "Westhaven Ground, Kestrel four two one, clear of runway zero niner."
   }
  ]
 }

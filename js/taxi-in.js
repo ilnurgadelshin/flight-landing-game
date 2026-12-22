@@ -32,15 +32,18 @@ const APRON_X = [0, 300];                                         // where a rou
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrapDeg = (a) => ((a + 540) % 360 + 360) % 360 - 180;
-const westbound = (st) => Math.abs(wrapDeg(st.heading / DEG - RUNWAY.headingDeg)) < 90;
+/** Still heading the way it landed. */
+const onward = (st) => Math.abs(wrapDeg(st.heading / DEG - RUNWAY.headingDeg)) < 90;
 
 /**
- * The next exit (index into TAXIWAY_CONNECTORS) an aircraft rolling out on runway 27 can slow down
- * for, or -1 when none is left ahead. The last one is offered even if it takes firmer braking.
+ * The next exit (index into TAXIWAY_CONNECTORS) an aircraft rolling out on the runway in use can slow
+ * down for, or -1 when none is left ahead. The last one is offered even if it takes firmer braking.
  */
 export function nextExit(x, speed = 0) {
   const vt = TAXI.turnKt * KTS, turn = TAXI.radius + 10, room = turn + Math.max(0, speed * speed - vt * vt) / (2 * TAXI_IN.exitDecel);
-  for (let i = TAXIWAY_CONNECTORS.length - 1; i >= 0; i--) if (TAXIWAY_CONNECTORS[i] < x - (i ? room : turn)) return i;
+  // in the order they come, each with how far ahead it is
+  const D = RUNWAY.dir, n = TAXIWAY_CONNECTORS.length, order = D > 0 ? [...Array(n).keys()].reverse() : [...Array(n).keys()];
+  for (const i of order) if (D * (x - TAXIWAY_CONNECTORS[i]) > (i === order[n - 1] ? turn : room)) return i;
   return -1;
 }
 
@@ -55,17 +58,19 @@ function toStand(i) {
 /** The route from the runway by an exit (index), or by turning round (from 10 m ahead) when it is -1. Returns { exit, route }. */
 export function arrivalRoute(x, exit) {
   if (exit >= 0) return { exit, route: routeThrough([[x, 0], [TAXIWAY_CONNECTORS[exit], 0], ...toStand(exit)]) };
-  // no exit ahead: right 60°, then left round to the east, 15 m south of the centreline, back to the
-  // centreline (the exits' corners are square: a turn from its edge would cut the grass) and to an exit
-  const R = TAXI_IN.uTurnR, a = 60 * DEG, lead = [], tight = { turn: true, tight: true };
+  // no exit ahead: right 60°, then left round to the way back, 15 m beside the centreline, back to the
+  // centreline (the exits' corners are square: a turn from its edge would cut the grass) and to an exit.
+  // (Worked out as on runway 27, and turned for the runway in use.)
+  const D = RUNWAY.dir, R = TAXI_IN.uTurnR, a = 60 * DEG, lead = [], tight = { turn: true, tight: true };
+  x *= D;
   for (let k = 0; k < 5; k++) lead.push({ x: x - 2 * k, z: 0 });
   x -= 10;
   for (let k = 0; k <= 8; k++) { const t = a * k / 8; lead.push({ x: x - R * Math.sin(t), z: -R * (1 - Math.cos(t)), ...tight }); }
   const p = lead[lead.length - 1], dx = -Math.cos(a), dz = -Math.sin(a), lx = dz, lz = -dx, cx = p.x + R * lx, cz = p.z + R * lz;
   for (let k = 1; k <= 32; k++) { const t = 240 * DEG * k / 32; lead.push({ x: cx + R * (dx * Math.sin(t) - lx * Math.cos(t)), z: cz + R * (dz * Math.sin(t) - lz * Math.cos(t)), ...tight }); }
-  const e = lead[lead.length - 1], join = 80, back = TAXIWAY_CONNECTORS.findIndex((c) => c - TAXI.radius > e.x + join + 10);
+  const e = lead[lead.length - 1], join = 80, back = TAXIWAY_CONNECTORS.map((c, i) => [D * c, i]).sort((p, q) => p[0] - q[0]).find(([c]) => c - TAXI.radius > e.x + join + 10)[1];
   for (let k = 1; k < join / 2; k++) lead.push({ x: e.x + 2 * k, z: e.z * (1 + Math.cos(Math.PI * k / (join / 2))) / 2 });
-  return { exit: back, route: routeThrough([[e.x + join, 0], [TAXIWAY_CONNECTORS[back], 0], ...toStand(back)], lead) };
+  return { exit: back, route: routeThrough([[D * (e.x + join), 0], [TAXIWAY_CONNECTORS[back], 0], ...toStand(back)], lead.map((q) => ({ ...q, x: D * q.x, z: D * q.z }))) };
 }
 
 /** The route from a connector the aircraft has taken instead of the exit it was given. */
@@ -125,9 +130,9 @@ export class TaxiIn {
       if (onRunway) {
         r.runwayKt = Math.max(r.runwayKt, kt);
         // turning round: the turn stays ahead until the aircraft is slow enough for it
-        if (this.turnRound && kt > TAXI_IN.uTurnKt + 1.5 && Math.abs(wrapDeg(st.heading / DEG - RUNWAY.headingDeg)) < 10 && this.route[0].x - st.x > 4) this.take(arrivalRoute(st.x, -1));
+        if (this.turnRound && kt > TAXI_IN.uTurnKt + 1.5 && Math.abs(wrapDeg(st.heading / DEG - RUNWAY.headingDeg)) < 10 && RUNWAY.dir * (this.route[0].x - st.x) > 4) this.take(arrivalRoute(st.x, -1));
         // rolled past the turn, still heading along the runway
-        if (!this.turnRound && westbound(st) && Math.abs(wrapDeg(st.heading / DEG - RUNWAY.headingDeg)) < 35 && st.x < cx + 8) {
+        if (!this.turnRound && onward(st) && Math.abs(wrapDeg(st.heading / DEG - RUNWAY.headingDeg)) < 35 && RUNWAY.dir * (st.x - cx) < 8) {
           const next = nextExit(st.x, st.groundSpeed);
           this.turnRound = next < 0; r.missed++; this.take(arrivalRoute(st.x, next));
           out.push({ type: 'missed', exit: this.exitName, turnRound: this.turnRound });

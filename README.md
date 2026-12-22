@@ -10,9 +10,9 @@ the rigid-body physics engine. No build step, no server-side code.
 
 You sit in the captain's seat at a fictional airport, Westhaven International.
 A departure starts at the gate (pushback, engine start, taxi) or lined up on
-runway 27, and the take-off is graded; it can carry on round the circuit to a
+the runway, and the take-off is graded; it can carry on round the circuit to a
 landing, and from the gate back to the gate. An arrival starts on final
-approach to runway 27: you fly the ILS down a 3° glideslope, flare, touch down
+approach to runway 27 or 09, whichever the wind gives: you fly the ILS down a 3° glideslope, flare, touch down
 in the touchdown zone and stop the aircraft, and the landing is graded; you can
 go on and taxi to the gate. Both are flown in clear weather, a strong tailwind,
 a heavy crosswind or a severe storm with 900 m visibility, and mistakes have
@@ -552,7 +552,8 @@ set of navigation data for the (fictional) Westhaven International, WHV, feeds
 the navigation display, the approach chart, the debrief map and the autoland's
 missed approach, so they always agree:
 
-- **ILS 27** (IWH 110.30, course 270°, glideslope 3°, decision altitude 200 ft)
+- **ILS 27** (IWH 110.30, course 270°, glideslope 3°, decision altitude 200 ft; runway 09 has
+  its own, turned round: see [The runway in use](#the-runway-in-use))
   with the coverage ICAO Annex 10 gives it. The localizer is received within
   ±10° out to 25 nm and ±35° out to 17 nm, measured from its antenna 300 m
   beyond the far end, and not behind it. The glideslope is received within ±8°
@@ -618,7 +619,7 @@ head-up view. So:
 - **The approach chart** is the separate page (the electronic flight bag's),
   and the **debrief map** is on the results screen.
 
-The **approach chart** is the ILS 27 plate an electronic flight bag shows. It
+The **approach chart** is the ILS plate, for the runway in use, an electronic flight bag shows. It
 has the aircraft's own position on its plan view, and its height against the
 glidepath on the profile. It also carries the glideslope check heights (D7
 2280 ft … D2 690 ft), the descent rates (740 fpm at 140 kt), the minimums, the
@@ -1026,7 +1027,7 @@ Every scenario changes the physics: the wind and gusts drive the flight model,
 the visibility and cloud drive what you can see, and a wet runway lowers the
 tyre friction.
 
-| Landing conditions | Wind | Visibility and cloud | Runway |
+| Landing conditions | Wind (on [a day with runway 27](#the-runway-in-use)) | Visibility and cloud | Runway |
 | --- | --- | --- | --- |
 | Clear Weather | 260° / 6 kts | 40 km, scattered cumulus, day | dry |
 | Strong Tailwind | 090° / 18 kts, gusts +4 | 25 km, deck 2500–4000 ft | dry |
@@ -1039,7 +1040,7 @@ tyre friction.
 | Standard final | 10 nm, 3000 ft, 175 kts | flaps 5, gear up | about 5 min |
 | Full approach | 26 nm, 7000 ft, 210 kts | flaps 1, gear up | about 12 min |
 
-| Take-off | lined up on runway 27 | engines at idle, flaps 5, trim set, autobrake RTO, parking brake set | about 3 min |
+| Take-off | lined up on the runway in use | engines at idle, flaps 5, trim set, autobrake RTO, parking brake set | about 3 min |
 | From the gate | stand 4, on the ground | engines off, parking brake set, flaps up | as long as you take |
 
 The **Night** option in the menu flies any of these after dark.
@@ -1061,7 +1062,7 @@ controller's View button.
    (`B`) hold the speed. The rudder control works the tiller during a departure: the nosewheel
    turns up to 65° at walking pace and less as the speed rises, a 90° turn in about 12 s at 8 kt.
    The route to runway 27: left to the parallel taxiway, right along it to its east end, and
-   onto the runway.
+   onto the runway. (To 09 it is right, left along it to its west end, and right.)
 
 On the runway the take-off below begins: the crew is told what is still to set (flaps, trim), then
 the speeds.
@@ -1132,7 +1133,7 @@ several hundred), and the lights' beams on the ground.
 
 ### Take-off
 
-The second stage (`js/takeoff.js`). The **Take-off** start is lined up on runway 27 with the
+The second stage (`js/takeoff.js`). The **Take-off** start is lined up on the runway with the
 engines at idle, flaps 5 and the trim set, held on the parking brake; from the gate the same rules
 start when the aircraft is on the runway.
 
@@ -1253,6 +1254,48 @@ on two engines and one, with both sets of procedures, it parked within 0.3 m of 
 and so did the autoland demo in 24 arrivals from the three finals. From gate to gate takes about 27
 minutes, four to eight of them taxiing in.
 
+### The runway in use
+
+The wind decides it. Each weather has a westerly day, with runway 27 in use, and an easterly one, with
+the same wind from the other side of north and runway 09. Which day it is is drawn as the menu opens; every
+weather card shows its wind and its runway. **Runway** next to Weather chooses it instead: 27 or 09,
+each with a wind that suits it. Strong Tailwind is the exception it is there for: the wind is behind you on
+either runway. `?runway=09` in the address fixes the day.
+
+| Weather | Westerly day: 27 | Easterly day: 09 |
+|---|---|---|
+| Clear | 260° / 6 kt | 100° / 6 kt |
+| Strong Tailwind | 090° / 18 kt | 270° / 18 kt |
+| Heavy Crosswind | 350° / 28 kt | 010° / 28 kt |
+| Severe Storm | 320° / 22 kt | 040° / 22 kt |
+
+The wind is as strong along the runway and across it on both, so neither is the harder one. The crosswind
+comes from the right on 27 and from the left on 09.
+
+Everything follows: an ILS of its own (IWV 108.90, course 090°) with its approach chart, fixes and missed
+approach; the approach lights, PAPI and touchdown zone lights at the west end; the pushback with the nose
+to the west, taxiway A to A1, the exits A2 to A5 on the right and the way back to the stand; the vectors, round
+a left-hand circuit to the north; the controllers' clearances and winds; the other aircraft; the demos, the
+lessons, the debrief's maps and the replay.
+
+**How it works.** `RUNWAY` (`js/config.js`) is the runway in use, set by `useRunway()` as a flight begins. The
+procedures of 09 are those of 27 turned by 180° about the middle of the runway: a rule written for 27 holds
+for 09 with x and z multiplied by `RUNWAY.dir`, and what is worked out once (headings, names, the chart's
+frame, the last connector) is worked out again when the runway changes (`onRunway()`). The airport
+itself does not turn: the terminal and the taxiway are south of both. What the controllers say differently
+has a recording of its own, `<id>-09`; a flight loads the ones for its runway.
+
+**The land under it.** The west side has the same survey and photographs as the east, with sharp 0.5 m tiles
+along its last 8 km too (`tools/fetch-ground-detail.mjs`; a flight loads those of its own approach). It is
+farmland, without the hand-made villages and woods of the approach to 27. The survey ends 12 nm west of the
+threshold: beyond that the ground goes on as its own mirror image, which only the start of the full
+approach flies over.
+
+`test/runway.test.mjs` (in `npm test`) checks that the wind and the runway agree, that every procedure is
+the turned one, that every wheel stays on the pavement, and that nothing on a flight to 09 says 27; it flies
+the take-off with and without an engine failure, the three arrivals, a go-around and the whole flight, in every
+weather.
+
 ### Air traffic control
 
 The controllers are heard on the radio, and the first officer calls them and reads their clearances
@@ -1282,13 +1325,14 @@ whose voice is the one of the flight deck's callouts. The other aircraft's crews
 take-off that waited for its clearance. The radio has a channel of its own: a callout or a warning is
 never held up by it, and turns it down while it is spoken.
 
-All that can be said is 82 phrases, whole sentences recorded one by one (`audio/radio/`, 1.2 MB,
-loaded after the callouts on the first tap). The winds and headings in them come from the scenarios'
+All that can be said is 140 phrases, whole sentences recorded one by one (`audio/radio/`, 2 MB, of
+which a flight loads the 1.2 MB for its runway after the callouts on the first tap). The winds and headings in them come from the scenarios'
 and the circuit's own data. After changing a phrase, run `node tools/radio-phrases.mjs`, delete its
 clip and run `tools/make-voice.py --radio --missing`; `test/atc.test.mjs` fails while the list, the
 recordings and the code differ. As a check that they can be understood, a speech recogniser (Whisper
-small.en) was given every clip with its radio effect: it heard 98.8 % of the words, and most of the
-rest were its spellings of Westhaven and Merlin.
+small.en) was given every clip with its radio effect: it heard 98.8 % of the words of a flight
+on runway 27, and most of the rest were its spellings of Westhaven and Merlin; of 09's own phrases 95.5 %, for it
+writes "runway zero niner" as 09R.
 
 ### Other aircraft
 
@@ -1489,7 +1533,7 @@ a module to what it uses; nothing points back up.
 | `js/avionics.js` | Runway-relative geometry, ILS deviations, Vref, terrain ahead |
 | `js/presentation.js`, `js/view.js` | Sound, vibration and screens from the game's events; the 3D view from the game's state, and the cockpit and head-up views |
 | `js/hud.js` | The head-up view's display: conformal geometry (tested in Node) and its drawing |
-| `js/nav.js` | Navigation data (the airport, the ILS 27 and its coverage, the fixes, the missed approach, the MSA) and the ILS signals |
+| `js/nav.js` | Navigation data (the airport, the ILS of the runway in use and its coverage, the fixes, the missed approach, the MSA) and the ILS signals |
 | `js/nd.js`, `js/chart.js`, `js/debrief.js` | The navigation display, the approach chart and the debrief map: each a pure model (tested in Node) and its drawing |
 | `js/sim.js` | Fixed 120 Hz simulation loop and approach placement |
 | `js/config.js` | Aircraft data, runway, scenarios and starting points |
@@ -1988,7 +2032,7 @@ a camera placed like the game's:
 `test/nav.test.mjs` checks the navigation in Node, each figure against the geometry it should
 show:
 
-1. the ILS 27: zero deviations on the centreline and the glidepath, 1° off the course and 0.35°
+1. the ILS: zero deviations on the centreline and the glidepath, 1° off the course and 0.35°
    above the glidepath read as such, the slant DME, the localizer's two coverage sectors from its
    antenna and nothing behind it, the glideslope's; the final approach fix where the glideslope
    meets 3000 ft; the MSA clear of the ground within 25 nm by 1000 ft;

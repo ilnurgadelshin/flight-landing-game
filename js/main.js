@@ -24,7 +24,7 @@ import { GamepadInput, PAD } from './gamepad.js';
 import { setTilt, getScheme, setPad, controlsHtml } from './controls.js';
 import { Replay } from './replay.js';
 import { selectGraphicsQuality } from './graphics-quality.js';
-import { SHORT_FINAL_EYE } from './world/ground-detail.js';
+import { recorded } from './atc.js';
 
 const params = new URLSearchParams(location.search);
 // phones get the lighter scene; their resolution then adapts to the frame rate (see ResolutionScaler)
@@ -74,7 +74,7 @@ async function boot() {
     } else {
       haptics.stop();
       // back in the menu: stream the short final's ground tiles again (the only start inside them)
-      if (s === 'menu') world.groundDetail?.prefetch(SHORT_FINAL_EYE);
+      if (s === 'menu') { ui.drawDay(); world.groundDetail?.prefetch(ui.runway); }   // (another day, another wind)
     }
   });
 
@@ -151,7 +151,7 @@ async function boot() {
 
   // audio can only start from a user gesture; iOS counts a tap only when it ends (not pointerdown),
   // and needs it again after a call or the app switcher, so every gesture tries (see AudioSystem.unlock)
-  const armAudio = () => { audio.unlock(); if (ui.getOptions().atc) audio.loadRadio(); };
+  const armAudio = () => { audio.unlock(); const o = ui.getOptions(); if (o.atc) audio.loadRadio(recorded(o.runway)); };
   for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, armAudio);
   // Safari counts a game controller's first press (when the page first sees it: gamepadconnected)
   // as a gesture, the only one a controller gives: the sound and the screen wake lock start there,
@@ -176,6 +176,9 @@ async function boot() {
     });
   };
   // starting a flight is a tap: on Android that is the moment full screen and landscape can be requested
+  // the ground photographs of the approach to the runway in use: the first set comes with the scenery
+  ui.onRunway = (runway) => { world.wantedRunway = runway; if (game.state === 'menu') world.groundDetail?.prefetch(runway); };
+  ui.onRunway(ui.runway);
   ui.onStart = (opts) => { armAudio(); platform.enterFullscreen(); tiltFromTap(); afterScenery(() => game.start(opts)); };
   ui.onDemo = (opts) => { armAudio(); platform.enterFullscreen(); tiltFromTap(); afterScenery(() => game.start(Object.assign({}, opts, { demo: true }))); };
   ui.onResume = () => game.togglePause();

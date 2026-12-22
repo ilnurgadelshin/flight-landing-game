@@ -10,8 +10,11 @@ function unpack(grid) {
 const region=unpack(REGION),approach=unpack(APPROACH);
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+// Beyond the edge the survey goes on as its own mirror image, as its photograph does (js/world/landscape.js):
+// countryside under the far end of an approach to runway 09, 12 nm out, instead of a plain.
+const mirrored=(t,n)=>{t=Math.abs(t)%(2*n);return t>n?2*n-t:t;};
 function sample(g,x,z) {
-  const u=clamp((x-g.x)/g.step,0,g.count-1),v=clamp((z-g.z)/g.step,0,g.count-1);
+  const u=mirrored((x-g.x)/g.step,g.count-1),v=mirrored((z-g.z)/g.step,g.count-1);
   const ix=Math.min(g.count-2,Math.floor(u)),iz=Math.min(g.count-2,Math.floor(v)),a=u-ix,b=v-iz,i=iz*g.count+ix;
   return ((g.data[i]*(1-a)+g.data[i+1]*a)*(1-b)+(g.data[i+g.count]*(1-a)+g.data[i+g.count+1]*a)*b)*g.quantum;
 }

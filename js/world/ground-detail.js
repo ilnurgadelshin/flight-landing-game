@@ -1,13 +1,13 @@
 // Bounded, local-only imagery: sharper final-approach tiles, no map API at runtime.
 import * as THREE from 'three';
-import { RUNWAY, APPROACH_STARTS } from '../config.js';
+import { RUNWAY, RUNWAYS, APPROACH_STARTS } from '../config.js';
 
 /** The four tiles centre this far ahead of the eye along the view (m): on an approach the ground
  *  first seen is some 200 m ahead, so tiles centred beneath the aircraft are half behind it. */
 export const DETAIL_AHEAD=650;
 /** Where the tiles centre for the short final's start (the one start inside the tiles; sim.js
- *  reposition), looking down the approach to the west. */
-export const SHORT_FINAL_EYE=new THREE.Vector3(RUNWAY.thresholdX+APPROACH_STARTS.short.distanceNm*1852-DETAIL_AHEAD,0,0);
+ *  reposition), looking down the approach to a runway ('27', '09'). */
+export const shortFinalEye=(runway=RUNWAY.ident)=>new THREE.Vector3(RUNWAYS[runway].dir*(RUNWAY.length/2+APPROACH_STARTS.short.distanceNm*1852-DETAIL_AHEAD),0,0);
 
 export const GROUND_DETAIL_GLSL=/* glsl */`
   uniform sampler2D uDetail0,uDetail1,uDetail2,uDetail3;
@@ -32,11 +32,13 @@ export async function loadGroundDetail(world,uniforms,fallback) {
   if(!res.ok)throw new Error(`Ground detail: HTTP ${res.status}`);
   const {tiles}=await res.json(),low=world.lowDetail||world.quality==='low';
   const cache=new Map(),errors=new Set(),url=t=>new URL(`../../assets/scenery/detail/${t.id}${low?'-low':''}.webp`,import.meta.url).href;
-  // Only four tiles are on the graphics card at a time, but every file is downloaded with the
-  // scenery (14 MB, 3 MB on low): during a flight a tile is decoded from memory, not waited for.
-  const files=new Map(tiles.map(t=>[t.id,fetch(url(t)).then(r=>{if(!r.ok)throw new Error(`HTTP ${r.status}`);return r.blob();})]));
+  // Only four tiles are on the graphics card at a time, but every file of an approach is downloaded with
+  // the scenery (14 MB, 3 MB on low): during a flight a tile is decoded from memory, not waited for. The
+  // other approach's come when its runway is first chosen.
+  const files=new Map(),bring=runway=>{for(const t of tiles)if(t.runway===runway&&!files.has(t.id))files.set(t.id,fetch(url(t)).then(r=>{if(!r.ok)throw new Error(`HTTP ${r.status}`);return r.blob();}));return Promise.allSettled(files.values());};
   // Decoded off the main thread where the browser can (an ImageBitmap).
   const decode=async t=>{
+    if(!files.has(t.id))bring(t.runway);
     const blob=await files.get(t.id);
     // as decoded: no alpha premultiplication pass (the photographs are opaque anyway)
     if(typeof createImageBitmap==='function')return createImageBitmap(blob,{premultiplyAlpha:'none'});
@@ -130,9 +132,9 @@ export async function loadGroundDetail(world,uniforms,fallback) {
     (lastEye??=new THREE.Vector3()).copy(eye);
     return jumped?settle(eye):choose(eye);
   };
-  // Streams the tiles for a likely next view, e.g. the short final while the menu is up.
-  const prefetch=eye=>choose(eye);
+  // Streams the tiles for a likely next view: a runway's short final while the menu is up.
+  const prefetch=runway=>{bring(runway);return choose(shortFinalEye(runway));};
   world.groundDetail={update,settle,prefetch,cache,errors,get ready(){return pending;},get uploading(){return queue.length;}};
-  await Promise.allSettled(files.values());
-  await settle(SHORT_FINAL_EYE);
+  await bring(world.wantedRunway||RUNWAY.ident);
+  await settle(shortFinalEye(world.wantedRunway||RUNWAY.ident));
 }

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { AIRCRAFT as AC, RUNWAY, DEG, FT, KTS, NM } from '../config.js';
 import { ndModel, drawND } from '../nd.js';
-import { ILS27 } from '../nav.js';
+import { ILS } from '../nav.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const S = 512;
@@ -193,7 +193,7 @@ export class PFD {
     for (const d of [-2, -1, 1, 2]) { g.beginPath(); g.arc(cx + d * 34, locY, 4, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.arc(gsX, cy + d * 34, 4, 0, Math.PI * 2); g.stroke(); }
     g.beginPath(); g.moveTo(cx, locY - 10); g.lineTo(cx, locY + 10); g.stroke();
     g.beginPath(); g.moveTo(gsX - 10, cy); g.lineTo(gsX + 10, cy); g.stroke();
-    // the ILS 27 receivers (js/nav.js): a pointer only where its signal is received
+    // the ILS receivers (js/nav.js): a pointer only where its signal is received
     const ils = st.ils || { locValid: false, gsValid: false };
     g.fillStyle = MAGENTA;
     if (ils.locValid) {
@@ -207,7 +207,7 @@ export class PFD {
     // the tuned ILS and its DME, inside the top left corner of the attitude display (as on a 737),
     // clear of the selected speed above the speed tape
     g.font = FONT_S; g.textAlign = 'left'; g.fillStyle = ils.locValid ? '#fff' : '#bbb';
-    g.fillText(`${ILS27.ident}/${ILS27.courseDeg}°`, 106, 130);
+    g.fillText(`${ILS.ident}/${ILS.courseDeg}°`, 106, 130);
     g.fillText(ils.locValid ? `DME ${ils.dmeNm.toFixed(1)}` : 'DME ---', 106, 148);
 
     // ---- heading strip
@@ -353,7 +353,7 @@ export class LowerDU {
     row(270, 'HEAD/CROSSWIND', `${Math.round(st.headwind)} / ${Math.round(st.crosswind)} KT`, Math.abs(st.crosswind) > 20 ? AMBER : '#fff');
     const ils = st.ils || { locValid: false, gsValid: false };
     row(300, 'ILS DEV', `${ils.locValid ? `${ils.locDev > 0 ? 'R' : 'L'} ${Math.abs(ils.locDev).toFixed(2)}°` : 'LOC ---'}  ${ils.gsValid ? `${ils.gsDev > 0 ? 'HI' : 'LO'} ${Math.abs(ils.gsDev).toFixed(2)}°` : 'G/S ---'}`);
-    row(330, `DME ${ILS27.ident}`, ils.locValid ? `${ils.dmeNm.toFixed(1)} NM` : '---');
+    row(330, `DME ${ILS.ident}`, ils.locValid ? `${ils.dmeNm.toFixed(1)} NM` : '---');
     row(360, 'PAPI', extra.papi !== undefined ? '●'.repeat(extra.papi) + '○'.repeat(4 - extra.papi) : '----', extra.papi === 2 ? GREEN : AMBER);
     row(390, 'G LOAD', `${st.gLoad.toFixed(2)}`, Math.abs(st.gLoad - 1) > 0.5 ? AMBER : '#fff');
     if (extra.checklist) {

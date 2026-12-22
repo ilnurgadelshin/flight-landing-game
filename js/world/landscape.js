@@ -169,7 +169,7 @@ export function buildLandscape(world) {
       skirtP.push(p.getX(i),p.getY(i),p.getZ(i),p.getX(i),p.getY(i)-200,p.getZ(i));
       for(let j=0;j<2;j++)skirtN.push(normals.getX(i),normals.getY(i),normals.getZ(i));
     }
-    for(let i=0;i<edge.length;i++){const a=i*2,b=((i+1)%edge.length)*2;indices.push(a,a+1,b,b,a+1,b+1);}
+    for(let i=0;i<edge.length;i++){const a=i*2,b=((i+1)%edge.length)*2;indices.push(a,b,a+1,b,b+1,a+1);}   // facing outwards: seen from the lower side of the gap
     const skirtGeo=new THREE.BufferGeometry();
     skirtGeo.setAttribute('position',new THREE.Float32BufferAttribute(skirtP,3));
     skirtGeo.setAttribute('normal',new THREE.Float32BufferAttribute(skirtN,3));
@@ -183,6 +183,7 @@ export function buildLandscape(world) {
     if (color) tex.colorSpace=THREE.SRGBColorSpace;
     tex.anisotropy=world.maxAniso;
     if(repeat) tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+    if(/^region/.test(name)) tex.wrapS=tex.wrapT=THREE.MirroredRepeatWrapping;   // as its heights go on (js/physics/elevation.js)
     return tex;
   });
   const photos=async suffix=>{

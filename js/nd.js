@@ -1,7 +1,7 @@
 // The 737's navigation display (ND), as its EFIS control panel sets it:
 //   MAP  track up, the aircraft at the bottom of an expanded arc: the route with its fixes and the
 //        missed approach, the runway, the airport, the selected heading and the next fix's distance
-//   APP  heading up: the ILS 27 course with its deviation bar and the glideslope pointer, the
+//   APP  heading up: the ILS course with its deviation bar and the glideslope pointer, the
 //        ILS's ident, frequency, course and DME
 //   PLN  north up, centred on the airport: the whole approach and circuit on one page
 // Ranges 5–160 nm. Until the pilot turns the range knob it follows the crew's usual choice: 40 nm
@@ -11,7 +11,7 @@
 // drawND() paints them. The flight deck's ND and the ND view's sharp copy over it (js/view.js) draw
 // the same model.
 import { RUNWAY, NM, KTS, DEG, FT } from './config.js';
-import { AIRPORT, ILS27, FIXES, onCentreline, missedPath } from './nav.js';
+import { AIRPORT, ILS, FIXES, onCentreline, missedPath } from './nav.js';
 
 export const ND_RANGES = [5, 10, 20, 40, 80, 160];
 export const ND_MODES = ['MAP', 'APP', 'PLN'];
@@ -19,7 +19,6 @@ export const S = 512;                     // canvas size (px)
 const ARC = { cx: 256, cy: 400, r: 330 }; // MAP / APP: the aircraft and the arc's radius at the selected range
 const PLAN = { cx: 256, cy: 270, r: 200 };
 
-const MISSED_PTS = missedPath();
 const norm360 = (d) => ((d % 360) + 360) % 360;
 const wrap180 = (d) => ((d + 540) % 360) - 180;
 
@@ -30,7 +29,7 @@ export function autoRange(st, circuit) {
   return d > 12 ? 40 : (d > 4 ? 20 : 10);
 }
 
-/** The fix the route leads to next: the first one still ahead on the approach ('FI27' in a circuit). */
+/** The fix the route leads to next: the first one still ahead on the approach (the final approach fix in a circuit). */
 export function activeFix(st, circuit) {
   if (circuit) return FIXES.find((f) => f.role === 'FAP');
   const d = -st.ils.along / NM;
@@ -73,7 +72,7 @@ export function ndModel(st, efis, opts = {}) {
   m.aircraft = mode === 'PLN' ? Object.assign(toScreen(st.x, st.z), { rot: trk }) : { x: geo.cx, y: geo.cy, rot: 0 };
   m.trackLine = mode === 'PLN' ? null : wrap180(trk - up);                  // straight up in MAP
   // the runway (both ends), the airport
-  const L = RUNWAY.length, W = RUNWAY.width, x0 = RUNWAY.thresholdX, x1 = RUNWAY.thresholdX - L;
+  const L = RUNWAY.length, W = RUNWAY.width, x0 = RUNWAY.thresholdX, x1 = -x0, D = RUNWAY.dir;
   m.runway = [[x0, -W / 2], [x1, -W / 2], [x1, W / 2], [x0, W / 2]].map(([x, z]) => toScreen(x, z));
   m.runwayLine = [toScreen(x0, 0), toScreen(x1, 0)];                        // drawn at least 5 px wide
   m.airport = Object.assign(toScreen(0, 0), { name: AIRPORT.ident });
@@ -82,7 +81,7 @@ export function ndModel(st, efis, opts = {}) {
     // the missed approach straight ahead (cyan dashed until a go-around makes it the active leg)
     const pts = FIXES.map((f) => toScreen(onCentreline(f.distNm).x, 0));
     m.route = { pts, active: !circuit };
-    m.missed = { pts: MISSED_PTS.map((p) => toScreen(p.x, p.z)), active: circuit };
+    m.missed = { pts: missedPath().map((p) => toScreen(p.x, p.z)), active: circuit };
     const act = activeFix(st, circuit);
     m.fixes = FIXES.filter((f) => f.role !== 'THR').map((f) => Object.assign(toScreen(onCentreline(f.distNm).x, 0), { name: f.name, active: f.name === act.name }));
     const p = onCentreline(act.distNm);
@@ -90,10 +89,10 @@ export function ndModel(st, efis, opts = {}) {
   } else {
     // the ILS: its course through the runway, the deviation bar (1° a dot) and the glideslope (0.35° a dot)
     const ils = st.ils;
-    m.course = { rel: wrap180(ILS27.courseDeg - up), pts: [toScreen(x0 + 15 * NM, 0), toScreen(x1, 0)] };
+    m.course = { rel: wrap180(ILS.courseDeg - up), pts: [toScreen(x0 + D * 15 * NM, 0), toScreen(x1, 0)] };
     m.loc = ils.locValid ? { dots: Math.max(-2.5, Math.min(2.5, -ils.locDev / 1.0)) } : null;
     m.glide = ils.gsValid ? { dots: Math.max(-2.5, Math.min(2.5, -ils.gsDev / 0.35)) } : null;
-    m.ilsText = [`${ILS27.ident} ${ILS27.freq}`, `CRS ${ILS27.courseDeg}`, ils.locValid ? `DME ${ils.dmeNm.toFixed(1)}` : 'DME ---'];
+    m.ilsText = [`${ILS.ident} ${ILS.freq}`, `CRS ${ILS.courseDeg}`, ils.locValid ? `DME ${ils.dmeNm.toFixed(1)}` : 'DME ---'];
   }
   // the other aircraft in the air, as the traffic collision avoidance system shows them: a diamond, the
   // height above or below in hundreds of feet, an arrow when it climbs or descends

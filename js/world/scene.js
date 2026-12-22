@@ -450,17 +450,20 @@ export class World {
     this.parkedAircraft = new THREE.Group();
     this.scene.add(this.parkedAircraft);
     this.traffic = new TrafficView(this);
-    // localizer antenna array beyond the 09 end, glideslope mast near the TDZ
+    // each ILS's localizer antenna array beyond the far end and glideslope mast near the touchdown zone, on the side
+    // away from the taxiway
     const antMat = std({ color: 0xdddddd, roughness: 0.6 });
-    for (let i = -7; i <= 7; i++) { const a = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3, 2.5), antMat); a.position.set(-halfL - 300, 1.5, i * 3.2); add(a); }
-    const gsMast = new THREE.Mesh(new THREE.BoxGeometry(1, 12, 1), antMat); gsMast.position.set(halfL - 320, 6, -120); add(gsMast);
+    for (const end of [-1, 1]) {
+      for (let i = -7; i <= 7; i++) { const a = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3, 2.5), antMat); a.position.set(end * (halfL + 300), 1.5, i * 3.2); add(a); }
+      const gsMast = new THREE.Mesh(new THREE.BoxGeometry(1, 12, 1), antMat); gsMast.position.set(end * (halfL - 320), 6, -120); add(gsMast);
+    }
     // wind sock
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 8), antMat); pole.position.set(halfL - 500, 4, -90); add(pole);
     this.sock = new THREE.Mesh(new THREE.ConeGeometry(0.7, 4, 8, 1, true), std({ color: 0xff6a00, side: THREE.DoubleSide }));
     this.sock.position.set(halfL - 500, 8, -90); add(this.sock);
     // approach light towers (the ALS is on frangible masts over the grass) — thin posts
     const postMat = std({ color: 0x999999, roughness: 0.6 });
-    for (let d = 30; d <= 900; d += 30) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.7, 4.4), postMat); p.position.set(RUNWAY.thresholdX + d, 0.35, 0); add(p); }
+    for (const end of [-1, 1]) for (let d = 30; d <= 900; d += 30) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.7, 4.4), postMat); p.position.set(end * (halfL + d), 0.35, 0); add(p); }
     // perimeter road
     const road = new THREE.Mesh(new THREE.PlaneGeometry(3500, 8), std({ color: 0x555555, roughness: 1 }));
     road.rotation.x = -Math.PI / 2; road.position.set(0, 0.01, 620); add(road, false);
@@ -520,6 +523,7 @@ export class World {
 
   // ------------------------------------------------------------------ scenario
   applyScenario(scenario, night = false) {
+    this.lights.useRunway(RUNWAY.dir);
     this.scenario = scenario;
     this.night = night;
     const tod = night ? 'night' : scenario.timeOfDay;

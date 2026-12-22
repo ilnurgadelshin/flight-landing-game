@@ -173,16 +173,24 @@ export const AIRCRAFT = {
 // ---------------------------------------------------------------------------
 // Airport / runway
 // ---------------------------------------------------------------------------
+/**
+ * The two directions of the one runway. `dir`: the side the approach comes from (+1 east, -1 west).
+ * Everything flown on 09 is 27's turned by 180° about the runway's centre (the world origin): a rule
+ * written for 27 holds for 09 with x and z multiplied by `dir`. What does not turn is the airport
+ * itself: the terminal and the taxiway are south of both.
+ */
+export const RUNWAYS = {
+  27: { ident: '27', reciprocal: '09', headingDeg: 270, dir: 1, thresholdX: 1500 },
+  '09': { ident: '09', reciprocal: '27', headingDeg: 90, dir: -1, thresholdX: -1500 },
+};
+/** The runway in use: useRunway() sets which. */
 export const RUNWAY = {
-  ident: '27',            // landing runway (aircraft flies heading 270 = west)
-  reciprocal: '09',
-  headingDeg: 270,
+  ...RUNWAYS[27],
   length: 3000,
   width: 45,
   elevation: 0,
   padLength: 60,        // paved blast pad beyond each end (part of the runway surface)
-  // centre of the runway is at the world origin; threshold of 27 is at +X
-  thresholdX: 1500,
+  // the centre of the runway is at the world origin; the threshold of 27 is at +X, 09's at -X
   // touchdown zone (from threshold) for a "good" landing
   tdzStart: 150,
   tdzIdeal: 300,
@@ -195,6 +203,16 @@ export const RUNWAY = {
   tdzLightsLength: 900,
   name: 'Westhaven International (WHV)',
 };
+const followers = [];
+/** Keep something that depends on the runway in use up to date: called now, and whenever it changes. */
+export function onRunway(fn) { followers.push(fn); fn(); }
+/** Take a runway into use ('27' or '09'), for a flight and everybody in it (js/sim.js). */
+export function useRunway(ident = '27') {
+  if (!RUNWAYS[ident]) throw new Error(`no runway ${ident}`);
+  if (RUNWAY.ident === ident) return;
+  Object.assign(RUNWAY, RUNWAYS[ident]);
+  for (const fn of followers) fn();
+}
 
 // ---------------------------------------------------------------------------
 // Scenarios — these directly set the atmosphere / physics parameters
@@ -250,6 +268,18 @@ export const SCENARIOS = {
   },
 };
 
+/**
+ * A weather on a day when a runway is in use. The winds above are those of a westerly day, with
+ * runway 27; on an easterly day the same wind comes from the other side of north, and 09 is in use:
+ * so the runway follows from the wind. (Strong Tailwind is the exercise it says: the wind is behind.)
+ */
+export function scenarioFor(id, ident = RUNWAY.ident) {
+  const s = SCENARIOS[id];
+  return ident === '27' ? s : { ...s, windDirDeg: (360 - s.windDirDeg) % 360 };
+}
+/** The runway to use in a wind: the one with the wind on the nose. */
+export function runwayForWind(windDirDeg) { return Math.cos((windDirDeg - RUNWAYS[27].headingDeg) * DEG) >= 0 ? '27' : '09'; }
+
 // Approach starting positions (distance from threshold along the extended centreline)
 export const APPROACH_STARTS = {
   short: { id: 'short', name: 'Short final', distanceNm: 4, altFt: 1300, iasKts: 145, flaps: 4, gear: true,
@@ -258,13 +288,13 @@ export const APPROACH_STARTS = {
            desc: '10 nm, 3000 ft, flaps 5. Configure and intercept the glideslope. About 5 minutes.' },
   full: { id: 'full', name: 'Full approach', distanceNm: 26, altFt: 7000, iasKts: 210, flaps: 1, gear: false,
            desc: '26 nm, 7000 ft, flaps 1. Descend, slow down and configure. About 12 minutes.' },
-  // a take-off: lined up on runway 27, the engines running, configured (js/takeoff.js)
+  // a take-off: lined up on the runway, the engines running, configured (js/takeoff.js)
   runway: { id: 'runway', name: 'On the runway', ground: true, lineUp: { x: 1440, z: 0, headingDeg: 270 }, flaps: 2, gear: true,
-           desc: 'Lined up on runway 27, engines running. Take off, clean up and climb to 3000 ft. About 3 minutes.' },
+           desc: 'Lined up, engines running. Take off, clean up and climb to 3000 ft. About 3 minutes.' },
   // a departure: parked on stand 4, engines off (js/pushback.js, the README's departure plan)
   gate: { id: 'gate', name: 'At the gate', ground: true, flaps: 0, gear: true,
            stand: { x: 160, z: 380, headingDeg: 180, noseToDeg: 90, index: 3 },
-           desc: 'Gate 4, engines off. Push back, start the engines, taxi to runway 27 and take off. About 12 minutes.' },
+           desc: 'Gate 4, engines off. Push back, start the engines, taxi to the runway and take off. About 12 minutes.' },
 };
 
 export const DEFAULTS = {
@@ -273,3 +303,9 @@ export const DEFAULTS = {
   invertPitch: false,   // false: up-arrow / mouse-up = nose up. true: pilot yoke style.
   mouseSensitivity: 1.0,
 };
+/** A start as it is with a runway in use: where a take-off lines up, and which way the tug turns the nose. */
+export function startFor(id, ident = RUNWAY.ident) {
+  const s = APPROACH_STARTS[id];
+  if (ident === '27' || !s.ground) return s;
+  return s.stand ? { ...s, stand: { ...s.stand, noseToDeg: 360 - s.stand.noseToDeg } } : { ...s, lineUp: { x: -s.lineUp.x, z: -s.lineUp.z, headingDeg: s.lineUp.headingDeg - 180 } };
+}

@@ -197,6 +197,9 @@ body.touch #btn-step { font-size: 14px; padding: 11px 18px; }
   #start-row .choice:not(.selected) small { display: none; }
   #mode-row .choice small { font-size: 10px; }
   h2 { margin: 6px 0 5px; font-size: 11px; }
+  #scenario-section h2 { margin: 2px 0 4px; }
+  h2 .h2-opt select { padding-top: 2px; padding-bottom: 2px; font-size: 12px; }
+  #scenario-row .vis { display: none; }   /* (the line above says what matters of it) */
   .choice-row { gap: 6px; }
   .choice { padding: 6px 9px; border-radius: 8px; }
   .choice b { font-size: 13px; margin-bottom: 1px; }
@@ -440,7 +443,10 @@ body.touch #sys-body { flex-direction: column; } body.touch .sys-sw { min-height
 #flight-opts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 #flight-opts label { flex-direction: column; align-items: stretch; gap: 3px; max-width: 290px; }
 #flight-opts select { width: 100%; }
-h2 .h2-opt { float: right; text-transform: none; letter-spacing: 0; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+#scenario-section h2 { display: flex; justify-content: space-between; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+h2 .h2-opts { display: inline-flex; gap: 16px; }
+.choice .rwy { white-space: nowrap; color: var(--text, #e8eef4); }
+h2 .h2-opt { text-transform: none; letter-spacing: 0; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 #mode-row .choice { padding: 8px 12px; }
 .menu-foot { margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.1); }
 #keys summary { cursor: pointer; color: var(--text); }
