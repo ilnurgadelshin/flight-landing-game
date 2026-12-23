@@ -934,6 +934,10 @@ The visual assets are bundled locally and need no map service, account or API ke
   site assets fail to load.
   Two imagery-checked valley roads use public-domain Census centerlines, terrain-following
   pavement and roadside markers. Woodland crowns leave clearance around buildings and roads.
+- **The country**: the ridges are forest from the foot up (`js/world/landscape.js`; the photographs were taken without
+  leaves), distant fields keep trees and patches where the photographs blur, each size fading before it is smaller than
+  a pixel; the villages' houses stand among garden trees (`js/world/west-woods.js`); cars drive the roads with their
+  lamps on from dusk (`js/world/cars.js`), one of them fitted to the photograph west of the airport.
 - **The apron** (`js/world/ramp.js`): jet bridges at the forward left door, belt loaders, baggage carts, catering and
   fuel trucks, crew, cones and chocks around each parked aircraft, vehicles driving the service road and people walking,
   all of painted shapes in one material: a mesh for a stand, one draw for a kind of vehicle. Its masts light everything

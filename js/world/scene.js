@@ -513,11 +513,11 @@ export class World {
   // ------------------------------------------------------------------ weather
   buildWeather() {
     // scattered cumulus (sprites) — placed away from the airport; visible from the approach
-    const cloudTex = makeCloudTexture();
+    const cloudTex = [5, 11, 23].map(makeCloudTexture);
     this.cloudGroup = new THREE.Group();
     const rng = this.rng;
     for (let i = 0; i < 80; i++) {
-      const mat = new THREE.SpriteMaterial({ map: cloudTex, transparent: true, opacity: 0.9, depthWrite: false, fog: true });
+      const mat = new THREE.SpriteMaterial({ map: cloudTex[i % 3], transparent: true, opacity: 0.9, depthWrite: false, fog: true });
       const sp = new THREE.Sprite(mat);
       const sc = 500 + rng() * 900;
       sp.scale.set(sc, sc * 0.45, 1);
@@ -593,6 +593,7 @@ export class World {
     this.sun.color.copy(sunColor);
     this.cockpitSun.color.copy(sunColor);
     this.placeSunShadow(lightDir);
+    this.groundUniforms.uGroundSun.value.set(lightDir.x, lightDir.z).normalize();
 
     // ---- the sky dome
     const u = this.skyMat.uniforms;
@@ -809,6 +810,7 @@ export class World {
     this.lights.update(dt, eye, density, this.daylight, this.renderer.getPixelRatio());
     this.nightLights?.update(this.daylight, eye);
     this.ramp.update(this.time, eye);
+    this.cars?.update(this.time, eye, this.daylight);
   }
 
   render() {

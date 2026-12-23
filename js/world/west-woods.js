@@ -22,6 +22,24 @@ export const HEDGES = [
   near([[8, 415], [160, 350]]),
 ];
 
+/**
+ * Trees in the gardens of the villages and beside the farms: a house stands among trees, not on a bare field.
+ * @param buildings { x, z, w, d } @param share how many of the houses have some
+ */
+export function gardenTrees(buildings, { aspect, blocked, share = 0.7 }) {
+  const rng = makeRng(5521), out = [];
+  for (const b of buildings) {
+    const n = rng() < share ? 1 + Math.floor(rng() * 2.6) : 0;
+    for (let i = 0; i < n; i++) {
+      const a = rng() * 6.283, r = Math.hypot(b.w, b.d) / 2 + 12.6 + rng() * 13, x = b.x + Math.cos(a) * r, z = b.z + Math.sin(a) * r, pick = rng(), size = rng(), type = Math.floor(rng() * 4), yaw = rng() * Math.PI;
+      if (Math.min(30, roomFor(x, z)) < 7 || (x > 1500 && x < 3400 && Math.abs(z) < 180) || blocked(x, z)) continue;
+      const row = pick < 0.34 ? 0 : pick < 0.62 ? 7 : pick < 0.86 ? 8 : 4 + Math.floor(size * 2.99), h = Math.min(roomFor(x, z), 6.5 + size * 9);
+      out.push({ x, z, type, row, h, w: Math.min(23.5, h * aspect[row] * (0.95 + rng() * 0.2)), yaw });
+    }
+  }
+  return out;
+}
+
 const inside = (p, x, z) => { let hit = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) hit = !hit; return hit; };
 /** How tall a tree may be (m): none within 60 m of the approach lights' line, then higher the further off it. */
 export const roomFor = (x, z) => { if (x < -2750) return 30; const off = Math.abs(z); return off < 60 ? 0 : 6 + (off - 60) * 0.2; };

@@ -6,7 +6,8 @@ import { makeRng } from '../physics/atmosphere.js';
 import { sceneryGroundHeight,protectedScenery } from './scenery-ground.js';
 import { addNearTrees, treeFadeShader } from './near-trees.js';
 import { addWoodlandShadows } from './woodland-shadows.js';
-import { westWoods, westClear } from './west-woods.js';
+import { westWoods, gardenTrees, westClear } from './west-woods.js';
+import { onTraced } from './cars.js';
 import {createWorkSlices} from './work-slices.js';
 
 function groveNoise(x,z) {
@@ -259,8 +260,10 @@ export async function addWoodland(world,photo,approachPhoto) {
   // The approach from the west, over and above that budget: from either end only one of the two is in view.
   const field=(x,z)=>{const c=corridor?.sample(x,z);return !!c&&c[0]+c[1]>.35;};          // (reviewed as open)
   const west=westWoods({aspect:atlas.species.map(s=>s.aspect),sparser:low?1.12:1,
-    blocked:(x,z)=>world.approachBuildingExcludes?.(x,z)||world.approachRoadExcludes?.(x,z)||(x>-2110&&!westClear(x,z)&&protectedScenery(x,z,10))||field(x,z)});
-  world.westWoods={count:west.length};
+    blocked:(x,z)=>world.approachBuildingExcludes?.(x,z)||world.approachRoadExcludes?.(x,z)||(x>-2110&&!westClear(x,z)&&protectedScenery(x,z,10))||field(x,z)||onTraced(x,z)});
+  west.push(...gardenTrees(world.approachBuildings?.footprints||[],{aspect:atlas.species.map(s=>s.aspect),share:low?.45:.75,
+    blocked:(x,z)=>world.approachBuildingExcludes?.(x,z)||world.approachRoadExcludes?.(x,z)||world.approachSiteExcludes?.(x,z)||(!westClear(x,z)&&protectedScenery(x,z,10))||field(x,z)||onTraced(x,z)}));
+  world.westWoods={count:west.length};          // (the woods and the gardens: over and above the budget)
   for(const t of west){
     const key=`${Math.floor(t.x/(low?2000:1000))}:${Math.floor(t.z/(low?2000:1000))}`;
     if(!patches.has(key))patches.set(key,[]);patches.get(key).push(t);forms[t.row]++;
@@ -283,7 +286,7 @@ export async function addWoodland(world,photo,approachPhoto) {
       const y=sceneryGroundHeight(t.x,t.z,world.groundLowDetail);
       matrix.compose(new THREE.Vector3(t.x,y-.08,t.z),q,new THREE.Vector3(t.w,t.h,t.w));
       mesh.setMatrixAt(i,matrix);
-      const tint=.83+rng()*.17,warm=rng(),color=new THREE.Color().setRGB(tint*(.94+warm*.1),tint,tint*(.88+warm*.1));mesh.setColorAt(i,color);
+      const tint=.83+rng()*.17,warm=rng(),color=new THREE.Color().setRGB(tint*(.86+warm*.17),tint*(1.02-warm*.03),tint*(1.0-warm*.17));mesh.setColorAt(i,color);
       if(!low)records.push({...t,id:records.length,y:y-.08,color,fade:fades,index:i});
     }
     crown.setAttribute('treeUvOffset',new THREE.InstancedBufferAttribute(offsets,2));

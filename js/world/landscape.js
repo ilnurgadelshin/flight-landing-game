@@ -14,6 +14,7 @@ import {GROUND_MATERIAL_GLSL,groundMaterialUniforms,loadGroundMaterials} from '.
 import {AIRPORT_GROUND_GLSL} from './airport-ground.js';
 import {detailPavement,wearTexture} from './pavement.js';
 import {addNightLights} from './night-lights.js';
+import {addCars} from './cars.js';
 import {compressedPhotos} from './compressed-photos.js';
 
 const source = (name) => new URL(`../../assets/scenery/${name}.${/^(region|approach|airport|final-approach)(-low|-preview)?$/.test(name)?'webp':'jpg'}`, import.meta.url).href;
@@ -25,7 +26,7 @@ export function buildLandscape(world) {
   const uniforms = world.groundUniforms = {
     uRegion: { value: fallback }, uApproach: { value: fallback }, uAirport: { value: fallback }, uFinal: {value:fallback},
     uGrass: { value: fallback }, uSurfaceDetail:{value:1},
-    uReady: { value: 0 }, uWet: { value: 0 }, uAlbedo: { value: 0.82 },
+    uGroundSun: { value: new THREE.Vector2(0, 1) }, uReady: { value: 0 }, uWet: { value: 0 }, uAlbedo: { value: 0.82 },
     ...groundDetailUniforms(fallback),
     ...corridorUniforms(fallback),
     ...groundMaterialUniforms(),
@@ -36,10 +37,10 @@ export function buildLandscape(world) {
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGroundXZ;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundXZ = position.xz;');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGroundXZ; varying float vGroundY;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundXZ = position.xz; vGroundY = position.y;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec2 vGroundXZ;
+      varying vec2 vGroundXZ; varying float vGroundY; uniform vec2 uGroundSun;
       uniform sampler2D uRegion, uApproach, uAirport, uFinal, uGrass;
       uniform float uReady, uWet, uAlbedo, uSurfaceDetail;
       ${GROUND_DETAIL_GLSL}
@@ -112,6 +113,28 @@ export function buildLandscape(world) {
         floorCover*=mix(1.0,forestVariation,.8*smoothstep(180.0,900.0,length(vViewPosition)));
         vec3 reconstructed=(meadow*cover.r+stubble*cover.g+floorCover*cover.b)/max(.001,coverTotal);
         land=mix(land,reconstructed,coverTotal*coverReach*.86);
+      }
+      // What the photographs do not hold far out: the ridges are forest from the foot up (taken without leaves
+      // they were bare brown hills), and the fields have trees, tracks and patches. Each size of it fades
+      // before it is smaller than a pixel.
+      vec2 cell=max(abs(groundDx),abs(groundDy));float texel=max(cell.x,cell.y),wild=1.-coverTotal;
+      float ridge=smoothstep(58.,96.,vGroundY+14.*airportPatch(vGroundXZ*.0061+5.))*wild*uReady;
+      if(ridge>.01){
+        float fine=1.-smoothstep(3.5,15.,texel),middle=1.-smoothstep(14.,60.,texel);
+        float crowns=airportPatch(vGroundXZ*.074),lit=crowns-airportPatch((vGroundXZ+uGroundSun*5.5)*.074);
+        float stands=airportPatch(vGroundXZ*.0173+2.7),slopes=airportPatch(vGroundXZ*.0042+8.1);
+        float folds=airportPatch(vGroundXZ*.021+31.),shade=folds-airportPatch((vGroundXZ+uGroundSun*19.)*.021+31.);
+        vec3 forest=mix(vec3(.026,.046,.018),vec3(.052,.064,.021),clamp(stands*.6+slopes*.7-.2,0.,1.));
+        forest*=1.+fine*(1.3*lit+.5*(crowns-.5))+middle*(.7*(stands-.5)+.8*shade);
+        land=mix(land,forest,ridge*.92);
+      }
+      float distant=smoothstep(700.,2200.,length(vViewPosition))*(1.-ridge)*wild;
+      if(distant>.01){
+        float fine=1.-smoothstep(5.,18.,texel),middle=1.-smoothstep(20.,80.,texel);
+        float clumps=smoothstep(.70,.80,airportPatch(vGroundXZ*.041+17.))*smoothstep(.35,.62,airportPatch(vGroundXZ*.0052+4.));
+        float fields=airportPatch(floor(mat2(.82,.57,-.57,.82)*vGroundXZ/vec2(210.,140.))*7.3);
+        land*=1.+distant*middle*.20*(fields-.5);
+        land=mix(land,vec3(.050,.072,.030),clumps*distant*fine*.75);
       }
       surfaceMask=max(surfaceMask,coverTotal);
       if(airfield>.001){
@@ -261,7 +284,7 @@ export function buildLandscape(world) {
         for(const mat of [world.runwayMat,...world.pavementMats,world.approachRoadMaterial].filter(Boolean)) detailPavement(mat,world.pavementTextures,{painted:!!mat.map,wet:uniforms.uWet});
       }));
     jobs.push(Promise.allSettled([buildings,roads,corridor,grass]).then(()=>addGroundCover(world)));
-    jobs.push(buildings.catch(()=>{}).then(()=>addNightLights(world)));
+    jobs.push(Promise.allSettled([buildings,roads]).then(()=>{addNightLights(world);addCars(world);}));
     const progress=world.sceneryProgress;progress.total+=jobs.length;   // the loading screen's finer steps
     const results=await Promise.allSettled(jobs.map(job=>job.finally(()=>progress.done++)));
     if(world.valleyRoadMaterial&&world.pavementTextures)detailPavement(world.valleyRoadMaterial,world.pavementTextures,{wet:uniforms.uWet});
