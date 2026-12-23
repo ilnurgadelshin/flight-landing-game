@@ -2,7 +2,7 @@
 from dem import *
 import duckdb,shapely,json
 from shapely.ops import linemerge
-c=duckdb.connect(); R=c.execute("SELECT g,subtype,class,name,levels FROM 'ov_segments.parquet'").fetchall(); box=shapely.box(-9000,-5600,17500,5600); clear=shapely.box(-1720,-330,1800,680); K={}
+c=duckdb.connect(); R=c.execute(f"SELECT g,subtype,class,name,levels FROM '{D}ov_segments.parquet'").fetchall(); box=shapely.box(-9000,-5600,17500,5600); clear=shapely.box(-1720,-330,1800,680); K={}
 for g,s,k,n,l in R:
     if s!='road': continue
     if l and '-1' in l and 'null' not in l[:3]: pass

@@ -21,6 +21,16 @@ const d = await readBuildings(); let turned = 0, low = 0, tall = 0, onField = 0,
 for (let i = 0; i < d.n; i++) { let a = 0; const n = d.sides[i], f = d.first[i]; for (let k = 0; k < n; k++) { const p = f + k, q = f + (k + 1) % n; a += d.dx[p] * d.dz[q] - d.dx[q] * d.dz[p]; } if (a >= 0) turned++; const h = (d.eaves[i] + d.roof[i]) / 10, x = d.x[i], z = d.z[i]; if (h < 2) low++; if (h > 90) tall++; if (x > -1600 && x < 1700 && z > -300 && z < 650) onField++; if (Math.abs(z) < 100 && x > 1500 && x < 14000 && alpsHeight(x, z) + h > 15 + (x - 1500) * Math.tan(2.2 * Math.PI / 180)) inPath++; }
 check('over 40,000 houses, each a sound outline of a sensible height', d.n > 40000 && turned === 0 && low < d.n * 0.01 && tall === 0, `${d.n}; ${low} under 2 m, ${tall} over 90 m`);
 check('none on the airport or in the way of the approach', onField === 0 && inPath === 0, `${onField}, ${inPath}`);
+// every house built as the game builds it: its faces the right way round, nothing out of range, and what it is made of
+const { Lot, build } = await import('../js/alps/city.js'), { Trims } = await import('../js/alps/trims.js'), { FACE, STYLE } = await import('../js/alps/houses.js');
+{ const trims = new Trims(false), shade = { n: 0, add() { this.n++; } }, styles = {}, kinds = { wall: 0, roof: 0, flat: 0 }; let wrong = 0, faces = 0, out = 0, most = 0, blocks = 0;
+  for (let i = 0; i < d.n; i += 3) {
+    const lot = new Lot(d.sides[i] * 9 + 14, d.x[i], Math.round(alpsHeight(d.x[i], d.z[i])), d.z[i]); build(lot, d, i, trims, shade); styles[lot.style] = (styles[lot.style] || 0) + 1; most = Math.max(most, lot.v / (d.sides[i] * 9 + 14)); if (d.roof[i] && d.sides[i] !== 4 && lot.sort.some((q, k) => k % 4 === 0 && q === FACE.ROOF)) blocks++;
+    const p = (v) => [lot.at[v * 4], lot.at[v * 4 + 1], lot.at[v * 4 + 2]], near = d.x[i] > -2600 && d.x[i] < 9200 && Math.abs(d.z[i]) < 1700; for (let v = 0; v < lot.v; v++) if (Math.abs(lot.at[v * 4]) > 9000 || Math.abs(lot.at[v * 4 + 1]) > 4000) out++;
+    for (let t = 0; t < lot.index.length; t += 3) { const [a, b, c] = [0, 1, 2].map((k) => p(lot.index[t + k])), kind = lot.sort[lot.index[t] * 4], up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]); faces++; if (kind === FACE.WALL) kinds.wall++; else { kinds[kind === FACE.ROOF ? 'roof' : 'flat']++; if (up < -2 && !(near && kind === FACE.ROOF)) wrong++; } }
+  }
+  check('each is built with its walls, its roof the right way up, inside what its square allows', wrong < faces * 0.0005 && out === 0 && most <= 1, `${faces} faces, ${wrong} upside down, ${out} out of range`);
+  check('of every style, blocks with slopes all round, and small parts beside the approach', Object.values(STYLE).every((k) => styles[k] > 10) && blocks > 500 && trims.count > 8000 && shade.n > 14000, `${JSON.stringify(styles)}, ${blocks} blocks, ${trims.count} parts`); }
 const raw = await gunzip('trees.bin.gz'), t = new Int16Array(raw.buffer, raw.byteOffset, raw.length / 2), N = t.length / 4; let bad = 0; for (let i = 0; i < N; i++) { const x = t[i] / 2, z = t[N + i] / 2, h = t[2 * N + i] / 4; if (h < 5 || h > 50 || (x > -1600 && x < 1700 && z > -300 && z < 650)) bad++; }
 check('trees, none on the airport', N > 30000 && bad === 0, `${N}`);
 

@@ -7,6 +7,7 @@ import { detailPavement, wearTexture } from '../world/pavement.js';
 import { compressedPhotos } from '../world/compressed-photos.js';
 import { NEAR, VALLEY, FAR, alpsHeight } from './heights.js';
 import { addCity } from './city.js';
+import { SHADED } from './shade.js';
 import { addForest } from './forest.js';
 import { addStreets } from './streets.js';
 
@@ -38,7 +39,7 @@ const UNDER = [...Object.values(STRIPS).map(([x, z, w, d], i) => `under(land,ope
 export function buildAlps(world) {
   const low = world.lowDetail || world.quality === 'low'; world.groundLowDetail = low;
   const fallback = makeGroundTexture(world.maxAniso), dry = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); dry.needsUpdate = true;
-  const uniforms = world.groundUniforms = { uPhoto: { value: [fallback, fallback, fallback, fallback, fallback] }, uStrip: { value: [fallback, fallback] }, uStrips: { value: 0 }, uCover: { value: dry }, uGrass: { value: fallback }, uGroundSun: { value: new THREE.Vector2(0, 1) }, uReady: { value: 0 }, uWet: { value: 0 }, uAlbedo: { value: 0.92 }, uTime: { value: 0 } };
+  const uniforms = world.groundUniforms = { uPhoto: { value: [fallback, fallback, fallback, fallback, fallback] }, uStrip: { value: [fallback, fallback] }, uStrips: { value: 0 }, uShade: { value: dry }, uShades: { value: 0 }, uCover: { value: dry }, uGrass: { value: fallback }, uGroundSun: { value: new THREE.Vector2(0, 1) }, uReady: { value: 0 }, uWet: { value: 0 }, uAlbedo: { value: 0.92 }, uTime: { value: 0 } };
   world.groundTex = fallback;
   const material = world.groundMat = new THREE.MeshStandardMaterial({ map: fallback, roughness: 1, polygonOffset: world.plainDepth, polygonOffsetUnits: 4 }), base = THREE.Material.prototype.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
@@ -53,7 +54,7 @@ export function buildAlps(world) {
       #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
         gl_FragDepth += 2.7e-4;
       #endif`).replace('#include <common>', `#include <common>
-      varying vec2 vGroundXZ; uniform sampler2D uPhoto[5], uStrip[2], uCover, uGrass; uniform float uStrips; uniform float uReady, uWet, uAlbedo, uTime; vec2 groundDx, groundDy; float water = 0.;
+      varying vec2 vGroundXZ; uniform sampler2D uPhoto[5], uStrip[2], uCover, uGrass, uShade; uniform float uStrips, uShades; uniform float uReady, uWet, uAlbedo, uTime; vec2 groundDx, groundDy; float water = 0.;
       ${AIRPORT_GROUND_GLSL}
       // One photograph under the sharper ones already laid: read only where some of it still shows.
       void under(inout vec3 land, inout float open, sampler2D photo, vec2 uv, float edged, vec2 span) {
@@ -66,6 +67,8 @@ export function buildAlps(world) {
       ${UNDER}
       land = mix(diffuseColor.rgb * vec3(.10, .13, .07), land, uReady);
       vec2 coverUV = (vGroundXZ - vec2(6000., 0.)) * vec2(1., -1.) / 24000. + .5; vec3 cover = max(abs(coverUV.x - .5), abs(coverUV.y - .5)) < .5 ? textureGrad(uCover, coverUV, groundDx * vec2(1., -1.) / 24000., groundDy * vec2(1., -1.) / 24000.).rgb : vec3(0.);
+      // The shadows of houses and trees (shade.js), over the photograph's own.
+      vec2 shadeUV = (vGroundXZ - vec2(${SHADED.x}., ${SHADED.z}.)) * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.) + .5; if (uShades > .5 && max(abs(shadeUV.x - .5), abs(shadeUV.y - .5)) < .499) land *= 1. - .50 * textureGrad(uShade, shadeUV, groundDx * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.), groundDy * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.)).r;
       // Near the eye the photograph has less than a pixel of its own to give: grain of its kind goes on.
       float close = (1. - smoothstep(60., 900., far)) * uReady;
       // The airport's own turf, over what stood there; a strip of it under the approach lights.

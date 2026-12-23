@@ -21,6 +21,6 @@ if __name__=='__main__':
     with ThreadPoolExecutor(3) as ex:
         for r in ex.map(run,[k for k in Q if not os.path.exists(f'{D}ov_{k}.parquet')]): print(r)
     c=duckdb.connect(); 
-    for q in ["SELECT count(*), count(height), count(num_floors), count(roof_shape), count(name) FROM 'ov_buildings.parquet'","SELECT src,count(*) n FROM 'ov_buildings.parquet' GROUP BY 1 ORDER BY 2 DESC LIMIT 5","SELECT subtype,class,count(*) FROM 'ov_water.parquet' GROUP BY 1,2 ORDER BY 3 DESC LIMIT 10","SELECT subtype,class,count(*) FROM 'ov_segments.parquet' GROUP BY 1,2 ORDER BY 3 DESC","SELECT subtype,count(*) FROM 'ov_cover.parquet' GROUP BY 1 ORDER BY 2 DESC"]:
+    for q in [f"SELECT count(*), count(height), count(num_floors), count(roof_shape), count(name) FROM '{D}ov_buildings.parquet'",f"SELECT src,count(*) n FROM '{D}ov_buildings.parquet' GROUP BY 1 ORDER BY 2 DESC LIMIT 5","SELECT subtype,class,count(*) FROM 'ov_water.parquet' GROUP BY 1,2 ORDER BY 3 DESC LIMIT 10","SELECT subtype,class,count(*) FROM 'ov_segments.parquet' GROUP BY 1,2 ORDER BY 3 DESC","SELECT subtype,count(*) FROM 'ov_cover.parquet' GROUP BY 1 ORDER BY 2 DESC"]:
         try: print(c.execute(q).fetchall())
         except Exception as e: print(str(e)[:200])
