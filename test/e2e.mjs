@@ -410,7 +410,7 @@ if (want('depart')) {
     pick('runway'); out.runwayText = list(); out.kept = [got()]; choose('whole'); out.kept.push(got()); pick('gate'); out.gateText = list(); out.kept.push(got());
     pick('runway'); out.kept.push(got()); choose('gate'); out.kept.push(got()); pick('gate'); pick('short'); out.kept.push(got()); pick('runway'); out.kept.push(got()); choose('takeoff'); pick('gate'); out.kept.push(got());
     s.start({ mode: 'game', scenarioId: 'clear', startId: 'gate', wholeFlight: true, demo: true, seed: 7, sound: false });
-    const look = () => { for (let i = 0; i < 6; i++) { s.presentation.frame(1 / 60, 1 / 60); s.view.update(1 / 60); } return { msg: el('mode-msg').textContent, line: w.taxiGuidance.line.visible, points: w.taxiGuidance.line.geometry.attributes.position.count, bridge: w.jetBridge.position.x, face: { ...w.dockingDisplay.face } }; };
+    const look = () => { for (let i = 0; i < 6; i++) { s.presentation.frame(1 / 60, 1 / 60); s.view.update(1 / 60); } return { msg: el('mode-msg').textContent, line: w.taxiGuidance.line.visible, points: w.taxiGuidance.line.geometry.attributes.position.count, bridge: -w.jetBridge.position.x, face: { ...w.dockingDisplay.face } }; };
     // (the ground scene moves with the flight, so it is stepped with it)
     const until = (f, max) => { for (let i = 0; i < max * 30 && !f(g.ctx.arrival) && g.state === 'flying'; i++) { g.update(1 / 30); if (i % 15 === 0) s.presentation.frame(1 / 30, 0.5); } return look(); };
     out.gate = look(); out.push = until(() => g.ctx.departure.phase === 'ready', 200);
@@ -459,17 +459,17 @@ if (want('depart')) {
     out.pages = (await import('./js/ui.js')).SCHOOL_STEPS.length;
     out.stop = s.ui.getOptions().taxiIn; el('opt-after').value = 'gate'; const opts = s.ui.getOptions(); out.gateChosen = opts.taxiIn;
     const settle = () => { for (let i = 0; i < 6; i++) { s.presentation.frame(1 / 60, 1 / 60); s.view.update(1 / 60); } };
-    s.start({ mode: 'game', scenarioId: 'clear', startId: 'short', seed: 7, sound: false }); settle(); out.plain = { free: w.freeStand, bridge: w.jetBridge.position.x };
-    s.start({ ...opts, mode: 'game', scenarioId: 'clear', demo: true, seed: 7, sound: false }); settle(); out.own = { free: w.freeStand, bridge: w.jetBridge.position.x };
+    s.start({ mode: 'game', scenarioId: 'clear', startId: 'short', seed: 7, sound: false }); settle(); out.plain = { free: w.freeStand, bridge: -w.jetBridge.position.x };
+    s.start({ ...opts, mode: 'game', scenarioId: 'clear', demo: true, seed: 7, sound: false }); settle(); out.own = { free: w.freeStand, bridge: -w.jetBridge.position.x };
     for (let i = 0; i < 30 * 900 && g.state === 'flying'; i++) { g.update(1 / 30); if (i % 15 === 0) s.presentation.frame(1 / 30, 0.5); if (g.ctx.arrival && g.ctx.arrival.phase === 'taxi') out.line = w.taxiGuidance.line.visible; }
-    settle(); out.end = { state: g.state, outcome: el('res-outcome').textContent, headline: el('res-headline').textContent, legend: el('lg-marks').textContent, rows: [...el('res-table').rows].slice(0, 2).map((r) => r.cells[0].querySelector('b').textContent), bridge: w.jetBridge.position.x };
+    settle(); out.end = { state: g.state, outcome: el('res-outcome').textContent, headline: el('res-headline').textContent, legend: el('lg-marks').textContent, rows: [...el('res-table').rows].slice(0, 2).map((r) => r.cells[0].querySelector('b').textContent), bridge: -w.jetBridge.position.x };
     // Flight School for it: the approach's pages and the taxi in's, before the last
     s.start({ mode: 'training', scenarioId: 'clear', startId: 'short', taxiIn: true, seed: 5, sound: false }); out.school = { count: el('school-step').textContent, titles: [] };
     for (let k = 0; k < 30 && g.state === 'school'; k++) { out.school.titles.push(el('school-title').textContent); el('school-next').click(); }
     // and from the runway with the gate chosen: the stand free, and the page after the take-off's
     g.quitToMenu(); s.start({ mode: 'training', scenarioId: 'clear', startId: 'runway', wholeFlight: true, taxiIn: true, seed: 5, sound: false });
     out.fromRunway = { free: w.freeStand, pages: [] }; for (let k = 0; k < 30 && g.state === 'school'; k++) { out.fromRunway.pages.push(el('school-title').textContent); el('school-next').click(); }
-    settle(); out.fromRunway.bridge = w.jetBridge.position.x;
+    settle(); out.fromRunway.bridge = -w.jetBridge.position.x;
     out.errors = s.errors.slice(); g.quitToMenu(); el('opt-after').value = 'stop'; pick('short');
     return out;
   });
@@ -1802,6 +1802,11 @@ if (want('graphics')) {
   check('at night the houses, streets and towns are lit, at dusk most of them, by day none', lights.day.shown === 0 && lights.dusk.shown > lights.all * 0.5 && lights.night.shown > lights.dusk.shown && lights.near > 1500 && lights.all > 6000 && lights.all < 12000, JSON.stringify(lights));
   check('the landing lights fall on the runway ahead at night, not by day', lights.night.pool && !lights.day.pool && lights.ahead > 60 && lights.ahead < 200, `${lights.ahead} m ahead`);
   check('a sunset is a low sun in clear air; the storm keeps its own evening', lights.dusk.evening && lights.dusk.tod === 'dusk' && lights.dusk.sun > 0.08 && lights.dusk.sun < 0.2 && !lights.storm.evening && lights.dusk.glow && !lights.day.glow);
+  // the apron: equipment where an aircraft is parked, vehicles that move, lamps that light it at night
+  const apron = await gp.evaluate(async () => { const { flood } = await import('/js/world/floodlight.js'), s = window.__sim, w = s.world, R = w.ramp, out = {}; s.start({ scenarioId: 'clear', startId: 'gate', mode: 'game', sound: false, seed: 5, traffic: false }); s.setTimeScale(0); s.view.update(0.05); s.view.update(0.05); const at = () => Array.from(R.meshes.van.instanceMatrix.array.slice(12, 15)), a = at(), W = Array.from(R.meshes.walker.instanceMatrix.array.slice(12, 15)); for (let i = 0; i < 20; i++) s.view.update(0.1); const b = at(), V = Array.from(R.meshes.walker.instanceMatrix.array.slice(12, 15)); out.moved = Math.hypot(b[0] - a[0], b[2] - a[2]); out.walked = Math.hypot(V[0] - W[0], V[2] - W[2]); out.shown = R.group.visible; out.sets = R.sets.map((q, i) => q.near.visible === !w.standTaken(i)); out.mine = R.sets[3].near.visible; out.day = flood.value;
+    s.start({ scenarioId: 'clear', startId: 'gate', mode: 'game', sound: false, seed: 5, night: true }); s.view.update(0.05); out.night = flood.value; s.start({ scenarioId: 'clear', startId: 'standard', mode: 'game', sound: false, seed: 5 }); s.setTimeScale(0); s.view.update(0.05); out.far = R.group.visible; s.start({ scenarioId: 'clear', startId: 'short', mode: 'game', sound: false, seed: 5 }); s.setTimeScale(0); return out; });
+  check('the apron works: equipment around the parked aircraft only, vehicles and people under way, none of it drawn from far', apron.shown && !apron.far && apron.sets.every(Boolean) && !apron.mine && apron.moved > 8 && apron.moved < 16 && apron.walked > 0.4, JSON.stringify(apron));
+  check('its masts light it at night, not by day', apron.day === 0 && apron.night === 1);
   // the wear of the paved ground: a seamless square, neither lighter nor darker than the surface on average
   const wear = await gp.evaluate(async () => { const m = await import('/js/world/pavement.js'), n = 256, p = m.wearPixels(n, (s) => { const c = document.createElement('canvas'); c.width = c.height = s; return c; }), at = (x, y, k) => p[(y * n + x) * 4 + k]; let seam = 0, inner = 0, tone = 0, paint = 0; for (let i = 0; i < n; i++) { seam += Math.abs(at(0, i, 0) - at(n - 1, i, 0)); inner += Math.abs(at(100, i, 0) - at(99, i, 0)); }   // (along the lanes: two lanes differ)
     for (let i = 0; i < p.length; i += 4) { tone += p[i]; paint += p[i + 1]; } return { seam: seam / inner, tone: tone / (n * n), paint: paint / (n * n), used: [window.__sim.world.runwayMat, ...window.__sim.world.pavementMats].every((x) => /pavement-v2/.test(x.customProgramCacheKey())) }; });

@@ -33,6 +33,8 @@ import { Cumulus } from './clouds.js';
 import { Rain } from './rain.js';
 import { buildOvercast } from './overcast.js';
 import { addAirportDetail } from './airport-detail.js';
+import { addRamp } from './ramp.js';
+import { flood, floodlit, floodlitAll } from './floodlight.js';
 import { buildAirportArchitecture } from './airport-architecture.js';
 import { buildLandscape } from './landscape.js';
 import { addRunwayShoulders, runwayGeometry, filterRunwayMaterial } from './runway-surfaces.js';
@@ -466,16 +468,17 @@ export class World {
     }
     this.pavementMats = [padMat, tw.material, conMat];
     this.texturedPavement = [tw.material, conMat];
-    const apron = new THREE.Mesh(new THREE.PlaneGeometry(1400, 270), std({ color: 0x55565a, roughness: 1 }));
-    apron.rotation.x = -Math.PI / 2; apron.position.set(0, 0.014, 285); add(apron, false);
+    const apron = new THREE.Mesh(new THREE.PlaneGeometry(1400, 282), std({ color: 0x55565a, roughness: 1 }));      // (to the terminal's wall)
+    apron.rotation.x = -Math.PI / 2; apron.position.set(0, 0.014, 291); add(apron, false);
     apron.name='Terminal apron';
-    this.pavementMats.push(apron.material);
+    this.pavementMats.push(floodlit(apron.material));
     const ha=HANGAR_APRON;
     const hangarApron=new THREE.Mesh(new THREE.PlaneGeometry(ha.xMax-ha.xMin,ha.zMax-ha.zMin),apron.material);
     hangarApron.name='Hangar forecourt';hangarApron.rotation.x=-Math.PI/2;
     hangarApron.position.set((ha.xMin+ha.xMax)/2,.014,(ha.zMin+ha.zMax)/2);add(hangarApron,false);
 
     this.airportArchitecture=buildAirportArchitecture(this.scene,this.quality==='low',aniso);
+    if (this.airportArchitecture.root) floodlitAll(this.airportArchitecture.root);
     // jet bridges + parked aircraft on the apron
     this.parkedAircraft = new THREE.Group();
     this.scene.add(this.parkedAircraft);
@@ -498,7 +501,8 @@ export class World {
     // perimeter road
     const road = new THREE.Mesh(new THREE.PlaneGeometry(3500, 8), std({ color: 0x555555, roughness: 1 }));
     road.rotation.x = -Math.PI / 2; road.position.set(0, 0.01, 620); add(road, false);
-    this.jetBridge = addAirportDetail(this.scene, this.lowDetail).jetBridge;
+    addAirportDetail(this.scene, this.lowDetail);
+    this.jetBridge = addRamp(this).jetBridge;
     addTaxiGuidance(this);
     addDockingDisplay(this);
     addTaxiSigns(this);
@@ -639,6 +643,7 @@ export class World {
     this.runwayMat.roughness = scenario.wet ? 0.3 : 0.95;
     for (const m of this.pavementMats) m.roughness = scenario.wet ? 0.35 : 1;
     this.lights.material.uniforms.uIntensity.value = P.lights;
+    flood.value = tod === 'night' ? 1 : tod === 'dusk' ? 0.3 : 0;
     this.daylight = (tod === 'day' ? 1 : tod === 'dusk' ? 0.35 : 0) * (storm ? 0.5 : 1);
     // clouds
     this.deckSurfaces.configure(this.cloudTop-this.cloudBase,lightDir);
@@ -803,6 +808,7 @@ export class World {
     // airfield lights
     this.lights.update(dt, eye, density, this.daylight, this.renderer.getPixelRatio());
     this.nightLights?.update(this.daylight, eye);
+    this.ramp.update(this.time, eye);
   }
 
   render() {

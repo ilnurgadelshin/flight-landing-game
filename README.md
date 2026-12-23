@@ -934,6 +934,10 @@ The visual assets are bundled locally and need no map service, account or API ke
   site assets fail to load.
   Two imagery-checked valley roads use public-domain Census centerlines, terrain-following
   pavement and roadside markers. Woodland crowns leave clearance around buildings and roads.
+- **The apron** (`js/world/ramp.js`): jet bridges at the forward left door, belt loaders, baggage carts, catering and
+  fuel trucks, crew, cones and chocks around each parked aircraft, vehicles driving the service road and people walking,
+  all of painted shapes in one material: a mesh for a stand, one draw for a kind of vehicle. Its masts light everything
+  near them at night by a few terms in the materials (`js/world/floodlight.js`) instead of lights of three.js.
 - **Night and evening** (`js/world/night-lights.js`): lamps at the real houses, farms and streets of the valley and in
   18 towns of the region at their real places (8,000 points in one draw call, most of them on at dusk), the glow of the
   larger towns, and the landing lights, which brighten what lies on the ground ahead instead of painting over it (good

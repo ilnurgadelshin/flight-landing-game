@@ -72,7 +72,7 @@ export function detailPavement(mat, { color, normal, rough, wear }, { painted = 
         // a second, blurred look at another scale: the square does not show when it repeats
         float broad=texture2D(uWear,vec2(.8,.6)*vPavement.x/163.+vec2(-.6,.8)*vPavement.y/163.,4.6).r*2.;
         float tone=wear.r*2.*mix(1.,broad,.9);
-        float apron=step(abs(vPavement.x),699.0)*step(151.0,vPavement.y)*step(vPavement.y,419.0);
+        float apron=step(abs(vPavement.x),699.0)*step(151.0,vPavement.y)*step(vPavement.y,433.0);
         apron=max(apron,hangarApronMask(vPavement));
         ${painted ? `vec3 laid=diffuseColor.rgb/max(diffuse,vec3(.001));
         float paint=smoothstep(.17,.40,max(laid.r,laid.g));
