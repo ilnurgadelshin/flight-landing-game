@@ -8,7 +8,8 @@ built with plain HTML/CSS/JavaScript, [Three.js](https://threejs.org) for the
 3D world and cockpit, and [cannon-es](https://github.com/pmndrs/cannon-es) as
 the rigid-body physics engine. No build step, no server-side code.
 
-You sit in the captain's seat at a fictional airport, Westhaven International.
+You sit in the captain's seat at a fictional airport, Westhaven International,
+or in the Alps, between the real mountains and over the real city of Innsbruck.
 A departure starts at the gate (pushback, engine start, taxi) or lined up on
 the runway, and the take-off is graded; it can carry on round the circuit to a
 landing, and from the gate back to the gate. An arrival starts on final
@@ -18,6 +19,33 @@ go on and taxi to the gate. Both are flown in clear weather, a strong tailwind,
 a heavy crosswind or a severe storm with 900 m visibility, and mistakes have
 consequences: tail strikes, hard landings, gear collapse, belly landings,
 runway excursions and overruns are all simulated.
+
+## Two places to fly
+
+The menu's switch beside "What to fly" chooses the place: **Westhaven**, an invented airport in open country, or **the
+Alps**, the same runway in the valley of the Inn at Innsbruck. The page begins anew with the other land (only one is ever
+loaded) and remembers the choice on the device; `?place=alps` or `?place=westhaven` in the address goes before it
+(`js/place.js`). If the Alps cannot be loaded, it is Westhaven, with a word on it in the menu.
+
+Between mountains the ways are the valley's own (`js/alps/route.js`), worked out on its real heights:
+
+- **One lands to the west**, on runway 27. North and west of the airport are walls of 6,000 ft.
+- **The long approach** comes up the valley from the north-east, from 23 nm and 6,000 ft, round its bend and on to the final.
+- **A go-around** turns left over the city at 1,000 ft, goes back down the valley at 4,000 ft and turns right on to another
+  approach 13 nm out. The turns are flown with 30° of bank and the first climb with full thrust, 160 kt held with the nose.
+  The controllers' headings allow for the wind.
+- **A take-off that comes back to land** leaves to the west and flies the same way round. **One that does not** leaves to
+  the east, down the valley, and only there an engine can be made to fail: on one there is no way out to the west.
+- **The autopilot** switched on during a climb takes the heading that has just been given: straight on is a mountain.
+
+The chart shows the land by its height, the map display the way round, and the radio says Innsbruck, with a recording for
+every heading a wind may ask for. Heights are over the airport (the real one lies 1,900 ft up). The land and the houses are
+real; the airport's layout and all procedures are invented: not for navigation.
+
+`test/alps-ways.test.mjs` flies all of it in every weather, by the autoland and by the player's autopilot on the controllers'
+headings (at least 500 ft over the highest land within 700 m, 400 ft in a heavy aircraft, and never a word from the ground proximity warning; `SEED=n` for
+other gusts); `test/alps.test.mjs` checks the land, the charts and the radio, `test/alps.mjs` the picture and `test/place.mjs`
+the menu's choice, in a browser.
 
 ## Project goal
 
@@ -591,7 +619,8 @@ Simplifications: one autopilot, no VNAV or LNAV, no vertical speed wheel, and it
 after an engine failure, which on a 737 is the pilot's.
 
 **Navigation** (`js/nav.js`, `js/nd.js`, `js/chart.js`, `js/debrief.js`). One
-set of navigation data for the (fictional) Westhaven International, WHV, feeds
+set of navigation data for the (fictional) Westhaven International, WHV (in the Alps, for
+Innsbruck, INN: `js/alps/route.js`), feeds
 the navigation display, the approach chart, the debrief map and the autoland's
 missed approach, so they always agree:
 
@@ -934,12 +963,11 @@ The visual assets are bundled locally and need no map service, account or API ke
   site assets fail to load.
   Two imagery-checked valley roads use public-domain Census centerlines, terrain-following
   pavement and roadside markers. Woodland crowns leave clearance around buildings and roads.
-- **The Alps, a trial** (`?place=alps`, `js/alps/`): the same airport and aircraft in the Inn valley at Innsbruck, over real
-  land. Heights from Tyrol's laser survey (50 m grid, 200 m beyond), basemap.at's photograph from the air, 44,000 houses with
-  OpenStreetMap's outlines, their heights and roof ridges from the survey and their roof colours from the photograph, 46,000
-  trees where the survey found them (24,000 on a phone), the Inn, 18,000 street lamps along the real streets. One lands from the
-  east and takes off to the east; circuits and the 26 nm approach are not offered, as they lead through the mountains. The data's
-  tools are in `tools/alps/`. Nothing of it is loaded at Westhaven. `node test/alps.test.mjs`, `node test/alps.mjs`.
+- **The Alps** (`js/alps/`; chosen in the menu, see "Two places to fly"): the Inn valley at Innsbruck, over real land.
+  Heights from Tyrol's laser survey (50 m grid; 100 m down the valley where the long approach begins, 200 m beyond),
+  basemap.at's photograph from the air, 44,000 houses with OpenStreetMap's outlines, their heights and roof ridges from the
+  survey and their roof colours from the photograph, 46,000 trees where the survey found them (24,000 on a phone), the Inn,
+  18,000 street lamps along the real streets. The data's tools are in `tools/alps/`. Nothing of it is loaded at Westhaven.
 - **The opening** (`js/opening.js`): behind the menu, and while a flight's scenery loads, the camera flies round the
   airport in the light chosen in the menu (24 frames a second on a phone for the first minute, then 15; a still picture
   for someone who asks the system for less motion). It leaves the world as it found it.
@@ -1433,7 +1461,7 @@ whose voice is the one of the flight deck's callouts. The other aircraft's crews
 take-off that waited for its clearance. The radio has a channel of its own: a callout or a warning is
 never held up by it, and turns it down while it is spoken.
 
-All that can be said is 140 phrases, whole sentences recorded one by one (`audio/radio/`, 2 MB, of
+All that can be said is 203 phrases (63 of them for the Alps), whole sentences recorded one by one (`audio/radio/`, 3 MB, of
 which a flight loads the 1.2 MB for its runway after the callouts on the first tap). The winds and headings in them come from the scenarios'
 and the circuit's own data. After changing a phrase, run `node tools/radio-phrases.mjs`, delete its
 clip and run `tools/make-voice.py --radio --missing`; `test/atc.test.mjs` fails while the list, the
@@ -1691,6 +1719,7 @@ a module to what it uses; nothing points back up.
 | `js/tilt.js`, `js/haptics.js`, `js/gamepad.js` | Tilt steering from the motion sensor; vibration and controller rumble; game controllers |
 | `manifest.webmanifest`, `icons/`, `tools/make-icons.mjs` | Home-screen app: manifest, icons, and the script that renders the icons |
 | `js/evaluate.js` | Landing grading and outcomes |
+| `js/place.js`, `js/alps/` | Where the game is flown and the menu's choice of it; the Alps: heights, land, city, woods, streets, and the ways through the valley (`route.js`) |
 | `js/takeoff.js`, `js/pushback.js`, `js/taxi-route.js`, `js/circuit.js` | A departure: speeds, calls and grading of the take-off; the tug; the taxi route; the vectors round the circuit |
 | `js/systems.js` | The aircraft's systems for the full procedures: electrics, APU, fuel, hydraulics, air, engine start, checklists |
 | `js/taxi-in.js` | The taxi back to the gate: exits, routes, docking and grading |

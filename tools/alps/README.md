@@ -1,4 +1,4 @@
-# The Inn valley's data (`?place=alps`)
+# The Inn valley's data (the Alps, `js/place.js`)
 
 Python 3 with `numpy pillow pyproj tifffile duckdb shapely scipy`, Node with `sharp ktx2-encoder`. Downloads are kept in
 `$ALPS_WORK` (default `./alps-work`, about 1.5 GB); the results go to `assets/alps/`. In this order:
@@ -7,7 +7,7 @@ Python 3 with `numpy pillow pyproj tifffile duckdb shapely scipy`, Node with `sh
 | --- | --- | --- |
 | `wcs.py`, `wcs2.py` | Land Tirol: laser survey, ground and surface, 5 m and 0.5 m read at 2 m (WCS) | downloads |
 | `osm.py` | Overture Maps (OpenStreetMap, Microsoft): buildings, water, streets, land cover | downloads |
-| `heights.py` | the survey; AWS terrain tiles beyond Tyrol | `heights.bin.gz` |
+| `heights.py` | the survey; AWS terrain tiles down the valley and beyond Tyrol | `heights.bin.gz` |
 | `photos.py`, `photos.py strip-1 strip-2` | basemap.at orthophoto; Sentinel-2 cloudless 2016 beyond Austria | pictures |
 | `cover.py` | water and land cover, tree heights from the survey | water, wood, town |
 | `buildings.py` | outlines, heights and roofs from the survey, roof colours from the photograph | `buildings.bin.gz` |

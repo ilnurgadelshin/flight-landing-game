@@ -7,6 +7,9 @@
 // +Z = tail (nose points along -Z).
 // ---------------------------------------------------------------------------
 
+import { ALPS } from './place.js';
+import { ARRIVAL } from './alps/route.js';
+
 export const KTS = 0.514444;     // m/s per knot
 export const FT = 0.3048;        // metres per foot
 export const FPM = 0.00508;      // m/s per foot-per-minute
@@ -201,7 +204,7 @@ export const RUNWAY = {
   thresholdCrossingHeight: 15, // m (50 ft)
   approachLightLength: 900,
   tdzLightsLength: 900,
-  name: 'Westhaven International (WHV)',
+  name: ALPS ? 'Innsbruck (INN)' : 'Westhaven International (WHV)',
 };
 const followers = [];
 /** Keep something that depends on the runway in use up to date: called now, and whenever it changes. */
@@ -296,6 +299,9 @@ export const APPROACH_STARTS = {
            stand: { x: 160, z: 380, headingDeg: 180, noseToDeg: 90, index: 3 },
            desc: 'Gate 4, engines off. Push back, start the engines, taxi to the runway and take off. About 12 minutes.' },
 };
+
+// in the Alps the long approach comes up the valley, not along the runway's line (js/alps/route.js)
+if (ALPS) Object.assign(APPROACH_STARTS.full, { distanceNm: 21.3, altFt: ARRIVAL.altFt, at: ARRIVAL, desc: '23 nm, 6000 ft, flaps 1. Up the valley of the Inn, then on to the final. About 9 minutes.' });
 
 export const DEFAULTS = {
   scenario: 'clear',

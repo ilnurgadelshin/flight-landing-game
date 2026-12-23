@@ -18,6 +18,7 @@
 // to 100 ft and lets go there if it has not been switched off.
 import { RUNWAY, FT, DEG, AIRCRAFT as AC } from './config.js';
 import { Autopilot } from './autopilot.js';
+import { turnBank, legVector } from './nav.js';
 import { SpeedMode, commandSpeed } from './autothrottle.js';
 import { TAKEOFF, stallSpeed } from './takeoff.js';
 
@@ -182,7 +183,7 @@ export class Autoflight extends Autopilot {
     const spd = this.speedFilter(dt);
 
     if (this.approach) this.capture();
-    if (this.roll === 'LOC') { this.trackLocalizer(dt); this.bank = st.roll / DEG; } else this.holdHeading(this.hdg, dt, A.bankDeg);
+    if (this.roll === 'LOC') { this.trackLocalizer(dt); this.bank = st.roll / DEG; } else this.holdHeading(this.hdg, dt, Math.max(A.bankDeg, turnBank()));
     inp.yaw = clamp(inp.yaw + this.playerYaw, -1, 1);
     this.flyPitch(dt, spd);
 
@@ -204,7 +205,7 @@ export class Autoflight extends Autopilot {
       if ((cut < 100 && closing && Math.abs(lat) < lead) || (cut < 40 && Math.abs(I.locDev) < 1)) this.setRoll('LOC');
     }
     // from below in level flight, or from above in a descent
-    if (this.roll === 'LOC' && this.pitchMode !== 'G/S' && I && I.gsValid && Math.abs(st.alt - st.gsAltitude) < 40 && Math.abs(I.locDev) < 1.5) { this.setPitch('G/S'); this.setThrust(null); }
+    if (this.roll === 'LOC' && this.pitchMode !== 'G/S' && I && I.gsValid && Math.abs(st.alt - st.gsAltitude) < 40 && Math.abs(I.locDev) < 2.5) { this.setPitch('G/S'); this.setThrust(null); }
     // lost behind the antenna or out of reach
     if (this.roll === 'LOC' && !(I && I.locValid)) this.leaveApproach();
   }
@@ -213,7 +214,8 @@ export class Autoflight extends Autopilot {
     const st = this.ac.state, A = AUTOFLIGHT, err = this.alt * FT - st.alt, up = err > 0;
     if (this.pitchMode === 'TO/GA') {
       this.goAroundPitch(spd, dt);
-      if (st.agl > 1000 * FT) { this.pitchMode = ''; this.iPitch = clamp(this.inPitch, -0.4, 0.4); this.vsCmd = st.vs; this.athr.backToSpeed(st); this.setAltitude(this.alt); }
+      // (between mountains the climb goes on as steeply through the first turn)
+      if (st.agl > 1000 * FT && (!legVector('climb').steep || st.alt > 2500 * FT || Math.abs(this.alt * FT - st.alt) < 300 * FT)) { this.pitchMode = ''; this.iPitch = clamp(this.inPitch, -0.4, 0.4); this.vsCmd = st.vs; this.athr.backToSpeed(st); this.setAltitude(this.alt); }
       return;
     }
     let want;
@@ -230,6 +232,8 @@ export class Autoflight extends Autopilot {
         want += clamp((this.at.accel - accel) * 1.7, -1.6, 1.6) * dt;
         const slow = e < -8 && this.at.accel < 0.2, floor = this.speedRange.min + 3 > spd ? -3 : slow ? 0 : 300 * FPM;
         want = up ? clamp(want, floor, A.climbFpm * FPM) : clamp(want, -A.descendFpm * FPM, -300 * FPM);
+        // in the climbing turns between mountains the speed has the first word at once (as in js/autopilot.js)
+        if (up && legVector('climb').steep && err > 90) want = clamp(st.vs + (st.ias + 4 * this.at.accel - this.speed) * 0.35, spd > this.speedRange.min ? 1200 * FPM : 0, A.climbFpm * 1.25 * FPM);
         this.lvl = want;
       } else want = (up ? 1 : -1) * A.smallFpm * FPM;
       if (Math.abs(want) > fade) { want = Math.sign(want) * fade; if (this.pitchMode !== 'ALT ACQ') this.setPitch('ALT ACQ'); }
@@ -238,7 +242,7 @@ export class Autoflight extends Autopilot {
     if (this.pitchMode !== 'LVL CHG') this.lvl = null;
     // the thrust that goes with it
     if (this.pitchMode === 'LVL CHG' && up) this.ease = clamp((this.ease || 0) + (spd - this.speed > 3 && this.lvl >= A.climbFpm * FPM - 0.01 ? 0.03 : spd < this.speed + 1 ? -0.03 : 0) * dt, 0, 0.4); else this.ease = 0;
-    if (this.pitchMode === 'LVL CHG') this.setThrust(up ? { mode: 'N1', lever: this.climbThrust() - this.ease } : { mode: 'ARM', lever: 0 });
+    if (this.pitchMode === 'LVL CHG') this.setThrust(up ? { mode: 'N1', lever: legVector('climb').steep && Math.abs(this.bank) > 15 && st.alt < 3500 * FT ? 1 : this.climbThrust() - this.ease } : { mode: 'ARM', lever: 0 });
     else this.setThrust(null);
     // on one engine, no more climb than the speed has to spare
     if (this.engineOutRudder() && this.pitchMode !== 'G/S') want = Math.min(want, clamp((spd - (this.speed - 8)) * 0.4, 0, 6));

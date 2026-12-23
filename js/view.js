@@ -144,7 +144,7 @@ export class GameView {
     // the player's autothrottle: its mode on the FMA, and the speed it holds on the speed tape
     const at = g.controls.autothrottle, atSpd = at.engaged && !st.onGround ? at.target(inp, st) : null;
     // (hand-flown without it, a take-off's speed is on the panel as a crew sets it: V2, then the climb's)
-    const mcp = demo ? g.demoAp.mcp : af ? af.mcp : target && !at.engaged ? { spd: target.select, hdg: g.ndOpts().hdgBug, alt: MISSED.altFt } : null;
+    const mcp = demo ? g.demoAp.mcp : af ? af.mcp : target && !at.engaged ? { spd: target.select, hdg: g.ndOpts().hdgBug, alt: g.ctx.circuit ? g.ctx.circuit.altFt : MISSED.altFt } : null;
     // the flight deck is drawn while the camera leans in to the ND or back out of it, and the field
     // of view narrows with the move (it eases: cockpit.focus)
     const focusDisplay = this.ndView ? 'nd' : this.pfdView ? 'pfd' : null;

@@ -3,7 +3,7 @@
 //   node test/atc.test.mjs
 import fs from 'node:fs';
 import { Game } from '../js/game.js';
-import { PHRASES, spokenSeconds, windReport, SPEAKERS } from '../js/atc.js';
+import { ALL_PHRASES as PHRASES, spokenSeconds, windReport, SPEAKERS } from '../js/atc.js';
 import { SCENARIOS, KTS, DEG, FT } from '../js/config.js';
 import { ArrivalPilot } from '../js/arrival-pilot.js';
 

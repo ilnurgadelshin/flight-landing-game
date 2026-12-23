@@ -56,13 +56,16 @@ export function deriveApproach(st, runway = RUNWAY) {
 export function terrainAhead(st, terrain = TERRAIN) {
   if (st.onGround) return false;
   // where the aircraft goes, not where its nose points: in a crosswind that may be at a hillside beside the approach
-  const way = st.track ?? st.heading, hx = Math.sin(way), hz = -Math.cos(way);
+  const way = st.track ?? st.heading;
   // along the flight path when it climbs (a take-off or a go-around toward rising ground that the
   // climb clears is no threat); level or descending, the aircraft's own height is what counts
   const climb = Math.max(0, Math.tan(st.gamma || 0));
-  for (const d of [800, 1600, 2600]) {
-    const h = terrain.heightAt(st.x + hx * d, st.z + hz * d);
-    if (h > 12 && st.alt + d * climb - h < 120 + d * 0.05) return true;
-  }
-  return false;
+  // in a turn that leads clear of it, it is no threat: straight on, and on the curve of the turn (the chord to each point)
+  const rate = 9.81 * Math.tan(Math.max(-0.6, Math.min(0.6, st.roll || 0))) / Math.max(40, st.groundSpeed || 80) ** 2;
+  const near = (curve) => [800, 1600, 2600].some((d) => {
+    const half = curve * d / 2, chord = Math.abs(half) > 1e-4 ? d * Math.sin(half) / half : d, hx = Math.sin(way + half), hz = -Math.cos(way + half);
+    const h = terrain.heightAt(st.x + hx * chord, st.z + hz * chord);
+    return h > 25 && st.alt + d * climb - h < 120 + d * 0.05;
+  });
+  return near(0) && (Math.abs(st.roll || 0) < 0.1 || near(rate));
 }

@@ -1,7 +1,7 @@
-// The Inn valley's heights (tools/alps/heights.py): a 50 m grid from Tyrol's laser survey near the airport and a 200 m
-// grid of the region, in metres over the runway. The drawn ground has the same triangles, so wheels, houses and
+// The Inn valley's heights (tools/alps/heights.py): a 50 m grid from Tyrol's laser survey near the airport, one of
+// 100 m down the valley, where the long approach comes from, and a 200 m grid of the region, in metres over the runway. The drawn ground has the same triangles, so wheels, houses and
 // trees meet what is seen. Loaded before anything asks for a height (js/physics/elevation.js).
-export const NEAR = { x: -12000, z: -12000, step: 50, nx: 721, nz: 481 }, FAR = { x: -30000, z: -40000, step: 200, nx: 431, nz: 401 };
+export const NEAR = { x: -12000, z: -12000, step: 50, nx: 721, nz: 481 }, VALLEY = { x: 24000, z: -18000, step: 100, nx: 181, nz: 241 }, FAR = { x: -30000, z: -40000, step: 200, nx: 431, nz: 401 };
 
 export async function gunzip(name) {
   const url = new URL(`../../assets/alps/${name}`, import.meta.url);
@@ -18,7 +18,7 @@ function unpack(raw, g, from) {
 }
 export async function loadHeights() {
   const bytes = await gunzip('heights.bin.gz'), raw = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2);
-  NEAR.data = unpack(raw, NEAR, 0); FAR.data = unpack(raw, FAR, NEAR.nx * NEAR.nz);
+  NEAR.data = unpack(raw, NEAR, 0); VALLEY.data = unpack(raw, VALLEY, NEAR.nx * NEAR.nz); FAR.data = unpack(raw, FAR, NEAR.nx * NEAR.nz + VALLEY.nx * VALLEY.nz);
 }
 /** On the triangle that is drawn there. Beyond the region the edge goes on. */
 function on(g, x, z) {
@@ -26,5 +26,6 @@ function on(g, x, z) {
   if (a + b <= 1) return d[k] + (d[k + 1] - d[k]) * a + (d[k + g.nx] - d[k]) * b;
   const e = d[k + g.nx + 1]; return e + (d[k + g.nx] - e) * (1 - a) + (d[k + 1] - e) * (1 - b);
 }
-export const inNear = (x, z) => x >= NEAR.x && z >= NEAR.z && x <= NEAR.x + (NEAR.nx - 1) * NEAR.step && z <= NEAR.z + (NEAR.nz - 1) * NEAR.step;
-export const alpsHeight = (x, z) => on(inNear(x, z) ? NEAR : FAR, x, z);
+const within = (g, x, z) => x >= g.x && z >= g.z && x <= g.x + (g.nx - 1) * g.step && z <= g.z + (g.nz - 1) * g.step;
+export const inNear = (x, z) => within(NEAR, x, z), inValley = (x, z) => within(VALLEY, x, z);
+export const alpsHeight = (x, z) => on(inNear(x, z) ? NEAR : inValley(x, z) ? VALLEY : FAR, x, z);

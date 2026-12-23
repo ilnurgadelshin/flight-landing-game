@@ -1,6 +1,6 @@
 # The valley's photographs in the game's frame: basemap.at's orthophoto, Sentinel-2 beyond Austria's border.
 from geo import *
-LAY=dict(region=(16000,0,80000,4096,12),approach=(6000,0,24000,4096,14),airport=(0,0,8000,4000,16),final=(6000,0,8000,4000,16)); STRIP={'strip-1':(2500,0),'strip-2':(5500,0)}       # 3000 x 1500 m under the approach, 0.73 m a pixel
+LAY=dict(region=(16000,0,80000,4096,12),approach=(6000,0,24000,4096,14),valley=(29500,-4500,24000,4096,14),airport=(0,0,8000,4000,16),final=(6000,0,8000,4000,16)); STRIP={'strip-1':(2500,0),'strip-2':(5500,0)}       # 3000 x 1500 m under the approach, 0.73 m a pixel
 def rows(cx,cz,size,px,z,src,step=512):
     X,Z=grid(cx,cz,size,size,px,px); o=np.zeros((px,px,3),np.float32); m=np.zeros((px,px),bool)
     for a in range(0,px,step):

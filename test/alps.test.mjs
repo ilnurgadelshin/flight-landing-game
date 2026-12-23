@@ -1,4 +1,5 @@
-// The trial in the Alps (`?place=alps`) in Node: its land, its houses and trees, and flights down the valley.
+// The Alps (js/place.js, js/alps/) in Node: the land, its houses and trees, the approach and the way out, the charts, the map
+// display, the radio's names and the logbook. The longer ways through the valley: test/alps-ways.test.mjs.
 //   node test/alps.test.mjs
 process.env.PLACE = 'alps';
 const { TERRAIN } = await import('../js/physics/terrain.js'), { alpsHeight, gunzip, NEAR } = await import('../js/alps/heights.js'), { readBuildings } = await import('../js/alps/city.js');
@@ -31,12 +32,30 @@ function fly(opts, seconds, until = () => false) {
 }
 for (const [scenarioId, startId] of [['clear', 'short'], ['clear', 'standard'], ['tailwind', 'standard'], ['crosswind', 'standard'], ['storm', 'standard']]) {
   const r = fly({ scenarioId, startId, demo: true, runway: '27' }, 700), down = r.events.find((q) => q.e === 'touchdown');
-  check(`the autoland lands down the valley: ${scenarioId}, ${startId}`, !!down && !r.events.some((q) => q.e === 'damage') && r.warned.length === 0, `${down ? Math.round(down.v.sink / 0.00508) + ' ft/min, ' + Math.round(down.v.distFromThreshold) + ' m' : 'no touchdown'}; warnings: ${r.warned.join(', ') || 'none'}`);
+  check(`the autoland lands in the valley: ${scenarioId}, ${startId}`, !!down && !r.events.some((q) => q.e === 'damage') && r.warned.length === 0, `${down ? Math.round(down.v.sink / 0.00508) + ' ft/min, ' + Math.round(down.v.distFromThreshold) + ' m' : 'no touchdown'}; warnings: ${r.warned.join(', ') || 'none'}`);
 }
 const out = fly({ startId: 'runway', demo: true, runway: '09' }, 400); check('a departure to the east climbs clear', out.game.sim.state.agl > 600 && out.clear > 60 && out.warned.length === 0 && RUNWAY.ident === '09', `${Math.round(out.game.sim.state.y / FT)} ft, never under ${Math.round(out.clear / FT)} ft over the land; warnings: ${out.warned.join(', ') || 'none'}`);
-const g = fly({ startId: 'short', runway: '27' }, 260, () => false); void g;
-{ const r = fly({ startId: 'short', runway: '27' }, 0), G = r.game; G.action?.('autopilot'); for (let s = 0; s < 40; s += 0.1) G.update(0.1); G.controls.disengageAutopilot?.(); G.action?.('toga'); const I = G.sim.aircraft.input; for (let s = 0; s < 90 && G.state !== 'finished'; s += 0.1) { I.throttle = 1; I.pitch = Math.max(-1, Math.min(1, (0.21 - G.sim.state.pitch) * 4)); G.update(0.1); }
-  check('a go-around ends the flight in the climb, clear of the mountains', G.state === 'finished' && G.ctx.gaMode && G.sim.state.y - TERRAIN.heightAt(G.sim.state.x, G.sim.state.z) > 200, `${G.state}, at ${Math.round(G.sim.state.y / FT)} ft, x ${Math.round(G.sim.state.x)}`); }
+
+console.log('\n[A4] Its own airport: route, charts, map, radio, logbook');
+const { AIRPORT, ILS, FIXES, MISSED, missedPath, circuitPath, arrivalPath, nextLeg, legVector, fixAt } = await import('../js/nav.js'), { useRunway, NM, DEG } = await import('../js/config.js'), route = await import('../js/alps/route.js');
+useRunway('27');
+const RING = [[0, 0], [700, 0], [-700, 0], [0, 700], [0, -700]], room = (pts, ft) => { let w = [1e9]; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], L = Math.hypot(b.x - a.x, b.z - a.z); for (let q = 0; q <= L; q += 150) for (const [dx, dz] of RING) { const x = a.x + (b.x - a.x) * q / L, z = a.z + (b.z - a.z) * q / L, c = ft - TERRAIN.heightAt(x + dx, z + dz) / FT; if (c < w[0]) w = [c, x, z]; } } return w; };
+const ways = { 'the way round at 4,000 ft': room([...missedPath(), ...circuitPath()], 4000), 'the long approach at 3,500 ft': room(arrivalPath().slice(0, -1), 3500) };
+for (const [name, w] of Object.entries(ways)) check(`${name} is 1,000 ft or more over the highest land within 700 m`, w[0] > 1000, `${Math.round(w[0])} ft at ${(w[1] / 1000).toFixed(1)}, ${(w[2] / 1000).toFixed(1)} km`);
+const at = (x, z, ft, hdg, more = {}) => ({ x, z, alt: ft * FT, groundSpeed: 88, heading: hdg * DEG, track: hdg * DEG, lateralOffset: -z, landingDirection: '27', ias: 160, ...more });
+check('no turn before 1,000 ft; and 070 is not given while it is nearer through the north', nextLeg('climb', at(-500, 0, 900, 270)) === null && nextLeg('climb', at(-500, 0, 1010, 270)) === 'crosswind' && nextLeg('crosswind', at(-2500, 2400, 2000, 262)) === null && nextLeg('crosswind', at(-2500, 2400, 2000, 200)) === 'downwind');
+const winds = [[260, 6], [90, 18], [350, 28], [320, 22]], given = winds.flatMap(([windDirDeg, windKts]) => Object.keys(route.LEGS).filter((l) => route.LEGS[l].may).map((l) => [l, legVector(l, { windDirDeg, windKts }, null)]));
+check('headings by tens, turned into the wind, and only ones that are recorded', given.every(([l, v]) => v.hdg % 10 === 0 && v.hdg >= route.LEGS[l].may[0] && v.hdg <= route.LEGS[l].may[1]) && legVector('downwind', { windDirDeg: 350, windKts: 28 }).hdg < legVector('downwind', { windDirDeg: 90, windKts: 18 }).hdg);
+const { chartModel, toPlan } = await import('../js/chart.js'), { ndModel } = await import('../js/nd.js'), { ilsSignals } = await import('../js/nav.js'), own = { ...at(18000, -3000, 4000, 70), agl: 900, tasKts: 175, windDirDeg: 260, windKts: 6, onGround: false, vs: 0, gsAltitude: 0 }; own.ils = ilsSignals(own);
+let c = chartModel(own); const jenba = c.plan.fixes.find((f) => f.name === 'JENBA'), p = toPlan(fixAt(FIXES[1]).x, fixAt(FIXES[1]).z);
+check('the chart is Innsbruck\'s: the land, the bend of the approach, the way round', AIRPORT.name === 'Innsbruck' && c.header.ident === 'INN' && c.header.title === 'ILS RWY 27' && c.plan.relief.length > 1000 && c.plan.arrival.length > 10 && Math.hypot(jenba.x - p.x, jenba.y - p.y) < 1 && jenba.y < c.plan.final[0].y - 60 && c.missedText === MISSED.text && /1000 turn LEFT/.test(c.missedText) && c.own.plan.inside, `${c.plan.relief.length} strips of land`);
+let nd = ndModel(own, { mode: 'MAP', range: 20 }, { circuit: true }); check('the map display shows the same way', nd.missed.active && nd.missed.pts.length > 20 && nd.fixes.some((f) => f.name === 'JENBA') && ILS.ident === 'IIN');
+useRunway('09'); c = chartModel(own); nd = ndModel(own, { mode: 'MAP', range: 20 }, {}); check('to the east it is a departure\'s chart: no approach that is not there', /DEPARTURE RWY 09/.test(c.header.title) && !c.plan.final && !c.plan.fixes.length && !c.profile.da && nd.fixes.length === 0 && nd.route.active); useRunway('27');
+const { ALL_PHRASES, PHRASES, recorded, idFor } = await import('../js/atc.js'), wind = { windDirDeg: 350, windKts: 28 };
+check('the radio says Innsbruck, never Westhaven', Object.values(PHRASES).every((q) => !/Westhaven/.test(q.say + q.show)) && Object.values(PHRASES).filter((q) => /Innsbruck/.test(q.show) && /Innsbrook/.test(q.say)).length >= 8 && Object.values(ALL_PHRASES).some((q) => /Westhaven/.test(q.say)) && idFor('inbound') === 'inbound-inn' && idFor('push') === 'push');
+check('of the vectors a flight loads only those its wind may ask for', recorded('27', wind).length < recorded('27').length - 20 && recorded('27', wind).includes('base-180-inn') && !recorded('27', wind).some((id) => /^downwind-090/.test(id)), `${recorded('27', wind).length} of ${recorded('27').length}`);
+const { entryOf, readEntry, flightTags } = await import('../js/logbook.js'), L = fly({ startId: 'short', demo: true, runway: '27' }, 400), entry = readEntry({ id: 1, ...entryOf(L.game, L.game.result) });
+check('the logbook says where it was', entry.at === 'alps' && flightTags(entry).includes('Innsbruck') && !readEntry({ ...entry, at: '<b>' }).at);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

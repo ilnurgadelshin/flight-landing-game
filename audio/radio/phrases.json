@@ -710,6 +710,321 @@
    "id": "clear-09",
    "who": "crew",
    "say": "Westhaven Ground, Kestrel four two one, clear of runway zero niner."
+  },
+  {
+   "id": "push-ask-inn",
+   "who": "crew",
+   "say": "Innsbrook Ground, Kestrel four two one, stand four, request push and start."
+  },
+  {
+   "id": "ready-inn",
+   "who": "crew",
+   "say": "Innsbrook Tower, Kestrel four two one, approaching Alpha five, ready for departure."
+  },
+  {
+   "id": "mayday-ok-inn",
+   "who": "tower",
+   "say": "Kestrel four two one, roger your mayday. Climb and maintain four thousand. The runway is yours when you are ready."
+  },
+  {
+   "id": "crosswind-170-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, radar contact. Turn left heading one seven zero, climb and maintain four thousand."
+  },
+  {
+   "id": "crosswind-170-read-inn",
+   "who": "crew",
+   "say": "Left heading one seven zero, climbing four thousand, Kestrel four two one."
+  },
+  {
+   "id": "crosswind-180-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, radar contact. Turn left heading one eight zero, climb and maintain four thousand."
+  },
+  {
+   "id": "crosswind-180-read-inn",
+   "who": "crew",
+   "say": "Left heading one eight zero, climbing four thousand, Kestrel four two one."
+  },
+  {
+   "id": "crosswind-190-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, radar contact. Turn left heading one niner zero, climb and maintain four thousand."
+  },
+  {
+   "id": "crosswind-190-read-inn",
+   "who": "crew",
+   "say": "Left heading one niner zero, climbing four thousand, Kestrel four two one."
+  },
+  {
+   "id": "downwind-050-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, turn left heading zero five zero, continue climb four thousand."
+  },
+  {
+   "id": "downwind-050-read-inn",
+   "who": "crew",
+   "say": "Left heading zero five zero, climbing four thousand, Kestrel four two one."
+  },
+  {
+   "id": "downwind-060-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, turn left heading zero six zero, continue climb four thousand."
+  },
+  {
+   "id": "downwind-060-read-inn",
+   "who": "crew",
+   "say": "Left heading zero six zero, climbing four thousand, Kestrel four two one."
+  },
+  {
+   "id": "downwind-070-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, turn left heading zero seven zero, continue climb four thousand."
+  },
+  {
+   "id": "downwind-070-read-inn",
+   "who": "crew",
+   "say": "Left heading zero seven zero, climbing four thousand, Kestrel four two one."
+  },
+  {
+   "id": "downwind-080-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, turn left heading zero eight zero, continue climb four thousand."
+  },
+  {
+   "id": "downwind-080-read-inn",
+   "who": "crew",
+   "say": "Left heading zero eight zero, climbing four thousand, Kestrel four two one."
+  },
+  {
+   "id": "downwind-090-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, turn left heading zero niner zero, continue climb four thousand."
+  },
+  {
+   "id": "downwind-090-read-inn",
+   "who": "crew",
+   "say": "Left heading zero niner zero, climbing four thousand, Kestrel four two one."
+  },
+  {
+   "id": "valley-050-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, fly heading zero five zero, maintain four thousand, speed one seven zero knots."
+  },
+  {
+   "id": "valley-050-read-inn",
+   "who": "crew",
+   "say": "Heading zero five zero, speed one seven zero, Kestrel four two one."
+  },
+  {
+   "id": "valley-060-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, fly heading zero six zero, maintain four thousand, speed one seven zero knots."
+  },
+  {
+   "id": "valley-060-read-inn",
+   "who": "crew",
+   "say": "Heading zero six zero, speed one seven zero, Kestrel four two one."
+  },
+  {
+   "id": "valley-070-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, fly heading zero seven zero, maintain four thousand, speed one seven zero knots."
+  },
+  {
+   "id": "valley-070-read-inn",
+   "who": "crew",
+   "say": "Heading zero seven zero, speed one seven zero, Kestrel four two one."
+  },
+  {
+   "id": "valley-080-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, fly heading zero eight zero, maintain four thousand, speed one seven zero knots."
+  },
+  {
+   "id": "valley-080-read-inn",
+   "who": "crew",
+   "say": "Heading zero eight zero, speed one seven zero, Kestrel four two one."
+  },
+  {
+   "id": "valley-090-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, fly heading zero niner zero, maintain four thousand, speed one seven zero knots."
+  },
+  {
+   "id": "valley-090-read-inn",
+   "who": "crew",
+   "say": "Heading zero niner zero, speed one seven zero, Kestrel four two one."
+  },
+  {
+   "id": "base-170-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, turn right heading one seven zero."
+  },
+  {
+   "id": "base-170-read-inn",
+   "who": "crew",
+   "say": "Right heading one seven zero, Kestrel four two one."
+  },
+  {
+   "id": "base-180-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, turn right heading one eight zero."
+  },
+  {
+   "id": "base-180-read-inn",
+   "who": "crew",
+   "say": "Right heading one eight zero, Kestrel four two one."
+  },
+  {
+   "id": "base-190-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, turn right heading one niner zero."
+  },
+  {
+   "id": "base-190-read-inn",
+   "who": "crew",
+   "say": "Right heading one niner zero, Kestrel four two one."
+  },
+  {
+   "id": "arrival-240-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, Innsbrook Approach, radar contact. Fly heading two four zero, descend and maintain four thousand five hundred, expect the I L S runway two seven."
+  },
+  {
+   "id": "arrival-240-read-inn",
+   "who": "crew",
+   "say": "Heading two four zero, descending four thousand five hundred, expecting the I L S runway two seven, Kestrel four two one."
+  },
+  {
+   "id": "arrival-250-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, Innsbrook Approach, radar contact. Fly heading two five zero, descend and maintain four thousand five hundred, expect the I L S runway two seven."
+  },
+  {
+   "id": "arrival-250-read-inn",
+   "who": "crew",
+   "say": "Heading two five zero, descending four thousand five hundred, expecting the I L S runway two seven, Kestrel four two one."
+  },
+  {
+   "id": "arrival-260-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, Innsbrook Approach, radar contact. Fly heading two six zero, descend and maintain four thousand five hundred, expect the I L S runway two seven."
+  },
+  {
+   "id": "arrival-260-read-inn",
+   "who": "crew",
+   "say": "Heading two six zero, descending four thousand five hundred, expecting the I L S runway two seven, Kestrel four two one."
+  },
+  {
+   "id": "join-220-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, turn left heading two two zero, descend and maintain three thousand five hundred until established, cleared I L S approach runway two seven."
+  },
+  {
+   "id": "join-220-read-inn",
+   "who": "crew",
+   "say": "Left heading two two zero, descending three thousand five hundred, cleared I L S runway two seven, Kestrel four two one."
+  },
+  {
+   "id": "join-230-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, turn left heading two three zero, descend and maintain three thousand five hundred until established, cleared I L S approach runway two seven."
+  },
+  {
+   "id": "join-230-read-inn",
+   "who": "crew",
+   "say": "Left heading two three zero, descending three thousand five hundred, cleared I L S runway two seven, Kestrel four two one."
+  },
+  {
+   "id": "join-240-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, turn left heading two four zero, descend and maintain three thousand five hundred until established, cleared I L S approach runway two seven."
+  },
+  {
+   "id": "join-240-read-inn",
+   "who": "crew",
+   "say": "Left heading two four zero, descending three thousand five hundred, cleared I L S runway two seven, Kestrel four two one."
+  },
+  {
+   "id": "intercept-230-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, turn right heading two three zero, maintain four thousand until established, cleared I L S approach runway two seven."
+  },
+  {
+   "id": "intercept-230-read-inn",
+   "who": "crew",
+   "say": "Right heading two three zero, cleared I L S runway two seven, Kestrel four two one."
+  },
+  {
+   "id": "intercept-240-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, turn right heading two four zero, maintain four thousand until established, cleared I L S approach runway two seven."
+  },
+  {
+   "id": "intercept-240-read-inn",
+   "who": "crew",
+   "say": "Right heading two four zero, cleared I L S runway two seven, Kestrel four two one."
+  },
+  {
+   "id": "intercept-250-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, turn right heading two five zero, maintain four thousand until established, cleared I L S approach runway two seven."
+  },
+  {
+   "id": "intercept-250-read-inn",
+   "who": "crew",
+   "say": "Right heading two five zero, cleared I L S runway two seven, Kestrel four two one."
+  },
+  {
+   "id": "descend-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, Innsbrook Approach, radar contact. Descend and maintain four thousand, expect the I L S runway two seven."
+  },
+  {
+   "id": "descend-read-inn",
+   "who": "crew",
+   "say": "Descending four thousand, expecting the I L S runway two seven, Kestrel four two one."
+  },
+  {
+   "id": "inbound-inn",
+   "who": "crew",
+   "say": "Innsbrook Tower, Kestrel four two one, I L S runway two seven."
+  },
+  {
+   "id": "around-ok-inn",
+   "who": "tower",
+   "say": "Kestrel four two one, roger. Fly runway heading, climb and maintain four thousand. Left turn over the city follows."
+  },
+  {
+   "id": "around-read-inn",
+   "who": "crew",
+   "say": "Runway heading, climbing four thousand, Kestrel four two one."
+  },
+  {
+   "id": "clear-inn",
+   "who": "crew",
+   "say": "Innsbrook Ground, Kestrel four two one, clear of runway two seven."
+  },
+  {
+   "id": "ready-09-inn",
+   "who": "crew",
+   "say": "Innsbrook Tower, Kestrel four two one, approaching Alpha one, ready for departure."
+  },
+  {
+   "id": "descend-09-inn",
+   "who": "approach",
+   "say": "Kestrel four two one, Innsbrook Approach, radar contact. Descend and maintain three thousand, expect the I L S runway zero niner."
+  },
+  {
+   "id": "inbound-09-inn",
+   "who": "crew",
+   "say": "Innsbrook Tower, Kestrel four two one, I L S runway zero niner."
+  },
+  {
+   "id": "clear-09-inn",
+   "who": "crew",
+   "say": "Innsbrook Ground, Kestrel four two one, clear of runway zero niner."
   }
  ]
 }

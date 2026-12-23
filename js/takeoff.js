@@ -7,6 +7,7 @@
 // on a dry runway, 8 kt on a wet one. At 62 t and flaps 5 that is 140 / 143 / 153 kt, a few knots
 // above a real 737-800's. With a rotation of 2.5° a second from VR the aircraft lifts off near
 // V2 + 8 at about 10° of pitch and passes 35 ft near V2 + 15.
+import { ALPS } from './place.js';
 import { AIRCRAFT as AC, RUNWAY, KTS, FT, DEG, G, RHO0 } from './config.js';
 import { flapValue } from './physics/aero.js';
 import { n1ThrustFraction } from './physics/engines.js';
@@ -105,7 +106,9 @@ export function configProblems(st, inp, trim) {
 
 export class TakeoffMonitor {
   /** @param opts { wet, failure: null | { at: 'early' | 'v1', engine: 0 | 1 } } */
-  constructor(aircraft, { wet = false, failure = null, systems = null } = {}) {
+  /** `endFt`: where the take-off ends; below 3,000 ft (a circuit between mountains) it stays at the take-off flaps. */
+  constructor(aircraft, { wet = false, failure = null, systems = null, endFt = TAKEOFF.endFt } = {}) {
+    this.endFt = endFt;
     this.ac = aircraft; this.wet = wet; this.failure = failure; this.systems = systems;   // systems: js/systems.js, with the full procedures
     this.phase = 'before';        // before → roll → rotate → climb → done; or roll → rejected → done
     this.rec = null; this.brief = '';
@@ -120,6 +123,8 @@ export class TakeoffMonitor {
   /** The take-off was begun: there is something to grade. */
   get started() { return this.phase !== 'before'; }
   get done() { return this.phase === 'done'; }
+  /** Ended before the clean-up: none is graded. */
+  get short() { return this.endFt < TAKEOFF.endFt; }
 
   /**
    * One physics step. Returns what happened in it: { type: 'brief', problems, speeds, trim } on the
@@ -198,7 +203,7 @@ export class TakeoffMonitor {
     r.climbDev = Math.max(r.climbDev, Math.abs(st.lateralOffset));
     r.maxBank = Math.max(r.maxBank, Math.abs(st.roll));
     // on one engine the take-off ends once it is safely climbing: no clean-up to grade
-    if (r.failure) { if (aglFt >= T.engineOutEndFt) { r.endIas = st.ias; this.phase = 'done'; out.push({ type: 'done' }); } return out; }
+    if (r.failure) { if ((ALPS ? st.alt / FT : aglFt) >= T.engineOutEndFt) { r.endIas = st.ias; this.phase = 'done'; out.push({ type: 'done' }); } return out; }
     // after take-off: accelerate and clean up from 1,000 ft, climb thrust from 1,500 ft
     const cl = r.clean;
     if (inp.flapIndex < r.flapIndex) {
@@ -210,6 +215,7 @@ export class TakeoffMonitor {
     } else if (inp.flapIndex > r.flapIndex) r.flapIndex = inp.flapIndex;
     if (aglFt >= T.thrustReductionFt && cl.reducedFt === null && inp.throttle <= T.climbLever + 0.005) cl.reducedFt = aglFt;
     cl.maxIas = Math.max(cl.maxIas, st.ias);
+    if (this.short) { if (aglFt >= this.endFt) { r.endIas = st.ias; r.short = true; this.phase = 'done'; out.push({ type: 'done' }); } return out; }
     for (const [name, at] of [['accelerate', 1000], ['climbThrust', T.thrustReductionFt]]) if (aglFt >= at && !cl.told[name]) { cl.told[name] = true; out.push({ type: 'cleanup', step: name }); }
     // (or levelled off at it over the hills, where the height above the ground is less)
     if (aglFt >= T.endFt || (st.alt / FT >= T.endFt - 60 && Math.abs(st.vs) < 2)) { r.endIas = st.ias; this.phase = 'done'; out.push({ type: 'done' }); }
@@ -277,7 +283,7 @@ export function evaluateTakeoff(monitor, ac) {
     }
     const trackFull = fail ? 400 : 100, trackZero = fail ? 2000 : 600;   // on one engine the heading is held, not the centreline
     if (r.endIas !== null || r.climbDev > 0) add('Track', `${r.climbDev.toFixed(0)} m off the runway's line at most, ${(r.maxBank / DEG).toFixed(0)}° of bank`, 5 * within(r.climbDev, trackFull, trackZero), 5, r.climbDev <= trackFull ? 'Straight out.' : 'Hold the runway heading, the wings level.', r.climbDev < trackZero);
-    if (r.endIas !== null && !fail) {
+    if (r.endIas !== null && !fail && !r.short) {
       // the clean-up: flaps up on schedule, climb thrust, the speed limit
       const cl = r.clean, faults = [];
       if (cl.lowFt !== null) faults.push(`flaps retracted at ${cl.lowFt.toFixed(0)} ft (not below ${T.cleanFromFt})`);

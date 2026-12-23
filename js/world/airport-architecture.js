@@ -1,6 +1,7 @@
 // Original architecture for the fictional airport. Metric geometry, window rooms
 // and signage share the world's ordinary lighting, haze and shadow path.
 import * as THREE from 'three';
+import {ALPS} from '../place.js';
 import {applyAirportGlass,paneFrame} from './airport-glass.js';
 
 export function buildAirportArchitecture(scene,low=false,aniso=1){
@@ -175,7 +176,7 @@ export function buildAirportArchitecture(scene,low=false,aniso=1){
   // Flush terminal lettering uses one small atlas, with no external font request.
   const signs=document.createElement('canvas');signs.width=low?512:1024;signs.height=low?64:128;
   const sc=signs.getContext('2d');if(low)sc.scale(.5,.5);sc.fillStyle='#243d46';sc.fillRect(0,0,1024,128);sc.fillStyle='#dee3db';
-  sc.font='500 52px sans-serif';sc.textAlign='center';sc.fillText('WESTHAVEN',512,53);sc.font='22px sans-serif';sc.fillText('I N T E R N A T I O N A L',512,91);
+  sc.font='500 52px sans-serif';sc.textAlign='center';sc.fillText(ALPS?'INNSBRUCK':'WESTHAVEN',512,53);sc.font='22px sans-serif';sc.fillText('I N T E R N A T I O N A L',512,91);
   const signMap=new THREE.CanvasTexture(signs);signMap.colorSpace=THREE.SRGBColorSpace;signMap.anisotropy=aniso;
   const signMat=new THREE.MeshStandardMaterial({map:signMap,roughness:.7,emissiveMap:signMap,emissive:0xffffff,emissiveIntensity:0});
   const sign=new THREE.Mesh(new THREE.PlaneGeometry(48,6),signMat);sign.rotation.y=Math.PI;sign.position.set(0,17.8,425.85);root.add(sign);sign.name='Terminal name';
