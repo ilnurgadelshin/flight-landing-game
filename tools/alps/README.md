@@ -1,0 +1,18 @@
+# The Inn valley's data (`?place=alps`)
+
+Python 3 with `numpy pillow pyproj tifffile duckdb shapely scipy`, Node with `sharp ktx2-encoder`. Downloads are kept in
+`$ALPS_WORK` (default `./alps-work`, about 1.5 GB); the results go to `assets/alps/`. In this order:
+
+| Script | From | Makes |
+| --- | --- | --- |
+| `wcs.py`, `wcs2.py` | Land Tirol: laser survey, ground and surface, 5 m and 0.5 m read at 2 m (WCS) | downloads |
+| `osm.py` | Overture Maps (OpenStreetMap, Microsoft): buildings, water, streets, land cover | downloads |
+| `heights.py` | the survey; AWS terrain tiles beyond Tyrol | `heights.bin.gz` |
+| `photos.py`, `photos.py strip-1 strip-2` | basemap.at orthophoto; Sentinel-2 cloudless 2016 beyond Austria | pictures |
+| `cover.py` | water and land cover, tree heights from the survey | water, wood, town |
+| `buildings.py` | outlines, heights and roofs from the survey, roof colours from the photograph | `buildings.bin.gz` |
+| `lines.py`, `forest.py` | streets; tall points of the survey that are not houses | `streets.json`, `trees.bin.gz` |
+| `compress.mjs <name> <quality> [width]` | the pictures | `.ktx2` for phones; `.webp` with sharp (quality 78, `-low`, `-preview`) |
+
+`geo.py` holds the frame: the runway's middle is 440 m east of Innsbruck's, so that a runway of 3,000 m clears the river,
+and the valley is turned by 9° so that Innsbruck's runway (081°) lies along x.

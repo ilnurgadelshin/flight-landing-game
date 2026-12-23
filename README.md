@@ -934,6 +934,12 @@ The visual assets are bundled locally and need no map service, account or API ke
   site assets fail to load.
   Two imagery-checked valley roads use public-domain Census centerlines, terrain-following
   pavement and roadside markers. Woodland crowns leave clearance around buildings and roads.
+- **The Alps, a trial** (`?place=alps`, `js/alps/`): the same airport and aircraft in the Inn valley at Innsbruck, over real
+  land. Heights from Tyrol's laser survey (50 m grid, 200 m beyond), basemap.at's photograph from the air, 44,000 houses with
+  OpenStreetMap's outlines, their heights and roof ridges from the survey and their roof colours from the photograph, 46,000
+  trees where the survey found them (24,000 on a phone), the Inn, 18,000 street lamps along the real streets. One lands from the
+  east and takes off to the east; circuits and the 26 nm approach are not offered, as they lead through the mountains. The data's
+  tools are in `tools/alps/`. Nothing of it is loaded at Westhaven. `node test/alps.test.mjs`, `node test/alps.mjs`.
 - **The opening** (`js/opening.js`): behind the menu, and while a flight's scenery loads, the camera flies round the
   airport in the light chosen in the menu (24 frames a second on a phone for the first minute, then 15; a still picture
   for someone who asks the system for less motion). It leaves the world as it found it.

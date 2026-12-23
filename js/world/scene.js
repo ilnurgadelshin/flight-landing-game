@@ -37,6 +37,8 @@ import { addRamp } from './ramp.js';
 import { flood, floodlit, floodlitAll } from './floodlight.js';
 import { buildAirportArchitecture } from './airport-architecture.js';
 import { buildLandscape } from './landscape.js';
+import { ALPS } from '../place.js';
+const { buildAlps } = ALPS ? await import('../alps/land.js') : {};
 import { addRunwayShoulders, runwayGeometry, filterRunwayMaterial } from './runway-surfaces.js';
 import { loadParkedAircraft } from './scenery-models.js';
 import { TrafficView } from './traffic-view.js';
@@ -421,7 +423,7 @@ export class World {
 
   // ------------------------------------------------------------------ terrain
   buildTerrain() {
-    buildLandscape(this);
+    if (ALPS) buildAlps(this); else buildLandscape(this);
   }
 
   // ------------------------------------------------------------------ airport
@@ -564,7 +566,8 @@ export class World {
     this.night = night;
     const evening = dusk && !night && scenario.id !== 'storm', tod = night ? 'night' : evening ? 'dusk' : scenario.timeOfDay;
     this.tod = tod; this.evening = evening;
-    const P = evening ? TOD.sunset : TOD[tod];
+    // (a real valley has the sun where the photograph has it: in the south, and going down at its western end)
+    const P = { ...(evening ? TOD.sunset : TOD[tod]), ...(!ALPS ? {} : evening ? { sun: [-0.88, 0.14, 0.34] } : tod === 'day' ? { sun: [-0.38, 0.56, 0.72], exposure: 1.32 } : {}) };
     const storm = scenario.id === 'storm';
     this.visibility = scenario.visibility;
     this.cloudBase = scenario.cloudBase * 0.3048;
@@ -812,6 +815,7 @@ export class World {
     this.nightLights?.update(this.daylight, eye);
     this.ramp.update(this.time, eye);
     this.cars?.update(this.time, eye, this.daylight);
+    if (this.alps) { this.alps.city?.update(eye); this.alps.forest?.update(eye); this.groundUniforms.uTime.value = this.time; }
   }
 
   render() {

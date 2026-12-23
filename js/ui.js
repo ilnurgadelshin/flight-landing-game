@@ -1,5 +1,6 @@
 // DOM user interface: main menu, HUD readouts, Flight School onboarding,
 // pause and results screens.
+import { ALPS } from './place.js';
 import { SCENARIOS, APPROACH_STARTS, RUNWAY, RUNWAYS, scenarioFor, AIRCRAFT as AC, FT, KTS, DEG } from './config.js';
 import { fmtOutcome } from './evaluate.js';
 import { ndViewLayout } from './nd.js';
@@ -88,6 +89,8 @@ const AFTER_TAKEOFF = {
   runway: [['takeoff', 'end at 3000 ft'], ['whole', 'circuit and landing'], ['gate', 'land, taxi to the gate']],
   gate: [['takeoff', 'end at 3000 ft'], ['gate', 'land, back to the gate']],
 };
+// (a circuit would lead through the mountains: in the Alps a departure ends on its way out of the valley)
+if (ALPS) for (const k in AFTER_TAKEOFF) AFTER_TAKEOFF[k].length = 1;
 
 /** A lesson's text for the runway in use: {RWY}, and the ways to turn and face, which 09 has the other way round. */
 function forRunway(text) {
@@ -162,7 +165,13 @@ export class UI {
     document.querySelectorAll('#mode-row .choice').forEach((b) => b.addEventListener('click', () => { this.selection.mode = b.dataset.mode; this.refreshMenu(); }));
     $('opt-flight').addEventListener('change', (e) => { this.selection.after = e.target.value; });
     $('opt-runway').addEventListener('change', () => this.refreshMenu());
+    if (ALPS) this.inTheAlps();
     this.drawDay();
+  }
+  /** The menu of the trial in the Alps: what cannot be flown there is not offered. */
+  inTheAlps() {
+    $('opt-runway').closest('label').classList.add('hidden'); document.querySelector('#start-row [data-start="full"]')?.classList.add('hidden');
+    document.querySelector('#menu .sub').textContent = 'A trial: our airport in the Inn valley at Innsbruck, over the real land and its real houses.';
   }
 
   /** Today's wind: from the west (runway 27) or the east (09), as it happens; `?runway=` in the address fixes it. */
@@ -172,7 +181,11 @@ export class UI {
     this.refreshMenu();
   }
   /** The runway in use: by today's wind, or the one chosen (and a day with the wind for it). */
-  get runway() { const v = $('opt-runway').value; return v === 'wind' ? this.day : v; }
+  get runway() {
+    // between the mountains one lands from the east and takes off to the east, as at Innsbruck (js/alps/)
+    if (ALPS) return APPROACH_STARTS[this.selection.start].ground ? '09' : '27';
+    const v = $('opt-runway').value; return v === 'wind' ? this.day : v;
+  }
 
   refreshMenu() {
     document.querySelectorAll('#mode-row .choice').forEach((b) => b.classList.toggle('selected', b.dataset.mode === this.selection.mode));
@@ -198,7 +211,7 @@ export class UI {
     const e = $('opt-flight'), list = AFTER_TAKEOFF[from], want = this.selection.after;
     if (e.dataset.from !== from) { e.dataset.from = from; e.replaceChildren(...list.map(([value, text]) => new Option(text, value))); }
     // (a circuit from the gate always comes back to it)
-    e.value = list.some(([v]) => v === want) ? want : 'gate';
+    e.value = list.some(([v]) => v === want) ? want : list[list.length - 1][0];
   }
 
   getOptions() {
