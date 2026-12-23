@@ -1,6 +1,6 @@
 // DOM user interface: main menu, HUD readouts, Flight School onboarding,
 // pause and results screens.
-import { ALPS } from './place.js';
+import { ALPS, PLACE, choosePlace, menuBefore, placeNote } from './place.js';
 import { SCENARIOS, APPROACH_STARTS, RUNWAY, RUNWAYS, scenarioFor, AIRCRAFT as AC, FT, KTS, DEG } from './config.js';
 import { fmtOutcome } from './evaluate.js';
 import { ndViewLayout } from './nd.js';
@@ -89,8 +89,6 @@ const AFTER_TAKEOFF = {
   runway: [['takeoff', 'end at 3000 ft'], ['whole', 'circuit and landing'], ['gate', 'land, taxi to the gate']],
   gate: [['takeoff', 'end at 3000 ft'], ['gate', 'land, back to the gate']],
 };
-// (a circuit would lead through the mountains: in the Alps a departure ends on its way out of the valley)
-if (ALPS) for (const k in AFTER_TAKEOFF) AFTER_TAKEOFF[k].length = 1;
 
 /** A lesson's text for the runway in use: {RWY}, and the ways to turn and face, which 09 has the other way round. */
 function forRunway(text) {
@@ -120,6 +118,9 @@ export class UI {
       stall: $('alert-stall'), config: $('alert-config'), crashFlash: $('crash-flash'), rain: $('rain-overlay'),
     };
     this.selection = { mode: 'game', scenario: 'clear', start: 'standard', after: 'takeoff' };   // after: a departure's After take-off
+    const before = menuBefore();                                       // (from before the change of place)
+    if (SCENARIOS[before.scenario]) this.selection.scenario = before.scenario; if (APPROACH_STARTS[before.start]) this.selection.start = before.start;
+    if (['game', 'training'].includes(before.mode)) this.selection.mode = before.mode; if (['takeoff', 'whole', 'gate'].includes(before.after)) this.selection.after = before.after;
     this.schoolIndex = 0;
     this.onStart = null; this.onDemo = null; this.onResume = null; this.onQuit = null; this.onAgain = null; this.onSchoolDone = null;
     this.onChart = null;             // (open) => void: the approach chart's buttons
@@ -163,15 +164,25 @@ export class UI {
       st.appendChild(g);
     }
     document.querySelectorAll('#mode-row .choice').forEach((b) => b.addEventListener('click', () => { this.selection.mode = b.dataset.mode; this.refreshMenu(); }));
-    $('opt-flight').addEventListener('change', (e) => { this.selection.after = e.target.value; });
+    $('opt-flight').addEventListener('change', (e) => { this.selection.after = e.target.value; if (ALPS) this.refreshMenu(); });
     $('opt-runway').addEventListener('change', () => this.refreshMenu());
-    if (ALPS) this.inTheAlps();
+    this.buildPlaces();
     this.drawDay();
   }
-  /** The menu of the trial in the Alps: what cannot be flown there is not offered. */
-  inTheAlps() {
-    $('opt-runway').closest('label').classList.add('hidden'); document.querySelector('#start-row [data-start="full"]')?.classList.add('hidden');
-    document.querySelector('#menu .sub').textContent = 'A trial: our airport in the Inn valley at Innsbruck, over the real land and its real houses.';
+  /** Where to fly: the other place begins the page anew (js/place.js), with the menu as it is now. */
+  buildPlaces() {
+    for (const b of document.querySelectorAll('#place-row button')) {
+      b.classList.toggle('selected', b.dataset.place === PLACE); b.setAttribute('aria-pressed', String(b.dataset.place === PLACE));
+      b.addEventListener('click', () => {
+        if (b.dataset.place === PLACE) return;
+        document.getElementById('loading-msg').textContent = b.dataset.place === 'alps' ? 'To the Alps' : 'To Westhaven'; document.getElementById('loading').classList.remove('hidden');
+        choosePlace(b.dataset.place, this.selection);
+      });
+    }
+    const note = placeNote(); $('place-note').textContent = note; $('place-note').classList.toggle('hidden', !note);
+    if (!ALPS) return;
+    $('opt-runway').closest('label').classList.add('hidden');              // (the valley decides it: see runway)
+    document.querySelector('#menu .sub').textContent = 'Innsbruck, in the valley of the Inn: the real mountains, the real city. Take off, fly the approach up the valley and land.';
   }
 
   /** Today's wind: from the west (runway 27) or the east (09), as it happens; `?runway=` in the address fixes it. */
@@ -182,8 +193,9 @@ export class UI {
   }
   /** The runway in use: by today's wind, or the one chosen (and a day with the wind for it). */
   get runway() {
-    // between the mountains one lands from the east and takes off to the east, as at Innsbruck (js/alps/)
-    if (ALPS) return APPROACH_STARTS[this.selection.start].ground ? '09' : '27';
+    // between the mountains one lands from the east and takes off to the east; a flight that comes back to land
+    // takes off to the west and turns over the city (js/alps/route.js)
+    if (ALPS) return APPROACH_STARTS[this.selection.start].ground && this.selection.after === 'takeoff' ? '09' : '27';
     const v = $('opt-runway').value; return v === 'wind' ? this.day : v;
   }
 
@@ -198,7 +210,7 @@ export class UI {
       const w = scenarioFor(s.id, this.runway);   // its wind today, and the runway in use with it
       b.querySelector('.wind').innerHTML = `Wind ${String(w.windDirDeg).padStart(3, '0')}° / ${w.windKts} kt${w.gustKts ? ` gusting ${w.windKts + w.gustKts}` : ''} · <span class="rwy">Runway ${this.runway}</span>`; });
     if (this.onRunway) this.onRunway(this.runway);
-    $('opt-weight-label').classList.toggle('hidden', !ground); $('opt-failure-label').classList.toggle('hidden', !ground); $('opt-flight-label').classList.toggle('hidden', !ground);   // a departure's own choice
+    $('opt-weight-label').classList.toggle('hidden', !ground); $('opt-failure-label').classList.toggle('hidden', !ground || (ALPS && this.runway === '27')); $('opt-flight-label').classList.toggle('hidden', !ground);   // a departure's own choice
     $('opt-proc-label').classList.toggle('hidden', !APPROACH_STARTS[this.selection.start].stand);   // from the gate only
     $('opt-after-label').classList.toggle('hidden', ground);                                     // an arrival's own choice
     this.fillAfterTakeoff(APPROACH_STARTS[this.selection.start].stand ? 'gate' : 'runway');

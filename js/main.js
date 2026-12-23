@@ -15,7 +15,7 @@ import { Game } from './game.js';
 import { GameView } from './view.js';
 import { HeadUpDisplay } from './hud.js';
 import { Presentation } from './presentation.js';
-import { SCENARIOS, APPROACH_STARTS } from './config.js';
+import { SCENARIOS, APPROACH_STARTS, scenarioFor } from './config.js';
 import { TouchControls } from './touch.js';
 import { Platform, ResolutionScaler, FramePacer, FrameStats, WholeFrame, touchFirst, phone, isIOS } from './platform.js';
 import { TiltControl, TILT } from './tilt.js';
@@ -161,7 +161,7 @@ async function boot() {
 
   // audio can only start from a user gesture; iOS counts a tap only when it ends (not pointerdown),
   // and needs it again after a call or the app switcher, so every gesture tries (see AudioSystem.unlock)
-  const armAudio = () => { audio.unlock(); const o = ui.getOptions(); if (o.atc) audio.loadRadio(recorded(o.runway)); };
+  const armAudio = () => { audio.unlock(); const o = ui.getOptions(); if (o.atc) audio.loadRadio(recorded(o.runway, scenarioFor(o.scenarioId, o.runway))); };
   for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, armAudio);
   // Safari counts a game controller's first press (when the page first sees it: gamepadconnected)
   // as a gesture, the only one a controller gives: the sound and the screen wake lock start there,

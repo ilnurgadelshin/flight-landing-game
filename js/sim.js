@@ -54,7 +54,7 @@ export class Simulation {
     // the standard/full starts are level slightly below the glideslope; the short final is on it.
     // place() sets the thrust and stabiliser trim for equilibrium so the aircraft starts stable.
     this.aircraft.place({
-      x, y: alt, z: 0, headingDeg: RUNWAY.headingDeg, iasKts: s.iasKts,
+      x: s.at ? s.at.x : x, y: alt, z: s.at ? s.at.z : 0, headingDeg: s.at ? s.at.headingDeg : RUNWAY.headingDeg, iasKts: s.iasKts,
       flapIndex: s.flaps, gearDown: s.gear, gammaDeg: s.id === 'short' ? -3 : 0,
     });
     // "fully configured" is the landing checklist done, as a crew completes it before 1000 ft:

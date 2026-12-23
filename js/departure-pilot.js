@@ -222,13 +222,13 @@ export class DeparturePilot extends DemoCrew {
     // gear up with the positive rate; the flaps on schedule and climb thrust, with both engines
     this.positive = T.rec.positiveT ? this.positive + dt : 0;
     if (inp.gearDown && this.positive > DEPARTURE.gearS) { inp.gearDown = false; this.crew.control('gear', false); }
-    if (!out && aglFt >= 1000 && inp.flapIndex > 0 && Math.abs(st.flapDeg - AC.flapDetents[inp.flapIndex]) < 0.5
+    if (!out && !T.short && aglFt >= 1000 && inp.flapIndex > 0 && Math.abs(st.flapDeg - AC.flapDetents[inp.flapIndex]) < 0.5
       && Math.min(st.ias, this.ias) > TAKEOFF.retractMargin * stallSpeed(inp.flapIndex - 1, this.ac.mass) + 3) { inp.flapIndex--; this.crew.control('flapsUp', inp.flapIndex); }
     this.levers(!out && aglFt >= TAKEOFF.thrustReductionFt ? Math.min(T.lever, TAKEOFF.climbLever) : T.lever, 0.15, dt);
   }
   climbSpeed(T) {
     const st = this.ac.state, V = T.speeds;
-    return st.engineFailed.some(Boolean) ? this.outSpeed : st.agl / FT >= 1000 ? cleanSpeed(this.ac.mass) : V.v2 + DEPARTURE.climbKt;
+    return st.engineFailed.some(Boolean) ? this.outSpeed : st.agl / FT >= 1000 && !T.short ? cleanSpeed(this.ac.mass) : V.v2 + DEPARTURE.climbKt;
   }
 
   // ------------------------------------------------------------------ what the displays show

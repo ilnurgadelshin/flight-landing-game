@@ -1,9 +1,9 @@
 // Synchronous shared data: physics, navigation and both rendering tiers see the
 // same heights from their first frame, including offline and headless use.
-import { ALPS } from '../place.js';
+import { ALPS, leaveAlps } from '../place.js';
 import { alpsHeight, loadHeights } from '../alps/heights.js';
 // (only the place that is flown is loaded)
-const { REGION, APPROACH } = ALPS ? {} : await import('../../assets/scenery/elevation.js'); if (ALPS) await loadHeights();
+const { REGION, APPROACH } = ALPS ? {} : await import('../../assets/scenery/elevation.js'); if (ALPS) await loadHeights().catch(leaveAlps);
 
 function unpack(grid) {
   const bytes=atob(grid.data),data=new Uint16Array(bytes.length/2);

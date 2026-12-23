@@ -70,7 +70,7 @@ export class Presentation {
       input.opts.invertPitch = !!opts.invertPitch;
       input.opts.mouseSensitivity = opts.mouseSensitivity || 1;
       audio.setEnabled(opts.sound !== false);
-      if (opts.atc) audio.loadRadio(recorded(RUNWAY.ident));
+      if (opts.atc) audio.loadRadio(recorded(RUNWAY.ident, game.sim.scenario));
       audio.log.length = 0;
       this.raining = scenario.rain > 0;
       this.closeLogbook();

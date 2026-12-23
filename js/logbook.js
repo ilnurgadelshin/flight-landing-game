@@ -8,6 +8,7 @@
 //   Logbook.record(game, result)   a finished flight, in; what is new about it, out
 //   bests(), summary(), trend()    what the page shows, from the list of flights
 //   Logbook.copy(), takeIn(text)   a copy as text, and one read back in (another browser or phone)
+import { ALPS } from './place.js';
 import { inProfile, inRunwayView } from './debrief.js';
 import { SCENARIOS, APPROACH_STARTS, RUNWAYS, RUNWAY, FPM } from './config.js';
 
@@ -33,7 +34,7 @@ export function entryOf(game, result, { early = false } = {}) {
   const landing = W ? W.landing : result.takeoff ? null : result.landing || result, takeoff = W ? W.takeoff : result.takeoff ? result : null;
   const td = landing && landing.touchdown;
   return {
-    start: start.id, whole: !!start.ground && !!o.wholeFlight, gate: !!game.taxiesIn, wx: game.sim.scenario.id, rwy: RUNWAY.ident,
+    start: start.id, whole: !!start.ground && !!o.wholeFlight, gate: !!game.taxiesIn, wx: game.sim.scenario.id, rwy: RUNWAY.ident, at: ALPS ? 'alps' : '',
     night: !!game.night, dusk: !!game.dusk, school: game.mode === 'training', full: !!game.systems, ap: !!c.autopilotUsed, ga: c.goArounds || 0,
     fail: !!(game.takeoff && game.takeoff.rec.failure), early, secs: Math.round(game.time),
     out: result.outcome, ok: !!result.success, score: result.score, grade: result.grade, head: result.headline,
@@ -50,7 +51,7 @@ const num = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) :
 /** An entry read back: only what an entry can hold (a copy comes from a file), or null if it is none. */
 export function readEntry(e) {
   if (!e || !Number.isFinite(e.id) || e.id <= 0 || !Object.hasOwn(APPROACH_STARTS, e.start) || !Object.hasOwn(SCENARIOS, e.wx) || !Number.isFinite(e.score)) return null;
-  const out = { id: Math.round(e.id), start: e.start, wx: e.wx, rwy: Object.hasOwn(RUNWAYS, e.rwy) ? e.rwy : '27', out: text(e.out, 20), head: text(e.head, 200),
+  const out = { id: Math.round(e.id), start: e.start, wx: e.wx, at: e.at === 'alps' ? 'alps' : '', rwy: Object.hasOwn(RUNWAYS, e.rwy) ? e.rwy : '27', out: text(e.out, 20), head: text(e.head, 200),
     grade: /^[A-F]$/.test(e.grade) ? e.grade : '', score: num(e.score, 0, 100), secs: num(e.secs, 0, 1e6) || 0,
     to: num(e.to, 0, 100), ld: num(e.ld, 0, 100), tx: num(e.tx, 0, 100), sink: num(e.sink, -1e4, 1e4), dist: num(e.dist, -1e5, 1e5), off: num(e.off, -1e5, 1e5), ga: num(e.ga, 0, 99) || null };
   for (const flag of ['whole', 'gate', 'night', 'dusk', 'school', 'full', 'ap', 'fail', 'early', 'ok', 'toOk', 'ldOk', 'deb']) out[flag] = !!e[flag];
@@ -66,7 +67,7 @@ export function flightName(e) {
 }
 /** What was particular about it. */
 export function flightTags(e) {
-  return [e.school && 'Flight School', e.full && 'full procedures', e.fail && 'engine failure', e.ap && 'autopilot', e.ga && (e.ga === 1 ? 'go-around' : `${e.ga} go-arounds`), e.early && 'left early'].filter(Boolean);
+  return [e.at === 'alps' && 'Innsbruck', e.school && 'Flight School', e.full && 'full procedures', e.fail && 'engine failure', e.ap && 'autopilot', e.ga && (e.ga === 1 ? 'go-around' : `${e.ga} go-arounds`), e.early && 'left early'].filter(Boolean);
 }
 
 // ------------------------------------------------------------------ what the flights add up to

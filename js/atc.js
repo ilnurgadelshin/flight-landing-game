@@ -18,9 +18,11 @@
 // PHRASES holds everything that can be said: the words spoken (`say`, numbers digit by digit, as
 // they are recorded in audio/radio/ by tools/make-voice.py) and shown (`show`). The winds are the
 // scenarios' own, so what is heard is what is flown. What is said differently with runway 09 in use has a
-// phrase and a recording of its own, `<id>-09` (idFor): the rules know only the one name.
+// phrase and a recording of its own, `<id>-09` (idFor): the rules know only the one name. So has what is said
+// differently in the Alps (`-inn`): the airport's name, the heights, and vectors for every heading a wind may ask for.
 import { SCENARIOS, RUNWAY, NM, FT, DEG, useRunway, scenarioFor } from './config.js';
-import { MISSED } from './nav.js';
+import { LEGS as VALLEY, vector } from './alps/route.js';
+import { ALPS } from './place.js';
 import { TAXIWAY_CONNECTORS, connectorName } from './airport-layout.js';
 import { TAXI_CONNECTOR_INDEX } from './taxi-route.js';
 
@@ -42,10 +44,13 @@ export function windReport(s) {
   return { say: `wind ${digits(pad3(s.windDirDeg))}, ${digits(s.windKts)} knots${gust ? `, gusting ${digits(gust)}` : ''}`, show: `wind ${pad3(s.windDirDeg)}/${s.windKts}${gust ? ` gusting ${gust}` : ''}` };
 }
 
-/** Everything that can be said with the runway in use. */
-function phrases() {
+const height = (ft) => ({ say: [Math.floor(ft / 1000) && `${DIGIT[Math.floor(ft / 1000)]} thousand`, ft % 1000 && `${DIGIT[ft % 1000 / 100]} hundred`].filter(Boolean).join(' '), show: String(ft) });
+/** Everything that can be said with the runway in use, at Westhaven or in the Alps. */
+function phrases(alps) {
   const west = RUNWAY.dir > 0, RWY = { say: `runway ${digits(RUNWAY.ident)}`, show: `runway ${RUNWAY.ident}` };   // (landing to the west)
-  const P = {}, K = CALLSIGN, H = MISSED.headings, alt = { say: 'three thousand', show: String(MISSED.altFt) };
+  // (the voice says the name as it is spelt here; as Innsbruck it would rhyme with luck)
+  const P = {}, K = CALLSIGN, name = alps ? '[Innsbrook|Innsbruck]' : 'Westhaven', to = alps && west ? 4000 : 3000, alt = height(to);
+  const H = west ? { crosswind: 180, downwind: 90, base: 360, intercept: 300 } : { crosswind: 360, downwind: 270, base: 180, intercept: 120 }, KTS = 180;
   // `text` is written once, with the parts that are spoken and shown differently as [spoken|shown]
   const add = (id, who, text) => { P[id] = { who, say: text.replace(/\[([^|\]]*)\|[^\]]*\]/g, '$1'), show: text.replace(/\[[^|\]]*\|([^\]]*)\]/g, '$1') }; };
   const two = (x) => `[${x.say}|${x.show}]`, both = (say, show) => `[${say}|${show}]`;
@@ -54,7 +59,7 @@ function phrases() {
   // the exits ahead of a landing, the terminal's side, and where one that turned round leaves (as does the traffic)
   const exits = TAXIWAY_CONNECTORS.map((c, i) => i).filter((i) => i !== TAXI_CONNECTOR_INDEX), side = west ? 'left' : 'right', usual = west ? 1 : TAXIWAY_CONNECTORS.length - 2;
   // ---- the gate and the taxi out
-  add('push-ask', 'crew', `Westhaven Ground, ${k}, stand ${both('four', '4')}, request push and start.`);
+  add('push-ask', 'crew', `${name} Ground, ${k}, stand ${both('four', '4')}, request push and start.`);
   add('push', 'ground', `${k}, push and start approved, face ${west ? 'east' : 'west'}.`);
   add('push-read', 'crew', `Push and start approved, face ${west ? 'east' : 'west'}, ${k}.`);
   add('taxi-ask', 'crew', `Ground, ${k}, request taxi.`);
@@ -62,7 +67,7 @@ function phrases() {
   add('taxi-read', 'crew', `Holding point ${last}, ${rwy}, via ${via}, ${k}.`);
   add('to-tower', 'ground', `${k}, contact Tower, ${f('tower')}.`);
   add('to-tower-read', 'crew', `${both(cap(digits(FREQ.tower)), FREQ.tower)}, ${k}.`);
-  add('ready', 'crew', `Westhaven Tower, ${k}, approaching ${last}, ready for departure.`);
+  add('ready', 'crew', `${name} Tower, ${k}, approaching ${last}, ready for departure.`);
   add('lineup', 'tower', `${k}, ${rwy}, line up and wait.`);
   add('lineup-read', 'crew', `${Rwy}, line up and wait, ${k}.`);
   add('takeoff-read', 'crew', `${Rwy}, cleared for take-off, ${k}.`);
@@ -95,21 +100,36 @@ function phrases() {
   add('to-departure-read', 'crew', `${both(cap(digits(FREQ.departure)), FREQ.departure)}, ${k}. Good day.`);
   add('mayday', 'crew', `Mayday, mayday, mayday, ${k}, engine failure, maintaining runway heading.`);
   add('mayday-ok', 'tower', `${k}, roger your mayday. Climb and maintain ${ft}. The runway is yours when you are ready.`);
-  add('crosswind', 'approach', `${k}, radar contact. Turn left heading ${hdg(H.crosswind)}, climb and maintain ${ft}.`);
-  add('crosswind-read', 'crew', `Left heading ${hdg(H.crosswind)}, climbing ${ft}, ${k}.`);
-  add('downwind', 'approach', `${k}, turn left heading ${hdg(H.downwind)}, maintain ${ft}, speed ${both(digits(MISSED.speedKts), MISSED.speedKts)} knots.`);
-  add('downwind-read', 'crew', `Left heading ${hdg(H.downwind)}, speed ${both(digits(MISSED.speedKts), MISSED.speedKts)}, ${k}.`);
-  add('base', 'approach', `${k}, turn left heading ${hdg(H.base)}.`);
-  add('base-read', 'crew', `Left heading ${hdg(H.base)}, ${k}.`);
-  add('intercept', 'approach', `${k}, turn left heading ${hdg(H.intercept)}, maintain ${ft} until established, cleared ${ils} approach ${rwy}.`);
-  add('intercept-read', 'crew', `Left heading ${hdg(H.intercept)}, cleared ${ils} ${rwy}, ${k}.`);
-  add('descend', 'approach', `${k}, Westhaven Approach, radar contact. Descend and maintain ${ft}, expect the ${ils} ${rwy}.`);
+  const valley = alps && west;              // (its vectors: below, with their headings)
+  if (!valley) {
+    add('crosswind', 'approach', `${k}, radar contact. Turn left heading ${hdg(H.crosswind)}, climb and maintain ${ft}.`);
+    add('crosswind-read', 'crew', `Left heading ${hdg(H.crosswind)}, climbing ${ft}, ${k}.`);
+    add('downwind', 'approach', `${k}, turn left heading ${hdg(H.downwind)}, maintain ${ft}, speed ${both(digits(KTS), KTS)} knots.`);
+    add('downwind-read', 'crew', `Left heading ${hdg(H.downwind)}, speed ${both(digits(KTS), KTS)}, ${k}.`);
+    add('base', 'approach', `${k}, turn left heading ${hdg(H.base)}.`);
+    add('base-read', 'crew', `Left heading ${hdg(H.base)}, ${k}.`);
+    add('intercept', 'approach', `${k}, turn left heading ${hdg(H.intercept)}, maintain ${ft} until established, cleared ${ils} approach ${rwy}.`);
+    add('intercept-read', 'crew', `Left heading ${hdg(H.intercept)}, cleared ${ils} ${rwy}, ${k}.`);
+  }
+  if (valley) for (const [leg, l] of Object.entries(VALLEY)) for (let h = l.may ? l.may[0] : 1; l.may && h <= l.may[1]; h += 10) {
+    // the ways through the valley, for each heading its winds may ask for
+    const a = two(height(l.altFt)), turn = l.turn ? `turn ${l.turn} heading ${hdg(h)}` : `fly heading ${hdg(h)}`, back = `${l.turn ? cap(l.turn) + ' heading' : 'Heading'} ${hdg(h)}`, kts = both(digits(170), 170);
+    const [ask, read] = {
+      crosswind: [`radar contact. ${cap(turn)}, climb and maintain ${a}`, `${back}, climbing ${a}`], downwind: [`${turn}, continue climb ${a}`, `${back}, climbing ${a}`],
+      valley: [`${turn}, maintain ${a}, speed ${kts} knots`, `${back}, speed ${kts}`], base: [turn, back],
+      intercept: [`${turn}, maintain ${a} until established, cleared ${ils} approach ${rwy}`, `${back}, cleared ${ils} ${rwy}`],
+      arrival: [`${name} Approach, radar contact. ${cap(turn)}, descend and maintain ${a}, expect the ${ils} ${rwy}`, `${back}, descending ${a}, expecting the ${ils} ${rwy}`],
+      join: [`${turn}, descend and maintain ${a} until established, cleared ${ils} approach ${rwy}`, `${back}, descending ${a}, cleared ${ils} ${rwy}`],
+    }[leg];
+    add(`${leg}-${pad3(h)}`, 'approach', `${k}, ${ask}.`); add(`${leg}-${pad3(h)}-read`, 'crew', `${read}, ${k}.`);
+  }
+  add('descend', 'approach', `${k}, ${name} Approach, radar contact. Descend and maintain ${ft}, expect the ${ils} ${rwy}.`);
   add('descend-read', 'crew', `Descending ${ft}, expecting the ${ils} ${rwy}, ${k}.`);
   add('approach', 'approach', `${k}, cleared ${ils} approach ${rwy}. Contact Tower, ${f('tower')}.`);
   add('approach-read', 'crew', `Cleared ${ils} ${rwy}, ${f('tower')}, ${k}.`);
-  add('inbound', 'crew', `Westhaven Tower, ${k}, ${ils} ${rwy}.`);
+  add('inbound', 'crew', `${name} Tower, ${k}, ${ils} ${rwy}.`);
   add('around', 'crew', `${k}, going around.`);
-  add('around-ok', 'tower', `${k}, roger. Fly runway heading, climb and maintain ${ft}.`);
+  add('around-ok', 'tower', `${k}, roger. Fly runway heading, climb and maintain ${ft}${alps && west ? '. Left turn over the city follows' : ''}.`);
   add('around-read', 'crew', `Runway heading, climbing ${ft}, ${k}.`);
   // ---- after the landing
   exits.forEach((i) => {
@@ -118,25 +138,42 @@ function phrases() {
   });
   add('backtrack', 'tower', `${k}, turn around on the runway, backtrack, and vacate at ${exit(usual)}.`);
   add('backtrack-read', 'crew', `Backtrack, vacate at ${exit(usual)}, ${k}.`);
-  add('clear', 'crew', `Westhaven Ground, ${k}, clear of ${rwy}.`);
+  add('clear', 'crew', `${name} Ground, ${k}, clear of ${rwy}.`);
   add('stand', 'ground', `${k}, taxi to stand ${both('four', '4')} via ${via}.`);
   add('stand-read', 'crew', `Stand ${both('four', '4')} via ${via}, ${k}.`);
   add('stand-across', 'ground', `${k}, cross ${via}, taxi to stand ${both('four', '4')}.`);
   add('stand-across-read', 'crew', `Cross ${via}, stand ${both('four', '4')}, ${k}.`);
   return P;
 }
-export const PHRASES = (() => {
-  const was = RUNWAY.ident; useRunway('27'); const P = phrases();
-  useRunway('09'); for (const [id, p] of Object.entries(phrases())) if (!P[id] || P[id].show !== p.show) P[`${id}-09`] = p;
+// what is said in each place with each runway: the id the rules use → the one its recording has
+const SPOKEN = {};
+/** All that is recorded: { id: { who, say, show } }. */
+export const ALL_PHRASES = (() => {
+  const was = RUNWAY.ident, P = {};
+  for (const [alps, runway] of [[false, '27'], [false, '09'], [true, '27'], [true, '09']]) {
+    useRunway(runway); const map = SPOKEN[runway + (alps ? '-inn' : '')] = {};
+    for (const [id, p] of Object.entries(phrases(alps))) {
+      const own = id + (runway === '09' ? '-09' : '') + (alps ? '-inn' : '');
+      map[id] = [id, `${id}-09`, `${id}-inn`].find((n) => P[n] && P[n].show === p.show && P[n].who === p.who) || own; P[map[id]] ||= p;
+    }
+  }
   useRunway(was); return P;
 })();
-/** The recordings a flight on a runway may need. */
-export const recorded = (runway) => Object.keys(PHRASES).filter((id) => (runway === '09' ? /-09$/.test(id) || !PHRASES[`${id}-09`] : !/-09$/.test(id)));
+const spoken = (runway = RUNWAY.ident) => SPOKEN[runway + (ALPS ? '-inn' : '')];
+/** Everything that can be said here. */
+export const PHRASES = Object.fromEntries(['27', '09'].flatMap((r) => Object.values(spoken(r))).map((id) => [id, ALL_PHRASES[id]]));
+/** The recordings a flight on a runway may need (`wind`, a scenario's: of the vectors only those it may ask for). */
+export const recorded = (runway, wind = null) => [...new Set(Object.entries(spoken(runway)).filter(([id]) => {
+  const v = /^([a-z]+)-(\d{3})(-read)?$/.exec(id); if (!v || !wind || !VALLEY[v[1]]) return true;
+  return Math.abs(vector(v[1], null, wind.windDirDeg, wind.windKts) - v[2]) <= (VALLEY[v[1]].to ? 10 : 0);
+}).map(([, key]) => key))];
 /** The phrase for this with the runway in use. */
-export const idFor = (id) => (RUNWAY.ident === '09' && PHRASES[`${id}-09`] ? `${id}-09` : id);
+export const idFor = (id) => spoken()[id] || id;
+/** The name the rules know a phrase by. */
+const nameOf = (id) => id.replace(/(-09)?(-inn)?$/, '');
 
 /** About how long a phrase takes to say (s). The recordings are within a second of it (test/atc.test.mjs). */
-export const spokenSeconds = (id) => 0.35 + PHRASES[id].say.length / 16.4;
+export const spokenSeconds = (id) => 0.35 + ALL_PHRASES[id].say.length / 16.4;
 
 const GAP = { reply: 1, read: 0.5 };   // s before a controller answers, and before the crew reads back
 
@@ -177,7 +214,7 @@ export class Atc {
 
   /** Which frequency the flight is on: the other aircraft are heard on the tower's only. */
   get onTower() {
-    const S = this.said, name = (h) => h.id.replace(/-09$/, ''), last = [...this.history].reverse().find((h) => ['to-tower-read', 'to-departure-read', 'intercept-read', 'approach-read', 'inbound', 'clear'].includes(name(h)));
+    const S = this.said, name = (h) => nameOf(h.id), last = [...this.history].reverse().find((h) => ['to-tower-read', 'to-departure-read', 'intercept-read', 'approach-read', 'inbound', 'clear'].includes(name(h)));
     if (last) return !['to-departure-read', 'clear'].includes(name(last));
     return !!this.start.lineUp || (!this.start.ground && !S.has('descend') && !S.has('approach'));
   }
@@ -228,7 +265,10 @@ export class Atc {
     // vectors, as each leg of the circuit begins (a second circuit after a go-around has them again)
     if (f.leg !== this.leg) {
       this.leg = f.leg;
-      if (['crosswind', 'downwind', 'base', 'intercept'].includes(f.leg)) { this.said.delete(f.leg); this.exchange(f.leg, [f.leg, `${f.leg}-read`], { wait: 0.4 }); }
+      if (f.leg && f.leg !== 'climb' && f.leg !== 'established') {
+        const id = spoken()[f.leg] ? f.leg : `${f.leg}-${pad3(f.hdg)}`;            // (between mountains the heading depends on the wind)
+        this.said.delete(f.leg); this.exchange(f.leg, [id, `${id}-read`], { wait: 0.4 }); if (f.leg === 'join') this.said.add('intercept');   // (cleared for the ILS with it)
+      }
     }
     // a go-around: the landing clearance has gone with it
     if (f.goingAround !== this.around) {

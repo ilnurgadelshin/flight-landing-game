@@ -11,7 +11,8 @@
 // drawND() paints them. The flight deck's ND and the ND view's sharp copy over it (js/view.js) draw
 // the same model.
 import { RUNWAY, NM, KTS, DEG, FT } from './config.js';
-import { AIRPORT, ILS, FIXES, onCentreline, missedPath } from './nav.js';
+import { AIRPORT, ILS, FIXES, missedPath, fixAt, arrivalPath, circuitPath, departuresOnly } from './nav.js';
+import { ALPS } from './place.js';
 
 export const ND_RANGES = [5, 10, 20, 40, 80, 160];
 export const ND_MODES = ['MAP', 'APP', 'PLN'];
@@ -79,12 +80,13 @@ export function ndModel(st, efis, opts = {}) {
   if (mode !== 'APP') {
     // the route: the approach's fixes to the threshold (magenta while it is the active route), then
     // the missed approach straight ahead (cyan dashed until a go-around makes it the active leg)
-    const pts = FIXES.map((f) => toScreen(onCentreline(f.distNm).x, 0));
+    const pts = arrivalPath().map((p) => toScreen(p.x, p.z)), way = ALPS ? [...missedPath(), ...circuitPath()] : missedPath();
     m.route = { pts, active: !circuit };
-    m.missed = { pts: missedPath().map((p) => toScreen(p.x, p.z)), active: circuit };
+    m.missed = { pts: way.map((p) => toScreen(p.x, p.z)), active: circuit };
     const act = activeFix(st, circuit);
-    m.fixes = FIXES.filter((f) => f.role !== 'THR').map((f) => Object.assign(toScreen(onCentreline(f.distNm).x, 0), { name: f.name, active: f.name === act.name }));
-    const p = onCentreline(act.distNm);
+    m.fixes = FIXES.filter((f) => f.role !== 'THR').map((f) => Object.assign(toScreen(fixAt(f).x, fixAt(f).z), { name: f.name, active: f.name === act.name }));
+    const p = fixAt(act);
+    if (departuresOnly()) { m.route = { pts: way.map((q) => toScreen(q.x, q.z)), active: true }; m.missed = { pts: [], active: false }; m.fixes = []; m.active = { name: AIRPORT.ident, nm: Math.hypot(st.x, st.z) / NM }; } else
     m.active = { name: act.name, nm: Math.hypot(p.x - st.x, p.z - st.z) / NM };
   } else {
     // the ILS: its course through the runway, the deviation bar (1° a dot) and the glideslope (0.35° a dot)

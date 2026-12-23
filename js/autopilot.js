@@ -15,7 +15,8 @@
 // to 3000 ft, then radar vectors round a left-hand circuit to a 30° intercept of the localizer
 // and another approach. After two go-arounds a crew would divert; the autoland then lands.
 import { RUNWAY, KTS, FT, DEG, NM, AIRCRAFT as AC } from './config.js';
-import { MISSED } from './nav.js';
+import { stallSpeed } from './takeoff.js';
+import { MISSED, nextLeg, legSteer, legVector, turnBank } from './nav.js';
 import { AUTOTHROTTLE, SpeedMode, retard } from './autothrottle.js';
 import { n1ThrustFraction } from './physics/engines.js';
 
@@ -218,7 +219,7 @@ export class Autopilot {
       const spd = this.speedFilter(dt);
       if (st.vs > 1500 * 0.00508) this.gaReduced = true;
       if (st.vs < 300 * 0.00508) this.gaReduced = false;           // not climbing: full thrust again
-      const lever = this.gaReduced ? 0.85 : 1;
+      const lever = this.gaReduced && !legVector('climb').steep ? 0.85 : 1;          // (between mountains, all of it)
       inp.throttle = clamp(inp.throttle + clamp(lever - inp.throttle, -0.1 * dt, 0.35 * dt), 0, 1);
       this.goAroundPitch(spd, dt);
       if (inp.gearDown && !st.onGround && st.vs > 1.5 && agl > this.gaAgl0 + 10 * FT) { inp.gearDown = false; this.note('gear up'); }
@@ -234,24 +235,25 @@ export class Autopilot {
       if (inp.flapIndex > 2 && st.ias > 170) { inp.flapIndex = 2; this.note('flaps 5'); }
       // (after a take-off the wing is clean: back to flaps 5 as the speed comes down to the circuit's)
       if (inp.flapIndex < 2 && st.ias < 210 && Math.abs(st.flapDeg - AC.flapDetents[inp.flapIndex]) < 0.5) { inp.flapIndex++; this.note(`flaps ${AC.flapDetents[inp.flapIndex]}`); }
-      this.throttleForSpeed(GO_AROUND.circuitKts, dt);
+      const to = legVector(this.leg), room = to.altFt * FT - st.alt, spd = Math.max(to.speedKts, Math.ceil(1.28 * stallSpeed(inp.flapIndex, this.ac.mass)));
+      // between mountains with full thrust, the pitch holding the speed: as steep as this weight allows
+      const steep = to.steep && room > 90 && !st.engineFailed.some(Boolean);
+      if (steep) inp.throttle = Math.min(1, inp.throttle + 0.2 * dt); else this.throttleForSpeed(spd, dt);
       // climb at up to 2000 fpm, levelling at 3000 ft; the commanded climb rate changes smoothly
       // (from the go-around's climb), so the nose comes down gently at the acceleration height
-      let vsWant = clamp((GO_AROUND.missedAltFt * FT - st.alt) * 0.04, -5, 10);
+      let vsWant = clamp(room * 0.04, -5, 10);
+      // (where the speed is going counts, not only where it is: else the climb sags each time it settles)
+      const was = this.steepIas === undefined ? st.ias : this.steepIas; this.steepIas = st.ias;
+      this.steepAcc = (steep ? this.steepAcc || 0 : 0) + ((st.ias - was) / dt - (this.steepAcc || 0)) * Math.min(1, dt / 1.5);
+      if (steep) vsWant = clamp(st.vs + (st.ias + 4 * this.steepAcc - spd) * 0.35, st.ias > 1.16 * stallSpeed(inp.flapIndex, this.ac.mass) ? 9 : 2, Math.max(9, Math.min(18, room * 0.12)));
       // on one engine it climbs with the speed it has to spare
       if (this.engineOutRudder()) vsWant = Math.min(vsWant, clamp((this.speedFilter(0) - (GO_AROUND.circuitKts - 8)) * 0.4, 0, 6));
-      this.vsCmd += clamp(vsWant - this.vsCmd, -0.6 * dt, 0.6 * dt);
+      this.vsCmd += clamp(vsWant - this.vsCmd, -(steep || room < 90 && to.steep ? 1.4 : 0.6) * dt, (steep ? 1.4 : 0.6) * dt);
       this.pitchForVs(this.vsCmd, dt);
-      const D = RUNWAY.dir, T = D * RUNWAY.thresholdX, x = D * st.x, z = D * st.z, M = MISSED;   // (as for runway 27)
-      // each turn starts early by the distance the turn itself covers (its radius at 25° of bank; 0.87
-      // of it for the 60° turn onto the intercept), so the legs lie where the chart and the ND draw them
-      const lead = (st.groundSpeed * st.groundSpeed) / (9.81 * Math.tan(25 * DEG));
-      if (this.leg === 'climb' && st.alt > M.turnAltFt * FT) { this.leg = 'crosswind'; this.note('left turn, crosswind'); }
-      else if (this.leg === 'crosswind' && z > M.downwindNm * NM - lead) { this.leg = 'downwind'; this.note('downwind'); }
-      else if (this.leg === 'downwind' && x > T + M.baseNm * NM - lead) { this.leg = 'base'; this.note('base'); }
-      else if (this.leg === 'base' && z < M.interceptNm * NM + 0.87 * lead) { this.leg = 'intercept'; this.note('intercept heading'); }
-      else if (this.leg === 'intercept' && st.landingDirection === RUNWAY.ident && Math.abs(st.lateralOffset) < M.captureM) { this.resumeApproach(); return; }
-      this.holdHeading(M.headings[this.leg], dt, 25);
+      const next = nextLeg(this.leg, st);
+      if (next === 'established') { this.resumeApproach(); return; }
+      if (next) { this.leg = next; this.note({ crosswind: 'left turn, crosswind', intercept: 'intercept heading' }[next] || next); }
+      this.holdHeading(legSteer(this.leg, st), dt, turnBank());
     }
 
     if (this.phase === 'rollout') {
@@ -326,11 +328,13 @@ export class Autopilot {
     this.note(`go-around: ${reason}`);
   }
 
-  /** After a take-off: the climb goes on into the circuit, as the missed approach's does. */
-  joinCircuit() {
+  /** On its way in up the valley, not going round. */
+  get arriving() { return this.phase === 'missed' && (this.leg === 'arrival' || this.leg === 'join'); }
+  /** After a take-off: the climb goes on into the circuit, as the missed approach's does. `leg`: begin with that one. */
+  joinCircuit(leg = 'climb') {
     const st = this.ac.state, inp = this.target();
-    this.phase = 'missed'; this.leg = 'climb'; this.vsCmd = st.vs; this.iPitch = clamp(inp.pitch, -0.4, 0.4);
-    this.note('joining the circuit after take-off');
+    this.phase = 'missed'; this.leg = leg; this.vsCmd = st.vs; this.iPitch = clamp(inp.pitch, -0.4, 0.4);
+    this.note(leg === 'climb' ? 'joining the circuit after take-off' : 'up the valley');
     return this;
   }
 
@@ -353,7 +357,7 @@ export class Autopilot {
     trackCmdDeg += this.iLat;
     const rwyHdg = RUNWAY.headingDeg;
     const trackErr = ((st.track / DEG - (rwyHdg + trackCmdDeg)) + 540) % 360 - 180;
-    const bankLimit = agl < 150 ? 8 : (agl < 400 ? 14 : 20);   // gentle near the ground
+    const bankLimit = agl < 150 ? 8 : (agl < 400 ? 14 : Math.abs(trackErr) > 12 && distThr > 5 * 1852 ? Math.max(20, turnBank() > 25 ? turnBank() : 0) : 20);   // gentle near the ground; the turn on to it between mountains as steep as the others
     this.rollTo(clamp(-trackErr * 1.5, -bankLimit, bankLimit), dt);
   }
 
@@ -406,9 +410,11 @@ export class Autopilot {
     // rotate at up to 3°/s towards 15°; once climbing, pitch for the go-around speed (Vref + 15),
     // as the 737's flight director does, while the thrust holds the climb rate
     const cap = (agl < 25 * FT ? 8 : 15) * DEG;
+    const was = this.gaPitch;
     if (st.vs > 500 * 0.00508) this.gaPitch += clamp((spd - (this.gaVref + 15)) * 0.4, -2, 2) * DEG * dt;
     else this.gaPitch += clamp((cap - this.gaPitch) * 0.8, 0, 3 * DEG) * dt;
-    this.gaPitch = clamp(this.gaPitch, 0, cap);
+    // (between mountains it goes on climbing while it gains the speed: never flatter than 8°)
+    this.gaPitch = clamp(this.gaPitch, legVector('climb').steep ? Math.max(0, Math.min(was, 8 * DEG, cap)) : 0, cap);
     this.pitchHold(this.gaPitch - clamp((this.gaVref - spd) * 0.8, 0, 12) * DEG, dt);
   }
 
@@ -431,7 +437,7 @@ export class Autopilot {
     if (this.phase === 'goaround') return { at, roll: 'TO/GA', pitch: 'TO/GA' };
     if (this.phase === 'missed') {
       // the climb is flown as a vertical speed that eases off into the level-off at 3000 ft
-      const err = Math.abs(MISSED.altFt * FT - st.alt);
+      const err = Math.abs(legVector(this.leg).altFt * FT - st.alt);
       return { at, roll: 'HDG SEL', pitch: err < 60 * FT ? 'ALT HOLD' : (err < 400 * FT ? 'ALT ACQ' : 'V/S') };
     }
     if (this.phase === 'approach') {
@@ -447,9 +453,9 @@ export class Autopilot {
   /** What the autoland has set on the mode control panel: speed (kt), heading and altitude (ft). */
   get mcp() {
     const st = this.ac.state;
-    const spd = this.phase === 'goaround' ? this.gaVref + 15 : this.phase === 'missed' ? MISSED.speedKts : (this.targetIas || st.vref + 5);
-    const hdg = this.phase === 'missed' ? MISSED.headings[this.leg] : RUNWAY.headingDeg;
-    return { spd: Math.round(spd), hdg, alt: MISSED.altFt };
+    const spd = this.phase === 'goaround' ? this.gaVref + 15 : this.phase === 'missed' ? legVector(this.leg).speedKts : (this.targetIas || st.vref + 5);
+    const hdg = this.phase === 'missed' ? Math.round(legSteer(this.leg, st)) % 360 || 360 : RUNWAY.headingDeg;
+    return { spd: Math.round(spd), hdg, alt: this.phase === 'missed' ? legVector(this.leg).altFt : MISSED.altFt };
   }
 
   /** The autothrottle's mode as a 737's flight mode annunciator shows it. */

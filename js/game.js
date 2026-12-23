@@ -34,7 +34,7 @@ import { Traffic, TRAFFIC } from './traffic.js';
 import { TaxiIn, evaluateTaxiIn, arrivalResult, TAXI_IN, TAXI_IN_STAND } from './taxi-in.js';
 import { Autopilot } from './autopilot.js';
 import { TAXI_CONNECTOR_INDEX, pastHoldingPoint } from './taxi-route.js';
-import { MISSED } from './nav.js';
+import { MISSED, legVector } from './nav.js';
 import { CircuitGuide } from './circuit.js';
 import { Systems } from './systems.js';
 import { FlightControls } from './flightcontrols.js';
@@ -129,7 +129,7 @@ export class Game {
     return { hdgBug: mcp ? mcp.hdg : this.ctx.circuit ? this.ctx.circuit.hdg : RUNWAY.headingDeg, hdgSel: !!fma && fma.roll === 'HDG SEL', circuit: this.inCircuit(), traffic: this.traffic ? this.traffic.airborne : null };
   }
   /** A go-around and its circuit are under way (the display's and the debrief map's sense). */
-  inCircuit() { const ap = this.demoAp; return ap ? ap.phase === 'goaround' || ap.phase === 'missed' : this.ctx.gaMode || !!this.ctx.circuit; }
+  inCircuit() { const ap = this.demoAp, k = this.ctx.circuit; return ap ? ap.phase === 'goaround' || (ap.phase === 'missed' && !ap.arriving) : this.ctx.gaMode || (!!k && !k.arrival); }
 
   on(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
   emit(type, data = {}) { for (const fn of this.listeners[type] || []) fn(data); }
@@ -224,14 +224,14 @@ export class Game {
       } else if (this.mode === 'training' && !opts.skipSchool) this.openSchool(true);
       else { this.setState('flying'); this.departurePrompt(); }
     } else if (opts.demo) {
-      this.controls.engageAutopilot({});
+      this.controls.engageAutopilot({}); this.joinArrival();
       this.setState('flying');
       this.message('AUTOLAND DEMO — [[takeover]] to take over', 'ga');
       this.log('demo', 'autoland demo started');
     } else if (this.mode === 'training' && !opts.skipSchool) {
       this.openSchool(true);
     } else {
-      this.setState('flying');
+      this.setState('flying'); this.joinArrival();
     }
     this.log('start', `${opts.mode} ${opts.scenarioId} ${opts.startId}`);
   }
@@ -350,13 +350,15 @@ export class Game {
     else if (af.refusal) { this.message(`A/P — ${af.refusal}`, '', 2.5); return; }
     // a climb goes on to the altitude it is cleared to
     else af.engage((this.departing || c.circuit || c.gaMode) && st.alt < MISSED.altFt * FT && st.vs > 1 ? MISSED.altFt : null);
+    // between mountains it is no place to go on straight ahead: it takes the vector that has been given
+    if (ALPS && af.engaged && c.circuit && !c.circuit.done) this.setAsCleared();
     this.autoflightNews();
   }
   /** What the flight is asked to do now, by the controllers or its circuit: { hdg, alt, spd (null: the flaps' own), app (the ILS) }. */
   advice() {
     const c = this.ctx, k = c.circuit && !c.circuit.done ? c.circuit : null;
-    if (k && k.leg) return { hdg: k.hdg, alt: k.altFt, spd: k.leg === 'intercept' ? null : k.speedKts, app: k.leg === 'intercept' };
-    if (k || (c.gaMode && !c.backOnFinal) || this.departing) return { hdg: RUNWAY.headingDeg, alt: MISSED.altFt, spd: null, app: false };
+    if (k && k.leg) return { hdg: k.hdg, alt: k.altFt, spd: k.closing ? null : k.speedKts, app: k.closing };
+    if (k || (c.gaMode && !c.backOnFinal) || this.departing) return { hdg: RUNWAY.headingDeg, alt: k ? k.altFt : MISSED.altFt, spd: null, app: false };
     // inbound: the runway's heading on its line, and beside it a 30° cut back to it (never parallel to it)
     const off = this.sim.state.ils.lateral, cut = Math.abs(off) < 250 ? 0 : off > 0 ? -30 : 30;
     return { hdg: (RUNWAY.headingDeg + cut + 359) % 360 + 1, alt: MISSED.altFt, spd: null, app: true };
@@ -415,6 +417,7 @@ export class Game {
     this.sim.paused = false;
     this.setState('flying');
     if (this._schoolFromStart) this.log('school', skipped ? 'skipped' : 'completed');
+    if (this._schoolFromStart) this.joinArrival();
     if (this.ctx.departure && this.ctx.departure.phase !== 'airborne') this.departurePrompt();   // the step it is waiting at
   }
 
@@ -481,6 +484,7 @@ export class Game {
     // the autoland flies the new approach from the start (it keeps count of its go-arounds)
     const ap = this.controls.autopilot;
     if (ap) this.controls.engageAutopilot(Object.assign({}, ap.opts, { goAroundsFlown: ap.goArounds || 0 }));
+    this.joinArrival();
     this.controls.autothrottle.repositioned(this.sim.state);
     if (this.gpws) this.gpws.reset();
     this.path.seg++; this.path.wait = 0;
@@ -512,12 +516,15 @@ export class Game {
     return c ? c.leg : ap && ap.phase === 'missed' ? ap.leg : null;
   }
 
+  /** The heading a controller gives for that leg. */
+  circuitHeading() { const c = this.ctx.circuit, leg = this.circuitLeg(); return c ? c.hdg : leg ? legVector(leg, this.sim.scenario, this.sim.state).hdg : null; }
+
   /** One step of the radio: what is said, and what a clearance lets the flight do. */
   radio(dt) {
     const c = this.ctx, ap = this.demoAp, st = this.sim.state, d = c.departure;
     // (a go-around is over for the controllers once the aircraft is back on a long final)
     const goingAround = c.gaMode && (ap && !ap.ground ? ap.phase === 'goaround' || ap.phase === 'missed' : !c.backOnFinal);
-    for (const e of this.atc.update(dt, { st, departure: d, takeoff: this.takeoff, leg: this.circuitLeg(), goingAround, arrival: c.arrival || null, traffic: this.traffic })) {
+    for (const e of this.atc.update(dt, { st, departure: d, takeoff: this.takeoff, leg: this.circuitLeg(), hdg: this.circuitHeading(), goingAround, arrival: c.arrival || null, traffic: this.traffic })) {
       if (e.type === 'said') { this.emit('radio', { id: e.id, who: e.who, show: e.show }); this.log('radio', `${e.who}: ${e.show}`); continue; }
       this.log('radio', `cleared: ${e.what}`);
       if (e.what === 'push' && d.phase === 'gate') this.startPushback();
@@ -560,6 +567,14 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ departure
+  /** A long approach that is not along the runway's line (in the Alps, up the valley): under vectors until the localizer. */
+  joinArrival() {
+    if (!this.sim.start.at) return;
+    const ap = this.controls.autopilot, k = new CircuitGuide(this.sim.scenario, 'arrival');
+    if (ap) ap.joinCircuit('arrival'); else this.ctx.circuit = k;
+    if (this.controls.director) this.controls.enableDirector(new Autopilot(this.sim.aircraft, { goAround: false })).joinCircuit('arrival');
+    if (!ap) { this.message(k.text(), 'ga'); this.emit('vector', { leg: 'arrival', text: k.text() }); }
+  }
   /** A departure's take-off is watched and graded (js/takeoff.js); an approach's start has none. */
   newTakeoff() {
     const start = this.sim.start, ac = this.sim.aircraft;
@@ -568,7 +583,7 @@ export class Game {
     this.systems = start.stand && this.opts.procedures === 'full' ? new Systems(ac, { cold: true }) : null;
     ac.systems = this.systems;
     if (start.ground) { const kg = TAKEOFF.weights.includes(this.opts.weightKg) ? this.opts.weightKg : TAKEOFF.weights[0]; ac.setMass(kg); ac.setFuel(TAKEOFF.fuel[kg]); }   // a departure burns its fuel
-    this.takeoff = start.ground ? new TakeoffMonitor(ac, { wet: this.sim.scenario.wet, failure: this.takeoffFailure(), systems: this.systems }) : null;
+    this.takeoff = start.ground ? new TakeoffMonitor(ac, { wet: this.sim.scenario.wet, failure: this.takeoffFailure(), systems: this.systems, endFt: ALPS && this.opts.wholeFlight ? MISSED.turnAltFt : undefined }) : null;
     // lined up, the before-take-off checks are done: the trim in the green band, the autobrake at RTO
     if (start.lineUp) { ac.input.trim = ac.state.trim = takeoffTrim(ac, start.flaps); ac.input.autobrake = ac.state.autobrake = 5; }
   }
@@ -576,6 +591,7 @@ export class Game {
   /** The practice engine failure chosen in the menu: when and which engine, or none. 'surprise' draws from the flight's seed. */
   takeoffFailure() {
     let at = TAKEOFF.failures.includes(this.opts.failure) ? this.opts.failure : 'none';
+    if (ALPS && RUNWAY.dir > 0) at = 'none';                 // (on one engine there is no way out to the west: only from 09, down the valley)
     const seed = this.seed, draw = ((seed * 9301 + 49297) % 233280) / 233280;
     if (at === 'surprise') at = draw < 1 / 3 ? 'none' : draw < 2 / 3 ? 'early' : 'v1';
     return at === 'none' ? null : { at, engine: seed % 2 };
@@ -608,7 +624,7 @@ export class Game {
     const t = this.takeoff, ac = this.sim.aircraft, st = ac.state, c = this.ctx.circuit, af = this.autoflight;
     // the autopilot's (with the landing flaps' own speed the displays show Vref + 5, as without it)
     if (af && (af.spdSel !== null || st.flapIndex < 4) && !this.departing) return { kt: af.speed, select: af.speed, text: `SPD ${af.speed}`, lo: af.speed - 10, hi: af.speed + 10 };
-    if (c && !c.done && c.leg !== 'intercept') return { kt: c.speedKts, select: c.speedKts, text: `${c.speedKts} KT`, lo: c.speedKts - 10, hi: 250 };
+    if (c && !c.done && !c.closing) return { kt: c.speedKts, select: c.speedKts, text: `${c.speedKts} KT`, lo: c.speedKts - 10, hi: 250 };
     if (!this.departing) return null;
     const V = t.speeds;
     if (st.onGround) return st.surface === 'runway' ? { kt: V.v2, select: V.v2, text: `VR ${V.vr}`, lo: 0, hi: Infinity } : null;
@@ -653,7 +669,7 @@ export class Game {
         if (this.opts.wholeFlight && this.takeoff.rec.liftoff && !this.sim.aircraft.damage.destroyed) {
           this.takeoffResult = evaluateTakeoff(this.takeoff, this.sim.aircraft);
           this.sim.aircraft.forgetTouchdown();   // (it may have settled back once on one engine: not the landing)
-          this.ctx.circuit = new CircuitGuide();
+          this.ctx.circuit = new CircuitGuide(this.sim.scenario);
           this.message(`TAKE-OFF COMPLETE: ${this.takeoffResult.score} — now the circuit and the landing`, 'ga', 5);
           this.log('takeoff', `complete: ${this.takeoffResult.score} points`); this.mark('takeoffend', `${this.takeoffResult.score}`);
           // a demo goes on with the autoland; Flight School's flight director follows the same circuit
@@ -966,20 +982,18 @@ export class Game {
       c.gaTimer += dt; c.gaMaxAgl = Math.max(c.gaMaxAgl, st.agl);
       if (c.gaTimer > 8 && st.agl > 900 * FT && inp.gearDown === false && !this._gaHint) {
         this._gaHint = true;
-        this.message(ap ? 'MISSED APPROACH — climbing to 3000 ft, then vectors for another approach. [[reposition]]: back on final'
-          : 'GO-AROUND complete — climb to 3000 ft: vectors for another approach follow. Or [[reposition]]: back on final', 'ga');
+        this.message(ap ? `MISSED APPROACH — climbing to ${MISSED.altFt} ft, then vectors for another approach. [[reposition]]: back on final`
+          : `GO-AROUND complete — climb to ${MISSED.altFt} ft: vectors for another approach follow. Or [[reposition]]: back on final`, 'ga');
       }
       // flown by the player: radar vectors round the circuit to another approach, as after a take-off
       if (!ap && !c.circuit && !c.backOnFinal && c.gaTimer > 8 && st.agl > 1000 * FT && !st.onGround) {
-        c.circuit = new CircuitGuide();
+        c.circuit = new CircuitGuide(this.sim.scenario);
         if (this.controls.director) this.controls.enableDirector(new Autopilot(this.sim.aircraft, { goAround: false })).joinCircuit();
       }
       // climbing away after a touch-and-go: that contact is not the landing to grade
       if (!st.onGround && st.agl > 50 * FT && (ac.touchdown || (ac.landingTouches && ac.landingTouches.length))) {
         ac.forgetTouchdown(); c.touchAndGo = false; c.touchdownSeen = false; c.atTouchdown = undefined; c.sixtyCalled = false;
       }
-      // In the Alps the way round for another approach leads through the mountains: the flight ends in the climb.
-      if (ALPS && !this.demoAp && st.agl > 900 * FT && c.gaTimer > 8) { this.message('Go-around: well climbed. This trial in the Alps ends here.'); if (st.agl > 1700 * FT || c.gaTimer > 45) { this.log('goaround', 'ends the flight in the Alps'); this.finish(); return; } }
       // the go-around ends if the pilot is back on a stabilised approach below 1000 ft
       if (c.gaTimer > 30 && st.agl < 1000 * FT && st.vs < 0 && inp.throttle < 0.8) { c.gaMode = false; this._gaHint = false; this.message(''); this.log('goaround', 'ended, approach resumed'); }
     }
@@ -1035,7 +1049,7 @@ export class Game {
       if (e.type !== 'starter') this.log('systems', `${e.type}${e.engine !== undefined ? ' ' + n : ''}${e.reason ? ': ' + e.reason : ''}`);
     }
     // a go-around is over once the vectors have brought the flight back to the ILS (or it descends again)
-    if (c.gaMode && ((c.circuit && c.circuit.leg === 'intercept') || (!c.circuit && c.gaTimer > 60 && st.vs < 0))) c.backOnFinal = true;
+    if (c.gaMode && ((c.circuit && c.circuit.closing) || (!c.circuit && c.gaTimer > 60 && st.vs < 0))) c.backOnFinal = true;
     this.autoflightNews();
     // the circuit after a take-off or a go-around: each vector as its leg begins, until established on the ILS
     if (c.circuit) {
