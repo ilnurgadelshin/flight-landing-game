@@ -91,7 +91,7 @@ export function buildLandscape(world) {
       float closeSurface=(1.0-smoothstep(90.0,650.0,length(vViewPosition)))*uSurfaceDetail;
       vec3 cover=corridorCover(vGroundXZ);
       float coverTotal=dot(cover,vec3(1.0)),grain=1.;
-      if(closeSurface>.001){
+      if(closeSurface>.001&&airfield*uReady<1.){       // (the turf goes over it on the airfield)
         const mat2 turned=mat2(.8,-.6,.6,.8);
         vec3 fineGrass=textureGrad(uGrass,vGroundXZ/6.0,groundDx/6.,groundDy/6.).rgb;
         vec3 rotatedGrass=textureGrad(uGrass,turned*vGroundXZ/10.7+vec2(.37,.61),turned*groundDx/10.7,turned*groundDy/10.7).rgb;
@@ -121,14 +121,16 @@ export function buildLandscape(world) {
       }
       // What the photographs do not hold far out: the ridges are forest from the foot up (taken without leaves
       // they were bare brown hills), and the fields have trees, tracks and patches. Each size of it fades
-      // before it is smaller than a pixel.
-      vec2 cell=max(abs(groundDx),abs(groundDy));float texel=max(cell.x,cell.y),wild=1.-coverTotal;
-      float ridge=smoothstep(58.,96.,vGroundY+14.*airportPatch(vGroundXZ*.0061+5.))*wild*uReady;
+      // before it is smaller than a pixel. (Noise is the dearest thing here: none of it where its result is nothing,
+      // which is below the ridges' feet, on the airfield, whose turf goes over it, and past the reach of a size.)
+      vec2 cell=max(abs(groundDx),abs(groundDy));float texel=max(cell.x,cell.y),wild=airfield*uReady<1.?1.-coverTotal:0.,ridge=0.;
+      if(vGroundY>44.&&wild*uReady>.0)ridge=smoothstep(58.,96.,vGroundY+14.*airportPatch(vGroundXZ*.0061+5.))*wild*uReady;
       if(ridge>.01){
         float fine=1.-smoothstep(3.5,15.,texel),middle=1.-smoothstep(14.,60.,texel);
-        float crowns=airportPatch(vGroundXZ*.074),lit=crowns-airportPatch((vGroundXZ+uGroundSun*5.5)*.074);
+        float crowns=.5,lit=0.,shade=0.;
+        if(fine>0.){crowns=airportPatch(vGroundXZ*.074);lit=crowns-airportPatch((vGroundXZ+uGroundSun*5.5)*.074);}
+        if(middle>0.)shade=airportPatch(vGroundXZ*.021+31.)-airportPatch((vGroundXZ+uGroundSun*19.)*.021+31.);
         float stands=airportPatch(vGroundXZ*.0173+2.7),slopes=airportPatch(vGroundXZ*.0042+8.1);
-        float folds=airportPatch(vGroundXZ*.021+31.),shade=folds-airportPatch((vGroundXZ+uGroundSun*19.)*.021+31.);
         vec3 forest=mix(vec3(.026,.046,.018),vec3(.052,.064,.021),clamp(stands*.6+slopes*.7-.2,0.,1.));
         forest*=1.+fine*(1.3*lit+.5*(crowns-.5))+middle*(.7*(stands-.5)+.8*shade);
         land=mix(land,forest,ridge*.92);
@@ -136,19 +138,22 @@ export function buildLandscape(world) {
       float distant=smoothstep(700.,2200.,length(vViewPosition))*(1.-ridge)*wild;
       if(distant>.01){
         float fine=1.-smoothstep(5.,18.,texel),middle=1.-smoothstep(20.,80.,texel);
-        float clumps=smoothstep(.70,.80,airportPatch(vGroundXZ*.041+17.))*smoothstep(.35,.62,airportPatch(vGroundXZ*.0052+4.));
-        float fields=airportPatch(floor(mat2(.82,.57,-.57,.82)*vGroundXZ/vec2(210.,140.))*7.3);
-        land*=1.+distant*middle*.20*(fields-.5);
-        land=mix(land,vec3(.050,.072,.030),clumps*distant*fine*.75);
+        if(middle>0.)land*=1.+distant*middle*.20*(airportPatch(floor(mat2(.82,.57,-.57,.82)*vGroundXZ/vec2(210.,140.))*7.3)-.5);
+        if(fine>0.){
+          float clumps=smoothstep(.70,.80,airportPatch(vGroundXZ*.041+17.));
+          if(clumps>0.)land=mix(land,vec3(.050,.072,.030),clumps*smoothstep(.35,.62,airportPatch(vGroundXZ*.0052+4.))*distant*fine*.75);
+        }
       }
       surfaceMask=max(surfaceMask,coverTotal);
       if(airfield>.001){
-        vec3 grass=textureGrad(uGrass,vGroundXZ/18.0,groundDx/18.,groundDy/18.).rgb;
         // the scan's tufts without its colour, which has more red than green
         // (two sizes across each other, and only as far as tufts are seen: one alone repeated in rows from the air)
         const mat2 across=mat2(.545,-.839,.839,.545);
-        vec3 other=textureGrad(uGrass,across*vGroundXZ/29.0+.31,across*groundDx/29.,across*groundDy/29.).rgb;
-        float tuft=clamp(dot(grass+other,vec3(.3,.6,.1))*3.9,.35,1.9),seen=1.-smoothstep(60.,620.,length(vViewPosition));
+        float tuft=1.,seen=1.-smoothstep(60.,620.,length(vViewPosition));
+        if(seen>0.){
+          vec3 grass=textureGrad(uGrass,vGroundXZ/18.0,groundDx/18.,groundDy/18.).rgb+textureGrad(uGrass,across*vGroundXZ/29.0+.31,across*groundDx/29.,across*groundDy/29.).rgb;
+          tuft=clamp(dot(grass,vec3(.3,.6,.1))*3.9,.35,1.9);
+        }
         float broad=airportPatch(vGroundXZ*.0137+3.1)+.6*airportPatch(vGroundXZ*.043+9.7);
         vec3 turf=vec3(.088,.128,.044)*mix(1.,tuft,seen*.8)*(.86+.18*broad);
         turf=mix(turf,turf*vec3(1.18,1.03,.80),smoothstep(.95,1.4,broad)*.6);
