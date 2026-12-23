@@ -13,7 +13,7 @@ def draw(im,p,v):
 if __name__=='__main__':
     c=duckdb.connect(); X,Z=grid(CX,CZ,SIZE,SIZE,PX,PX); S=mosaic(2); G=mosaic(1); can=(sample(S,X,Z)-sample(G,X,Z)).astype(np.float32); have=~np.isnan(can)
     wat=Image.new('L',(PX*2,PX*2)); n=0
-    for g,s,k in c.execute(f"SELECT g,subtype,class FROM '{D}ov_water.parquet' WHERE subtype IN ('river','water','pond','lake','reservoir','canal','human_made') AND ST_AsText(ST_GeomFromWKB(g)) LIKE '%POLYGON%'" if False else "SELECT g,subtype,class FROM 'ov_water.parquet'").fetchall():
+    for g,s,k in c.execute(f"SELECT g,subtype,class FROM '{D}ov_water.parquet'").fetchall():
         p=shapely.from_wkb(bytes(g))
         if 'Polygon' not in p.geom_type or k=='swimming_pool': continue
         p=poly(g)

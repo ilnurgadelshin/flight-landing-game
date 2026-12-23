@@ -4,7 +4,7 @@ import numpy as np; from PIL import Image; from pyproj import Transformer
 Image.MAX_IMAGE_PIXELS=None
 LAT0,LON0=47.2608227,11.3497160; TH=math.radians(80.94); D=os.environ.get('ALPS_WORK','./alps-work/').rstrip('/')+'/'; OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../assets/alps/')
 for d in ('tiles','wcs'): os.makedirs(D+d,exist_ok=True)
-LOCAL=f'+proj=tmerc +lat_0={LAT0} +lon_0={LON0} +k=1 +ellps=GRS80 +units=m'
+LOCAL=f'+proj=tmerc +lat_0={LAT0} +lon_0={LON0} +k=1 +datum=WGS84 +units=m'     # (with its datum: without one the survey, in Austria's own, lay 70 m off)
 to_ll=Transformer.from_crs(LOCAL,'EPSG:4326',always_xy=True); from_ll=Transformer.from_crs('EPSG:4326',LOCAL,always_xy=True); to_gk=Transformer.from_crs(LOCAL,'EPSG:31254',always_xy=True)
 def en(x,z): return x*math.sin(TH)+z*math.cos(TH), x*math.cos(TH)-z*math.sin(TH)
 def game(lon,lat):
