@@ -504,7 +504,7 @@ export class UI {
   }
 
   /** The departure's next step as a button (js/game.js departureStep), or none. */
-  setStep(label) { const e = $('btn-step'); e.textContent = label ? `▶ ${label}` : ''; e.classList.toggle('hidden', !label); }
+  setStep(label) { const e = $('btn-step'); e.textContent = label ? `▸ ${label}` : ''; e.classList.toggle('hidden', !label); }
   /** What is being said on the radio: who, and the words ('' to clear). */
   setRadio(who, text = '', kind = '') {
     const e = $('radio'); e.classList.toggle('hidden', !who); document.body.classList.toggle('on-air', !!who);

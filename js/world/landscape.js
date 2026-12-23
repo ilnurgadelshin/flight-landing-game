@@ -38,12 +38,17 @@ export function buildLandscape(world) {
     base.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGroundXZ; varying float vGroundY;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundXZ = position.xz; vGroundY = position.y;');
-    // The land gives way to all that lies on it: 0.03 % of the distance further off, in depth alone (40 cm at a
-    // mile, 3 mm close by). From a mile away at a low angle grass showed through the apron, 6 cm above it.
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundXZ = position.xz; vGroundY = position.y;')
+      .replace('#include <logdepthbuf_vertex>', `#include <logdepthbuf_vertex>
+        #ifndef USE_LOGARITHMIC_DEPTH_BUFFER
+          vec4 further = projectionMatrix * vec4(mvPosition.xyz * 1.003, 1.0); gl_Position.z = further.z / further.w * gl_Position.w;
+        #endif`);
+    // The land gives way to all that lies on it: 0.3 % of the distance further off, in depth alone (as much as
+    // 25 cm of height at a mile on an approach, a centimetre from a taxiing flight deck). On final a pixel spans
+    // over 100 m of ground, and a chip rounds within it: grass showed through the runway, 7 cm above it.
     shader.fragmentShader = shader.fragmentShader.replace('#include <logdepthbuf_fragment>', `#include <logdepthbuf_fragment>
       #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
-        gl_FragDepth += 2.7e-5;
+        gl_FragDepth += 2.7e-4;
       #endif`).replace('#include <common>', `#include <common>
       varying vec2 vGroundXZ; varying float vGroundY; uniform vec2 uGroundSun;
       uniform sampler2D uRegion, uApproach, uAirport, uFinal, uGrass;

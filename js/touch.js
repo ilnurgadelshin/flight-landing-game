@@ -42,7 +42,7 @@ const MARKUP = `
       <div class="trev">REV</div>
     </div>
   </div>
-  <div id="t-rudder"><span>◀ RUDDER ▶</span><div class="tknob"></div></div>
+  <div id="t-rudder"><span>◂ RUDDER ▸</span><div class="tknob"></div></div>
   <div id="t-stick-zone"><div class="tbase"><div class="tknob"></div></div><span class="tlabel">STICK</span></div>
   <div id="t-sys">
     <div id="t-view" class="tbtn" role="button"><b>VIEW</b><small id="t-view-mode">COCKPIT</small></div>
@@ -283,7 +283,7 @@ export class TouchControls {
     this.cls(this.el.reposition, 'reposition', ctx.gaMode ? '' : 'hidden');
     this.cls(this.el.brake, 'brakeBtn', st.onGround ? (this.input.touch.brake ? 'down' : '') : 'hidden');
     // taxiing out or in the strip is the tiller (and, with BRAKE held, the toe brakes)
-    this.text(this.el.rudder.firstElementChild, 'rudderLabel', ctx.tiller ? '◀ TILLER ▶' : '◀ RUDDER ▶');
+    this.text(this.el.rudder.firstElementChild, 'rudderLabel', ctx.tiller ? '◂ TILLER ▸' : '◂ RUDDER ▸');
     // thrust lever
     const pct = Math.round(inp.throttle * 100);
     // in REV the handle reads REV while held (max reverse) and IDLE once let go (reverse idle)
