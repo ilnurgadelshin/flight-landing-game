@@ -288,17 +288,17 @@ export function makeMacroTexture() {
 }
 
 /** Soft cumulus puff sprite. */
-export function makeCloudTexture() {
-  const S = 256;
-  const c = canvas(S, S); const g = c.getContext('2d');
-  const rng = makeRng(5);
-  g.clearRect(0, 0, S, S);
-  for (let i = 0; i < 26; i++) {
-    const x = S * 0.5 + (rng() - 0.5) * S * 0.55, y = S * 0.55 + (rng() - 0.5) * S * 0.35, r = S * (0.12 + rng() * 0.16);
-    const gg = g.createRadialGradient(x, y, 0, x, y, r);
-    gg.addColorStop(0, 'rgba(255,255,255,0.55)'); gg.addColorStop(0.6, 'rgba(255,255,255,0.25)'); gg.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gg; g.fillRect(x - r, y - r, r * 2, r * 2);
+/** A fair-weather cloud for the simpler graphics: a heap of puffs, sunlit above, grey at its flat base. */
+export function makeCloudTexture(seed = 5) {
+  const S = 256, c = canvas(S, S), g = c.getContext('2d'), rng = makeRng(seed), base = S * 0.62, puffs = [];
+  for (let i = 0; i < 46; i++) { const u = (rng() + rng()) / 2 - 0.5, room = 1 - Math.abs(u) * 1.75; puffs.push([S / 2 + u * S * 0.72, base - rng() * room * S * 0.27, S * (0.05 + rng() * 0.075) * (0.55 + 0.6 * room)]); }
+  // from the back (high) to the front (low): each lit from above
+  for (const [x, y, r] of puffs.sort((a, b) => a[1] - b[1])) {
+    const shade = Math.max(0, Math.min(1, (base - y) / (S * 0.2))), t = Math.round(176 + 79 * shade), f = g.createRadialGradient(x - r * 0.2, y - r * 0.45, r * 0.1, x, y, r);
+    f.addColorStop(0, `rgba(${Math.min(255, t + 26)},${Math.min(255, t + 26)},${Math.min(255, t + 28)},.85)`); f.addColorStop(0.6, `rgba(${t},${t + 2},${Math.min(255, t + 7)},.55)`); f.addColorStop(1, `rgba(${t - 18},${t - 14},${t - 6},0)`); g.fillStyle = f; g.fillRect(x - r, y - r, 2 * r, 2 * r);
   }
+  // the base: flat, and thin at the ends
+  g.globalCompositeOperation = 'destination-out'; const cut = g.createLinearGradient(0, base + S * 0.015, 0, base + S * 0.085); cut.addColorStop(0, 'rgba(0,0,0,0)'); cut.addColorStop(1, 'rgba(0,0,0,1)'); g.fillStyle = cut; g.fillRect(0, base, S, S);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
 }
 

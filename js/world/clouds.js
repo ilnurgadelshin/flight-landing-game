@@ -82,9 +82,9 @@ const fragmentShader = /* glsl */`
         // the existing three shadow samples and a soft scattered-light floor.
         float shadow = density(p+sunRay*.035)*.28 + density(p+sunRay*.10)*.42 + density(p+sunRay*.22)*.30;
         float sun = exp(-shadow*3.8);
-        float alpha = 1.0-exp(-d*stepSize*50.0);
+        float alpha = 1.0-exp(-d*stepSize*30.0);       // (softer edges: a thin rim is seen through)
         vec3 col = mix(uShade, uLit*(.95+.25*forward), sun);
-        col *= mix(.78,1.0,smoothstep(-.28,.22,p.y));
+        col *= mix(.60,1.0,smoothstep(-.30,.16,p.y));       // the flat base in its own shade
         light += trans*alpha*col; trans *= 1.0-alpha;
         if (trans < 0.025) break;
       }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeStill } from './static-batch.js';
+import { floodlit } from './floodlight.js';
 
 export async function loadParkedAircraft(world) {
   const loader=new GLTFLoader();
@@ -14,18 +15,28 @@ export async function loadParkedAircraft(world) {
     const b=new THREE.Box3().setFromObject(scene),c=b.getCenter(new THREE.Vector3());
     scene.position.sub(new THREE.Vector3(c.x,b.min.y,c.z));scene.position.y+=1.35;
     if(size.x>size.z)centered.rotation.y=Math.PI/2;
-    centered.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.material.roughness=.48;o.material.metalness=.12;}});
+    centered.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.material.roughness=.48;o.material.metalness=.12;floodlit(o.material);}});
     models[i]=centered;
   });
   const tyre=new THREE.MeshStandardMaterial({color:0x15191a,roughness:.9});
-  const strut=new THREE.MeshStandardMaterial({color:0x929d9f,metalness:.7,roughness:.36});
+  const strut=new THREE.MeshStandardMaterial({color:0xb4babb,metalness:.35,roughness:.5});
+  const bright=new THREE.MeshStandardMaterial({color:0xd5dadb,metalness:.75,roughness:.28}),skin=new THREE.MeshStandardMaterial({color:0xdfe3e4,roughness:.5});
+  for(const m of [tyre,strut,bright,skin])floodlit(m);
   // An airliner on its wheels, the nose along -z. The air-traffic models omit the undercarriage:
   // add tyres/struts at real ground contact.
   // (one mesh of struts and one of tyres, shared by all of them)
   const wheels=new THREE.Group();{
-    for(const [x,z] of [[-3.5,2],[3.5,2],[0,-13]]){
-      const leg=new THREE.Mesh(new THREE.CylinderGeometry(.10,.10,1.4,6),strut);leg.position.set(x,1.1,z);wheels.add(leg);
-      for(const dx of [-.22,.22]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.44,.44,.28,12),tyre);wheel.rotation.z=Math.PI/2;wheel.position.set(x+dx,.44,z);wheels.add(wheel);}
+    const part=(g,m,x,y,z,rx=0,rz=0)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.rotation.set(rx,0,rz);wheels.add(o);};
+    for(const [x,z,r] of [[-2.86,2,.54],[2.86,2,.54],[0,-13,.36]]){
+      const main=x!==0,side=Math.sign(x);
+      // the leg: its cylinder, the bright piston in it, the scissor links behind, a brace, and the axle
+      part(new THREE.CylinderGeometry(main?.17:.12,main?.17:.12,1.2,10),strut,x,1.75,z);part(new THREE.CylinderGeometry(main?.10:.075,main?.10:.075,1.1,10),bright,x,.95,z);
+      part(new THREE.BoxGeometry(.09,.55,.07),strut,x,.98,z+.2,.55);part(new THREE.BoxGeometry(.09,.5,.07),strut,x,.72,z+.2,-.55);
+      if(main)part(new THREE.CylinderGeometry(.06,.06,1.7,8),strut,x-side*.62,1.75,z,0,side*-.85);else part(new THREE.CylinderGeometry(.05,.05,1.5,8),strut,0,1.6,z+.55,-.8);
+      part(new THREE.CylinderGeometry(.07,.07,main?1.1:.7,8),strut,x,r,z,0,Math.PI/2);
+      for(const s of [-1,1]){const at=x+s*(main?.43:.2);part(new THREE.CylinderGeometry(r,r,main?.38:.2,20),tyre,at,r,z,0,Math.PI/2);part(new THREE.CylinderGeometry(r*.52,r*.52,main?.40:.22,14),bright,at,r,z,0,Math.PI/2);part(new THREE.CylinderGeometry(r*.2,r*.2,main?.44:.26,8),tyre,at,r,z,0,Math.PI/2);}
+      // doors: one on the outside of each main leg, a pair before the nose gear
+      if(main)part(new THREE.BoxGeometry(.05,1.15,.95),skin,x+side*.36,1.72,z,0,side*.06);else for(const s of [-1,1])part(new THREE.BoxGeometry(.04,.72,1.5),skin,s*.42,1.62,z-.75,0,s*.12);
     }
     mergeStill(wheels,[...wheels.children],'Wheels');
   }

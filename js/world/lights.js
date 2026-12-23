@@ -4,6 +4,7 @@
 // lights cost one draw call. Light colour/intensity is updated per frame for
 // the flashing elements and the PAPI (computed from the pilot's eye position).
 import * as THREE from 'three';
+import { MASTS, MAST_Z, MAST_HEIGHT } from './floodlight.js';
 import { RUNWAY, DEG } from '../config.js';
 import {CLOUD_LAYER_GLSL} from './cloud-layer.js';
 
@@ -168,7 +169,7 @@ export class AirfieldLights {
     }
     // ---- apron floodlights and the tower beacon
     // warm apron floodlights: bright up close, not a solid white block from miles away
-    for (let x = -600; x <= 600; x += 200) this.add(x, 18, 400, [1, 0.86, 0.62], 1.8);
+    for (const x of MASTS) this.add(x, MAST_HEIGHT + 0.1, MAST_Z - 0.6, [1, 0.86, 0.62], 1.8);
     this.beacon = this.add(-250, 62, 330, 'white', 4.0, 'beacon');
     // ---- obstruction lights (red) on the tower and buildings
     this.add(-250, 66, 330, 'red', 1.5, 'obst');

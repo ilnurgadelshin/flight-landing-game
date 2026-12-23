@@ -3,6 +3,8 @@
 // nose once it has disconnected, and stand 4's jet bridge, which pulls back for the pushback and
 // comes out again once the engines have stopped.
 import * as THREE from 'three';
+import { BRIDGE } from './ramp.js';
+import { floodlitAll } from './floodlight.js';
 import { taxiRoute } from '../taxi-route.js';
 
 const NOSE = 16.5;           // m ahead of the centre of gravity: where the tug stands at the towbar
@@ -58,7 +60,7 @@ export function addTaxiGuidance(world) {
   for (const x of [-1.05, 1.05]) box(0.28, 0.16, 0.06, new THREE.MeshBasicMaterial({ color: 0xfff4d6 }), x, 0.98, -3.22);   // headlights
   box(0.14, 0.14, 3.6, steel, 0, 0.5, 5.0); box(0.5, 0.2, 0.3, steel, 0, 0.5, 3.3);   // the towbar and its hitch
   const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffa000 })); beacon.position.set(-0.72, 2.42, -1.5); tug.add(beacon);
-  tug.visible = false; group.add(tug);
+  tug.visible = false; group.add(tug); floodlitAll(tug);
   world.scene.add(group);
 
   let leaving = -1, bridge = 1;
@@ -70,7 +72,7 @@ export function addTaxiGuidance(world) {
       const route = Array.isArray(s.route) ? s.route : out;
       if (s.route && route !== drawn) { line.geometry.dispose(); line.geometry = ribbon(route); drawn = route; }
       // the bridge's head moves its 2 m in about 5 s
-      if (world.jetBridge) { bridge += Math.max(-s.dt * 0.2, Math.min(s.dt * 0.2, (s.bridge ? 1 : 0) - bridge)); world.jetBridge.position.x = -2 * (1 - bridge); }
+      if (world.jetBridge) { bridge += Math.max(-s.dt * 0.2, Math.min(s.dt * 0.2, (s.bridge ? 1 : 0) - bridge)); world.jetBridge.position.x = BRIDGE.back * (1 - bridge); }
       const fx = Math.sin(s.heading), fz = -Math.cos(s.heading), rx = -fz, rz = fx;
       if (s.towed) { leaving = -1; tug.visible = true; tug.position.set(s.x + fx * (NOSE + 6), 0, s.z + fz * (NOSE + 6)); tug.rotation.y = -s.heading + Math.PI; }
       else if (s.pushed && leaving < 0 && tug.visible) { leaving = 0; tug.userData.from = { x: tug.position.x, z: tug.position.z, fx, fz, rx, rz, heading: s.heading }; }

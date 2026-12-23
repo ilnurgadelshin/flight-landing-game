@@ -109,10 +109,10 @@ export class Windshield {
   this.time=0;this.phase=0;this.wet=0;this.size=new THREE.Vector2();this.copyCount=0;
   this.frustum=new THREE.Frustum();this.projection=new THREE.Matrix4();
   this.uniforms={uTime:{value:0},uWet:{value:0},uSpeed:{value:0},uDay:{value:1},uPhase:{value:0},uResolution:{value:new THREE.Vector2(1,1)},uDpr:{value:1},uOutside:{value:null}};
-  const reflection=new THREE.MeshPhysicalMaterial({color:0xd9e4df,metalness:0,roughness:.12,transparent:true,opacity:.055,envMapIntensity:.45,side:THREE.DoubleSide,depthWrite:false});
+  const reflection=new THREE.MeshPhysicalMaterial({color:0xd9e4df,metalness:0,roughness:.12,transparent:true,opacity:.085,envMapIntensity:.7,side:THREE.DoubleSide,depthWrite:false});
   reflection.name='Windshield faint cabin reflection';reflection.forceSinglePass=true;
   reflection.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-    diffuseColor.a*=.3+.7*pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+    diffuseColor.a*=.22+.95*pow(1.-abs(dot(normal,normalize(vViewPosition))),2.4);
     #include <opaque_fragment>`);};
   this.rainMeshes=[];this.blades=[];
   for(let i=0;i<6;i++){

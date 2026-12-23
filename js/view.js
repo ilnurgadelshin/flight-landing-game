@@ -53,8 +53,8 @@ export class GameView {
     this.eye = new THREE.Vector3();             // the pilot's eye, world space
     this.schoolLook = 0;                        // Flight School tilts the view down to the panel (0..1)
     this.raining = false;
-    game.on('start', ({ scenario, night }) => {
-      world.applyScenario(scenario, night);
+    game.on('start', ({ scenario, night, dusk }) => {
+      world.applyScenario(scenario, night, dusk);
       cockpit.setNight(night || scenario.timeOfDay !== 'day');
       this.raining = scenario.rain > 0;
       cockpit.windshield?.reset();
@@ -189,6 +189,11 @@ export class GameView {
     if (tr.t < 0 || st.time < tr.t) { tr.ias = st.ias; tr.t = st.time; tr.rate = 0; }
     else if (st.time - tr.t > 0.05) { const r = (st.ias - tr.ias) / (st.time - tr.t), k = Math.min(1, (st.time - tr.t) / 0.6); tr.rate += (r - tr.rate) * k; tr.ias = st.ias; tr.t = st.time; }
     this.world.traffic?.update(frameDt, g.traffic && g.state !== 'menu' ? g.traffic.list : null, this.eye, this.world.camera.fov, { time: g.time, behind: g.sim.behind });
+    const own = g.state === 'menu' ? null : { x: st.x, z: st.z, height: Math.max(0, st.agl), heading: st.heading };
+    this.world.traffic?.ownShadow(own);
+    // the landing lights: with the systems by their switch, otherwise from the first engine on
+    const dark = Math.exp(-10 * this.world.daylight), lit = g.systems ? g.systems.sw.landingLights : !st.engineRunning || st.engineRunning.some((e) => e);
+    this.world.lightPool?.update(own, this.world.composer && lit ? dark : 0);
     this.world.update(frameDt, st, this.eye);
     // keep the camera's matrices current even on frames that are not drawn (the Flight School
     // highlights project flight-deck parts onto the screen)

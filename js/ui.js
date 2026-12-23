@@ -209,7 +209,7 @@ export class UI {
       startId: this.selection.start,
       runway: this.runway,
       invertPitch: $('opt-invert').checked,
-      night: $('opt-night').checked,
+      night: $('opt-night').checked, dusk: $('opt-dusk').checked,
       weightKg: parseInt($('opt-weight').value, 10),
       failure: $('opt-failure').value,
       wholeFlight: after !== 'takeoff',
@@ -235,6 +235,8 @@ export class UI {
     $('chart-canvas').addEventListener('click', () => $('chart').classList.toggle('zoom'));
     $('btn-again').addEventListener('click', () => this.onAgain && this.onAgain());
     $('btn-replay').addEventListener('click', () => this.onReplay && this.onReplay());
+    // one or the other
+    for (const [id, other] of [['opt-night', 'opt-dusk'], ['opt-dusk', 'opt-night']]) $(id).addEventListener('change', () => { if ($(id).checked) $(other).checked = false; this.onLight?.(this.getOptions()); });
     $('btn-step').addEventListener('click', (e) => { e.target.blur(); if (this.onStep) this.onStep(); });
     $('btn-panel').addEventListener('click', (e) => { e.target.blur(); if (this.onPanel) this.onPanel(true); });
     $('sys-close').addEventListener('click', () => this.onPanel && this.onPanel(false));
@@ -250,8 +252,9 @@ export class UI {
 
   show(name, on = true) { const e = this.el[name]; if (e) e.classList.toggle('hidden', !on); }
   showMenu() { this.show('menu', true); this.show('hud', false); this.show('results', false); this.show('pause', false); this.show('school', false); }
-  hideLoading(msg) { if (msg) $('loading-msg').textContent = msg; else this.show('loading', false); }
-  showLoading(msg) { $('loading-msg').textContent = msg; this.show('loading', true); }
+  hideLoading(msg) { if (msg) $('loading-msg').textContent = msg; else { this.show('loading', false); document.body.classList.remove('waiting'); } }
+  /** @param msg a percentage in it fills the bar */
+  showLoading(msg) { $('loading-msg').textContent = msg; const p = /(\d+) ?%/.exec(msg); $('loading').style.setProperty('--done', p ? `${p[1]}%` : '0%'); this.show('loading', true); document.body.classList.add('waiting'); }
 
   // ---- HUD ------------------------------------------------------------------
   updateHUD(st, extra = {}) {

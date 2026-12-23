@@ -100,7 +100,10 @@ button.primary:hover { filter: brightness(1.1); }
 /* the next step of a departure from the gate: one button for pushback, engine start, parking brake */
 #btn-step { pointer-events: auto; margin-top: 6px; padding: 9px 20px; border-radius: 10px; border: 1px solid rgba(126,238,255,0.7); background: rgba(8,40,58,0.82); color: #dff8ff; font: 700 15px/1 inherit; letter-spacing: 2px; cursor: pointer; }
 #btn-step:hover, #btn-step:active { background: rgba(20,80,110,0.9); }
-body.touch #btn-step { font-size: 14px; padding: 11px 18px; }
+/* on a phone under the head-up scales, in the middle: beside the message it covered the speed and the altitude */
+body.touch #btn-step { position: fixed; z-index: 4; left: 50%; top: 51%; transform: translateX(-50%); margin: 0; max-width: 34vw; font-size: 14px; line-height: 1.25; padding: 11px 18px; }
+body.touch.view-hud #btn-step { top: 70%; }
+@media (max-width: 830px) { body.touch #btn-step { left: 52%; max-width: 27vw; padding: 9px 10px; font-size: 13px; letter-spacing: 1px; } }
 #checklist { position: absolute; top: 12px; right: 14px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 6px 10px; font-family: "Consolas", "Menlo", monospace; font-size: 12px; line-height: 1.5; text-align: left; }
 #checklist .done { color: #6f6; } #checklist .todo { color: #fc6; }
 #instructor { background: rgba(0, 40, 70, 0.75); border: 1px solid rgba(63,208,255,0.5); color: #dff6ff; padding: 8px 14px; border-radius: 8px; font-size: 14px; max-width: 640px; text-align: center; }
@@ -563,3 +566,38 @@ h2 .h2-opt { text-transform: none; letter-spacing: 0; font-size: 13px; display: 
 /* the frame rate and what it is made of (?stats, js/platform.js FrameStats) */
 #frame-stats { position: fixed; left: 50%; bottom: calc(var(--sab) + 2px); transform: translateX(-50%); z-index: 50; padding: 3px 9px; border-radius: 6px; background: rgba(0,0,0,0.72); color: #9dffb0; font: 11px/1.4 "DejaVu Sans Mono", Menlo, Consolas, monospace; white-space: nowrap; pointer-events: none; }
 #frame-stats:empty { display: none; }
+/* runway, sunset and night in one row beside the heading on a phone too */
+body.touch .h2-opts { gap: 9px; } body.touch .h2-opt { gap: 4px; letter-spacing: 0; } body.touch .h2-opt select { max-width: 96px; padding-left: 5px; padding-right: 16px; } body.touch .h2-opt input[type="checkbox"] { margin: 0 1px; }
+
+/* ---------------------------------------------------------------- a calmer face (docs/VISUAL-PLAN.md, 17 and 18)
+   Readouts in the system's own type on quiet plates instead of green boxes, buttons without hard outlines,
+   and the airport behind the menu instead of a black screen. */
+:root { --mint: #d3f6e0; --plate: rgba(9, 14, 20, 0.40); --edge: rgba(255, 255, 255, 0.13); --type: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+#hgs { color: var(--mint); font-family: var(--type); font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0,0,0,0.75), 0 0 6px rgba(0,0,0,0.35); }
+#hgs .good { color: var(--mint); } #hgs .warn { color: #ffcf73; } #hgs .bad { color: #ff8078; }
+.g-col { font-weight: 500; letter-spacing: 0.1px; }
+.g-box { border: 0; border-radius: calc(7px * var(--k)); background: var(--plate); box-shadow: none; font-weight: 600; letter-spacing: 0.2px; padding: 1px 8px; }
+.g-scale i { border: 1px solid rgba(211, 246, 224, 0.75); box-shadow: 0 0 2px rgba(0,0,0,0.5); } .g-scale em { background: var(--mint); box-shadow: 0 0 2px rgba(0,0,0,0.5); }
+.g-ac { border-bottom-color: var(--mint); }
+#mode-msg { font-weight: 600; letter-spacing: 1.4px; } #mode-msg.ga { color: #b8ecff; }
+.tbtn { background: rgba(12, 18, 26, 0.42); border: 1px solid var(--edge); border-radius: calc(13px * var(--k)); }
+.tbtn b { font-weight: 600; } .tbtn small { color: #c3cfda; letter-spacing: 0.3px; }
+#touch .tbtn b, #touch .tbtn small { text-shadow: 0 1px 3px rgba(0,0,0,0.55); }
+#touch .tbtn.good b, #touch .tbtn.on b { color: #a6f0c6; } #touch .tbtn.on { background: rgba(20, 74, 50, 0.66); border-color: rgba(120, 220, 165, 0.45); } #touch .tbtn.on small { color: #d6eee0; }
+#touch .tbtn.down { background: rgba(255, 176, 32, 0.28); border-color: rgba(255, 190, 90, 0.6); }
+#btn-step { border-color: rgba(160, 230, 255, 0.35); background: rgba(10, 42, 60, 0.74); font-weight: 600; letter-spacing: 1px; border-radius: 13px; }
+#hud-bottom { background: linear-gradient(rgba(10,15,20,0.42), rgba(10,15,20,0.64)); border-color: rgba(255,255,255,0.07); border-radius: 14px; font-family: var(--type); }
+.hud-cell { border-right-color: rgba(255,255,255,0.05); } .hud-cell .good { color: #a9e6c2 !important; } .hud-cell .lbl { letter-spacing: 0.9px; }
+/* the menu: the airport shows through and around it */
+#menu { background: linear-gradient(rgba(5,9,14,0.18), rgba(5,9,14,0.46)); animation: come-in 0.9s ease-out; }
+#menu > .panel { background: rgba(9, 14, 21, 0.74); border-color: rgba(255,255,255,0.09); }
+body.touch .panel { backdrop-filter: none; } body.touch #menu > .panel { background: rgba(9, 14, 21, 0.66); }     /* (a blur over a moving picture costs a phone more than the picture) */
+#menu .choice { background: rgba(255,255,255,0.07); border-color: rgba(255,255,255,0.11); } #menu .choice.selected { background: rgba(255,176,32,0.15); border-color: var(--accent); }
+@keyframes come-in { from { opacity: 0; } to { opacity: 1; } }
+/* loading: a line at the foot of the picture, not a box in front of it */
+#loading { align-items: flex-end; background: none; padding-bottom: calc(var(--sab) + 26px); }
+#loading > .panel { position: relative; margin: 0 auto; width: min(420px, 80vw); padding: 12px 20px 16px; background: rgba(9,14,21,0.62); border: 0; border-radius: 14px; box-shadow: none; overflow: hidden; }
+#loading h2 { display: none; } #loading p { margin: 0; font-size: 14px; color: #dbe5ee; }
+#loading > .panel::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: max(var(--done, 0%), 6%); background: var(--accent); border-radius: 0 3px 3px 0; transition: width 0.4s ease; }
+body.waiting #menu { opacity: 0; pointer-events: none; transition: opacity 0.4s; animation: none; }
+@media (prefers-reduced-motion: reduce) { #menu { animation: none; } }

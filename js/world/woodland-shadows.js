@@ -102,7 +102,7 @@ export async function addWoodlandShadows(world,patches,atlas,texture,checkpoint=
   const stats={trees:[...patches.values()].reduce((n,p)=>n+p.length,0),triangles:0,bytes:0,buildMs:0,builds:0};
   function visible(){
     group.visible=!world.night&&!world.hasDeck&&world.baseOvercast<=.5;
-    material.opacity=world.scenario?.timeOfDay==='dusk'?.14:.18;
+    material.opacity=world.tod==='dusk'?.14:.18;
     return group.visible;
   }
   function* build(){
