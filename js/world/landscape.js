@@ -39,7 +39,12 @@ export function buildLandscape(world) {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGroundXZ; varying float vGroundY;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundXZ = position.xz; vGroundY = position.y;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+    // The land gives way to all that lies on it: 0.03 % of the distance further off, in depth alone (40 cm at a
+    // mile, 3 mm close by). From a mile away at a low angle grass showed through the apron, 6 cm above it.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <logdepthbuf_fragment>', `#include <logdepthbuf_fragment>
+      #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
+        gl_FragDepth += 2.7e-5;
+      #endif`).replace('#include <common>', `#include <common>
       varying vec2 vGroundXZ; varying float vGroundY; uniform vec2 uGroundSun;
       uniform sampler2D uRegion, uApproach, uAirport, uFinal, uGrass;
       uniform float uReady, uWet, uAlbedo, uSurfaceDetail;

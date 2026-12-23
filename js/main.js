@@ -23,6 +23,7 @@ import { Haptics } from './haptics.js';
 import { GamepadInput, PAD } from './gamepad.js';
 import { setTilt, getScheme, setPad, controlsHtml } from './controls.js';
 import { Replay } from './replay.js';
+import { Opening } from './opening.js';
 import { Logbook } from './logbook.js';
 import { selectGraphicsQuality } from './graphics-quality.js';
 import { recorded } from './atc.js';
@@ -62,7 +63,7 @@ async function boot() {
   const view = new GameView({ game, world, cockpit, look: input.look, hud: new HeadUpDisplay(document.getElementById('hud-canvas')),
     compactCockpit: () => getScheme() === 'touch' && innerHeight <= 600 && innerWidth / innerHeight >= 1.35,
     outsideFirst: () => getScheme() !== 'touch' });
-  const replay = new Replay({ game, world, view, audio });
+  const replay = new Replay({ game, world, view, audio }), opening = new Opening({ world, game });
   const presentation = new Presentation({ game, view, world, ui, audio, gpws, haptics, touch, input, logbook: new Logbook() });
   input.onAction((name, arg) => presentation.onAction(name, arg));
   const platform = new Platform({ game, input, world });
@@ -188,6 +189,8 @@ async function boot() {
   // the ground photographs of the approach to the runway in use: the first set comes with the scenery
   ui.onRunway = (runway) => { world.wantedRunway = runway; if (game.state === 'menu') world.groundDetail?.prefetch(runway); };
   ui.onRunway(ui.runway);
+  // the light chosen in the menu, on the airport behind it
+  ui.onLight = ({ scenarioId, night, dusk }) => { if (game.state === 'menu') world.applyScenario(SCENARIOS[scenarioId] || SCENARIOS.clear, night, dusk); };
   ui.onStart = (opts) => { armAudio(); platform.enterFullscreen(); tiltFromTap(); afterScenery(() => game.start(opts)); };
   ui.onDemo = (opts) => { armAudio(); platform.enterFullscreen(); tiltFromTap(); afterScenery(() => game.start(Object.assign({}, opts, { demo: true }))); };
   ui.onResume = () => game.togglePause();
@@ -222,7 +225,8 @@ async function boot() {
     if (whole && world.pixelRatio !== sharpness) { sharpness = world.pixelRatio; whole.forget(); }
     // touch devices draw a still screen (menu, pause, results) at ~15 fps to spare the battery
     const still = touchFirst && (game.state === 'menu' || game.state === 'paused' || game.state === 'finished');
-    const draw = !still || now - lastDraw > 66;
+    // (the opening behind the menu: 24 a second for its first minute)
+    const draw = !still || now - lastDraw > (game.state === 'menu' && opening.time < 60 && !opening.still ? 40 : 66), since = (now - lastDraw) / 1000;
     if (draw) lastDraw = now;
     if (quiet) pacer.idle(dt * 1000);      // (nothing was drawn since the last frame: this is the browser's own pace)
     quiet = !draw;
@@ -240,7 +244,7 @@ async function boot() {
       if (draw && drawing) view.draw();
       if (game.state === 'school') ui.updateSchoolHighlight();
     } else if (draw && drawing) {
-      view.draw();
+      opening.draw(Math.min(since, 0.1));
     }
     stats.frameMs = performance.now() - t0;
     if (whole && draw && drawing && game.state === 'flying') whole.check(t0, stats.fps < 45);
@@ -269,7 +273,7 @@ async function boot() {
     audioLog: () => audio.log,
     result: () => game.result,
     press: (code) => input.press(code), release: (code) => input.release(code),
-    replay, pacer,
+    replay, pacer, opening,
     setDrawing: (on) => { drawing = !!on; },
     drawNow: () => view.draw(),
     errors: [],

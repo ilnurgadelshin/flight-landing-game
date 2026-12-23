@@ -719,9 +719,10 @@ export class World {
    */
   update(dt, state, eye) {
     this.time += dt;
-    this.groundDetail?.update(this.detailFocus(eye));
+    // (the opening behind the menu leaves the tiles of the first approach where they are: js/opening.js)
+    if(!this.opening)this.groundDetail?.update(this.detailFocus(eye));
     this.groundCover?.update(eye);
-    if(this.quality==='high')this.requestNearTrees?.(eye);
+    if(this.quality==='high'&&!this.opening)this.requestNearTrees?.(eye);
     this.nearWoodland?.update(dt,eye);
     // Ordinary haze stays separate from cloud extinction along each viewing ray.
     const alt = eye.y,vis = this.visibility;

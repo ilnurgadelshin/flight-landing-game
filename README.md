@@ -934,6 +934,9 @@ The visual assets are bundled locally and need no map service, account or API ke
   site assets fail to load.
   Two imagery-checked valley roads use public-domain Census centerlines, terrain-following
   pavement and roadside markers. Woodland crowns leave clearance around buildings and roads.
+- **The opening** (`js/opening.js`): behind the menu, and while a flight's scenery loads, the camera flies round the
+  airport in the light chosen in the menu (24 frames a second on a phone for the first minute, then 15; a still picture
+  for someone who asks the system for less motion). It leaves the world as it found it.
 - **The country**: the ridges are forest from the foot up (`js/world/landscape.js`; the photographs were taken without
   leaves), distant fields keep trees and patches where the photographs blur, each size fading before it is smaller than
   a pixel; the villages' houses stand among garden trees (`js/world/west-woods.js`); cars drive the roads with their

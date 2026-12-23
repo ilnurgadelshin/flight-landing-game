@@ -18,7 +18,7 @@ the tint of the trees differ.*
 | 2. Night and sunset | Lights on houses, roads and towns; a sunset to choose | 1 to 2 hours | done |
 | 3. An airport that is in use | Gate and terminal, vehicles, ground crew, airliners | 2 to 3 hours | done |
 | 4. The land and the sky | Woods, runway 09's villages, cars, clouds, sharper ground | 2 to 3 hours | done |
-| 5. The frame around it | The flight deck's light, readouts, an opening | 1 to 2 hours | not started |
+| 5. The frame around it | The flight deck's light, readouts, an opening | 1 to 2 hours | done |
 
 The times are guesses for Claude's own work, 8 to 13 hours in all, without the player's checks in between.
 Each milestone is looked at on the player's device before the next one starts.
