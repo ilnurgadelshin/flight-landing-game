@@ -1,5 +1,6 @@
 // Cars on the country roads near the airport: a few on each, at their speed on their own side, their lights on
 // from dusk. One draw for each kind of car and one for all the lamps.
+import { ALPS } from '../place.js';
 import * as THREE from 'three';
 import { makeRng } from '../physics/atmosphere.js';
 import { Kit, van, pickup } from './ramp.js';
@@ -36,7 +37,7 @@ export function carAt(car, road, width, time) {
 }
 
 export function addCars(world) {
-  const roads = [...(world.approachRoads?.roads || []), ...TRACED], ways = roads.map((r) => measured(r.points)), cars = carsFor(roads), paint = world.rampMaterial, group = new THREE.Group(); group.name = 'Cars'; world.scene.add(group);
+  const roads = [...(world.approachRoads?.roads || []), ...(ALPS ? [] : TRACED)], ways = roads.map((r) => measured(r.points)), cars = carsFor(roads), paint = world.rampMaterial, group = new THREE.Group(); group.name = 'Cars'; world.scene.add(group);
   const kinds = { sedan, pickup, van: (k) => van(k, 0xffffff) }, meshes = {}, slot = {};
   for (const kind in kinds) { const list = cars.filter((c) => c.kind === kind); if (!list.length) continue; const k = new Kit(); kinds[kind](k); const m = meshes[kind] = new THREE.InstancedMesh(k.build(), paint, list.length); m.name = `Cars ${kind}`; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); list.forEach((c, i) => { c.slot = i; m.setColorAt(i, new THREE.Color(kind === 'pickup' ? 0xffffff : c.paint)); }); group.add(m); }
   // two white lamps ahead and two red behind for each: they are seen from miles away

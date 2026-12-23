@@ -23,6 +23,7 @@
 //   damage       { type, reason }                     strikes, gear collapse, destruction
 //   radio        { id, who, show }                    a controller or the crew speaks on the radio (js/atc.js)
 //   finish       { result }
+import { ALPS } from './place.js';
 import { Simulation } from './sim.js';
 import { Pushback } from './pushback.js';
 import { TakeoffMonitor, evaluateTakeoff, wholeFlightResult, takeoffTrim, cleanSpeed, configProblems, TAKEOFF } from './takeoff.js';
@@ -977,6 +978,8 @@ export class Game {
       if (!st.onGround && st.agl > 50 * FT && (ac.touchdown || (ac.landingTouches && ac.landingTouches.length))) {
         ac.forgetTouchdown(); c.touchAndGo = false; c.touchdownSeen = false; c.atTouchdown = undefined; c.sixtyCalled = false;
       }
+      // In the Alps the way round for another approach leads through the mountains: the flight ends in the climb.
+      if (ALPS && !this.demoAp && st.agl > 900 * FT && c.gaTimer > 8) { this.message('Go-around: well climbed. This trial in the Alps ends here.'); if (st.agl > 1700 * FT || c.gaTimer > 45) { this.log('goaround', 'ends the flight in the Alps'); this.finish(); return; } }
       // the go-around ends if the pilot is back on a stabilised approach below 1000 ft
       if (c.gaTimer > 30 && st.agl < 1000 * FT && st.vs < 0 && inp.throttle < 0.8) { c.gaMode = false; this._gaHint = false; this.message(''); this.log('goaround', 'ended, approach resumed'); }
     }

@@ -1,4 +1,5 @@
 import { TERRAIN } from '../physics/terrain.js';
+import { ALPS } from '../place.js';
 
 // Grid cell of the rendered terrain, including the low-tier coarse grid.
 export function sceneryGroundCell(x,z,low=false) {
@@ -11,6 +12,7 @@ export function sceneryGroundCell(x,z,low=false) {
 }
 
 export function sceneryGroundHeight(x,z,low=false) {
+  if(ALPS)return TERRAIN.heightAt(x,z)-.05;       // (js/alps/heights.js: the drawn triangles themselves)
   // Roads, foundations and shade must meet this triangle, not a smoother query.
   const {x:x0,z:z0,step}=sceneryGroundCell(x,z,low),u=(x-x0)/step,v=(z-z0)/step;
   const h00=TERRAIN.heightAt(x0,z0),h10=TERRAIN.heightAt(x0+step,z0),h01=TERRAIN.heightAt(x0,z0+step);

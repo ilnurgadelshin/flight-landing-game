@@ -1,13 +1,16 @@
 // Synchronous shared data: physics, navigation and both rendering tiers see the
 // same heights from their first frame, including offline and headless use.
-import { REGION, APPROACH } from '../../assets/scenery/elevation.js';
+import { ALPS } from '../place.js';
+import { alpsHeight, loadHeights } from '../alps/heights.js';
+// (only the place that is flown is loaded)
+const { REGION, APPROACH } = ALPS ? {} : await import('../../assets/scenery/elevation.js'); if (ALPS) await loadHeights();
 
 function unpack(grid) {
   const bytes=atob(grid.data),data=new Uint16Array(bytes.length/2);
   for(let i=0;i<data.length;i++)data[i]=bytes.charCodeAt(2*i)|bytes.charCodeAt(2*i+1)<<8;
   return {...grid,data};
 }
-const region=unpack(REGION),approach=unpack(APPROACH);
+const region=ALPS?null:unpack(REGION),approach=ALPS?null:unpack(APPROACH);
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
 // Beyond the edge the survey goes on as its own mirror image, as its photograph does (js/world/landscape.js):
@@ -27,6 +30,7 @@ export function surveyedHeight(x,z) {
 }
 
 export function landscapeHeight(x,z) {
+  if(ALPS)return alpsHeight(x,z);
   let h=surveyedHeight(x,z);
   // Local airport earthworks, with rounded corners. Preserve every existing
   // runway, light, apron and service-road position. No kilometre-wide strip
