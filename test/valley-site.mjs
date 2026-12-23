@@ -21,7 +21,7 @@ try{
   const stats=await page.evaluate(async baseline=>{
    const s=window.__sim,w=s.world;s.setDrawing(false);s.game.state='menu';
    const farm=w.approachBuildings.group.getObjectByName('Authored valley farm'),site=farm?.getObjectByName('Valley roadside grounds');
-   let groundError=0,roofCount=0,unplannedTrees=0,plantedTrees=0;
+   let groundError=0,roofCount=0,placements=0,unplannedTrees=0,plantedTrees=0;
    if(!baseline){
     const T=await import('/vendor/three.module.js'),{sceneryGroundHeight}=await import('/js/world/scenery-ground.js');
     const manifest=await(await fetch('/assets/scenery/farm-sources.json')).json();farm.updateMatrixWorld(true);
@@ -31,9 +31,13 @@ try{
      const [x,z]=path.points.at(-1),hit=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(road)[0];
      if(!hit||hit.face.normal.y<.5)throw new Error('Access path does not meet an upward-facing road surface');
     }
+    placements=manifest.placements.length;
     for(const p of manifest.placements){
-     const hit=new T.Raycaster(new T.Vector3(p.x,100,p.z),new T.Vector3(0,-1,0)).intersectObject(farm,true)[0];
-     if(!hit||hit.face.normal.y<.5||hit.point.y-sceneryGroundHeight(p.x,p.z,w.groundLowDetail)<p.height-.5)throw new Error('Missing/low/inverted roof '+p.id);
+     // (the middle of a plot can be open: between a pair of silos, in a courtyard; the farm's data names points under each roof)
+     for(const [dx,dz] of p.roofSamples||[[0,0]]){
+      const x=p.x+dx,z=p.z+dz,ground=sceneryGroundHeight(x,z,w.groundLowDetail),hit=new T.Raycaster(new T.Vector3(x,ground+100,z),new T.Vector3(0,-1,0)).intersectObject(farm,true)[0];
+      if(!hit||hit.face.normal.y<.5||hit.point.y-ground<p.height-.5)throw new Error('Missing/low/inverted roof '+p.id);
+     }
      roofCount++;
     }
     for(const m of site.children)if(m.userData.sceneryPart==='site-ground'){
@@ -49,9 +53,9 @@ try{
      if(authored&&w.approachSiteRoadExcludes(position.x,position.z))throw new Error('Garden tree intrudes into access lane');
     }
    }
-   return {farm:w.approachBuildings.farm,groundError,roofCount,unplannedTrees,plantedTrees,errors:w.assetErrors};
+   return {farm:w.approachBuildings.farm,groundError,roofCount,placements,unplannedTrees,plantedTrees,errors:w.assetErrors};
   },baseline);
-  assert.deepEqual(stats.errors,[]);if(!baseline){assert.equal(stats.farm.buildings,16);assert.equal(stats.roofCount,16);assert.ok(stats.groundError<.001);assert.equal(stats.unplannedTrees,0);assert.ok(stats.plantedTrees>=5);}
+  assert.deepEqual(stats.errors,[]);if(!baseline){assert.equal(stats.farm.buildings,stats.placements);assert.equal(stats.roofCount,stats.placements);assert.ok(stats.placements>=16);assert.ok(stats.groundError<.001);assert.equal(stats.unplannedTrees,0);assert.ok(stats.plantedTrees>=5);}
   for(const view of ['wide','north','south','overcast','night','captain-4000','captain-3400','captain-2800']){
    await page.evaluate(async view=>{
     const s=window.__sim,w=s.world,T=await import('/vendor/three.module.js');

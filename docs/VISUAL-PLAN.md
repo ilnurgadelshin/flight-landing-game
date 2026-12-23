@@ -68,6 +68,19 @@ resolutions. Not Low Power Mode, in which Safari shows no more: the player check
 mode now all the same). The phone's battery is marked "Service", and iOS may slow a phone down for a worn battery, so its
 numbers can be lower than the model's. Open until `?stats` shows what a frame really takes there ("drawn in").
 
+**What the five milestones cost, and what was won back.** Together they made a frame about 8 % dearer (short final to
+runway 09, software drawing, against a control of 0 %). Counted inside the shaders, a pixel now computes, with the same
+picture to the last few pixels:
+
+| Short final to runway 09 | Before the milestones | After them | Now |
+| --- | --- | --- | --- |
+| Noise patterns in a pixel of land | 0.1 | 2.2 | 0.5 |
+| Volume reads in a pixel of a cloud's box | 35.9 | 37.8 | 17.2 |
+
+The clouds were the larger find: two thirds of those pixels show no cloud, and stepped through the empty box all the
+same. A small map of the empty space lets a ray jump over it. The frame is now about 6 % cheaper than before the
+milestones. `npm run test:pixel-cost` keeps it so.
+
 On a computer the draw calls went from 1,246 to under 900; most of the rest are the woods, which milestone 4 redoes.
 
 ## Why it looks dated

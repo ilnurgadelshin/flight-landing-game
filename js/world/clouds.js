@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { makeRng } from '../physics/atmosphere.js';
 import { SKY_GLSL } from './sky.js';
-import {CUMULUS_SIZE,CUMULUS_VARIANTS,CUMULUS_GRID,CUMULUS_DIMENSIONS,CUMULUS_BYTES} from './cumulus-layout.js';
+import {CUMULUS_SIZE,CUMULUS_VARIANTS,CUMULUS_GRID,CUMULUS_DIMENSIONS,CUMULUS_BYTES,CUMULUS_BLOCK,CUMULUS_BLOCKS,cumulusSpace} from './cumulus-layout.js';
 
 const vertexShader = /* glsl */`
   varying vec3 vLocal;
@@ -28,6 +28,7 @@ const fragmentShader = /* glsl */`
   uniform float uSeed;
   uniform float uFog;
   uniform highp sampler3D uDensity;
+  uniform highp sampler3D uSpace;
   uniform float uVariant;
   ${SKY_GLSL}
   #include <logdepthbuf_pars_fragment>
@@ -73,9 +74,21 @@ const fragmentShader = /* glsl */`
     float trans = 1.0; vec3 light = vec3(0.0);
     vec3 sunRay=normalize(uSun/uScale);
     float forward=pow(max(0.0,dot(normalize(rd*uScale),uSun)),6.0);
+    float checked = -1.0; bool dense = false;
     for (int i=0;i<36;i++) {
       vec3 p = uEye + rd*(enter + (float(i)+.5)*stepSize);
+      #ifdef CACHED_DENSITY
+        // Out of the cloud, look how far the emptiness reaches and go on at the first sample past it.
+        if (!dense && float(i) > checked) {
+          vec3 block = clamp(floor((p+.5)*${(CUMULUS_SIZE-1)/CUMULUS_BLOCK}),0.0,${CUMULUS_BLOCKS-1}.0);
+          float away = floor(texelFetch(uSpace,ivec3(block+vec3(mod(uVariant,2.0),0.0,floor(uVariant/2.0))*${CUMULUS_BLOCKS}.0),0).r*255.0+.5), room = max(away-1.0,0.0);
+          vec3 out3 = ((block+mix(vec3(-room),vec3(1.0+room),step(0.0,rd)))*${CUMULUS_BLOCK/(CUMULUS_SIZE-1)}-.5-uEye)*inv;
+          checked = ceil((min(min(out3.x,out3.y),out3.z)-enter)/stepSize-.5)-1.0;
+          if (away > 0.0) { i = max(i,int(checked)); continue; }
+        }
+      #endif
       float d = density(p);
+      dense = d > 0.005;
       if (d > 0.005) {
         // Transform the sun into the non-uniformly scaled volume's frame.
         // A closer first tap picks up shade between the smaller billows. Keep
@@ -108,7 +121,7 @@ export class Cumulus {
       vertexShader, fragmentShader, side: THREE.BackSide, transparent: true, depthWrite: false,
       uniforms: { ...atmosphere.uniforms, uEye: { value: new THREE.Vector3() }, uScale: { value: new THREE.Vector3() },
         uRotation: {value:new THREE.Matrix3()},
-        uSun: { value: new THREE.Vector3() }, uLit: { value: new THREE.Color() }, uShade: { value: new THREE.Color() }, uSeed: { value: 0 }, uFog: { value: 0 },uDensity:{value:null},uVariant:{value:0} },
+        uSun: { value: new THREE.Vector3() }, uLit: { value: new THREE.Color() }, uShade: { value: new THREE.Color() }, uSeed: { value: 0 }, uFog: { value: 0 },uDensity:{value:null},uSpace:{value:null},uVariant:{value:0} },
     });
     this.ready=this.loadDensity();
     const rng = makeRng(481), geo = new THREE.BoxGeometry(1,1,1);
@@ -155,14 +168,16 @@ export class Cumulus {
       const texture=new THREE.Data3DTexture(data,...CUMULUS_DIMENSIONS);
       texture.format=THREE.RedFormat;texture.type=THREE.UnsignedByteType;
       texture.minFilter=texture.magFilter=THREE.LinearFilter;texture.unpackAlignment=1;texture.needsUpdate=true;
-      this.material.uniforms.uDensity.value=texture;
+      const space=new THREE.Data3DTexture(cumulusSpace(data),...CUMULUS_GRID.map(n=>n*CUMULUS_BLOCKS));
+      space.format=THREE.RedFormat;space.type=THREE.UnsignedByteType;space.minFilter=space.magFilter=THREE.NearestFilter;space.unpackAlignment=1;space.needsUpdate=true;
+      this.material.uniforms.uDensity.value=texture;this.material.uniforms.uSpace.value=space;
       this.material.defines.CACHED_DENSITY=1;this.material.needsUpdate=true;
     }catch(error){this.loadError=String(error);} // Analytic cloud shader remains a usable fallback.
   }
   dispose(){
     this.disposed=true;this.group.removeFromParent();
     this.group.children[0]?.geometry.dispose();
-    this.material.uniforms.uDensity.value?.dispose();this.material.dispose();
+    this.material.uniforms.uDensity.value?.dispose();this.material.uniforms.uSpace.value?.dispose();this.material.dispose();
   }
   configure(scenario, night, lightDir, color) {
     this.group.visible = scenario.id === 'clear';

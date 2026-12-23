@@ -426,6 +426,11 @@ body.touch.view-panel #hgs { display: none; }
   body.touch #t-map { left: calc(136px * var(--k)); bottom: calc(52px * var(--k)); height: calc(44px * var(--k)); }
   body.touch #t-ap { left: calc(202px * var(--k)); }
 }
+/* on the smallest phones A/P sits above MAP instead, beside A/T: in the row it took the width that the enlarged
+   flight display needs between the buttons and the stick */
+@media (max-height: 600px) and (max-width: 700px) and (min-aspect-ratio: 1.35) {
+  body.touch.compact #t-ap { left: calc(136px * var(--k)); bottom: calc(102px * var(--k)); }
+}
 
 /* A computer's flight deck view looks out over the glareshield; the captain's primary flight and
    navigation displays are docked above the readouts, drawn from the same live instruments. */

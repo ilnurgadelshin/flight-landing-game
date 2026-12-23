@@ -66,12 +66,12 @@ export const AIRPORT_GROUND_GLSL=/* glsl */`
  }
  vec3 airportTurf(vec3 turf,vec2 p,float reach){
   float d=airportVergeDistance(p),pixel=max(.25,fwidth(d));
+  if(reach<=0.)return turf;
   float moisture=airportPatch(p*.007+vec2(13.8,4.1));
-  float patches=airportPatch(p*.031+vec2(7.2,30.4));
   // Uneven dry clippings/soil outside the pavement, with a smooth footprint when
   // the thin verge becomes smaller than a screen pixel. No geometric trench.
   float edge=(1.-smoothstep(1.5-pixel,5.0+pixel,d))*smoothstep(-pixel,pixel,d);
-  float worn=edge*mix(.18,.70,patches);
+  float worn=edge>0.?edge*mix(.18,.70,airportPatch(p*.031+vec2(7.2,30.4))):0.;
   vec3 maintained=turf*mix(.90,1.10,moisture);
   maintained=mix(maintained,maintained*vec3(1.24,1.02,.73),worn);
   // Subdued mowing follows the islands, rather than uniform stripes everywhere.

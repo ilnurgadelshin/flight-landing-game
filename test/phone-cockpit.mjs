@@ -48,18 +48,19 @@ try {
     const gl=w.renderer.getContext(),ext=gl.getExtension('WEBGL_debug_renderer_info');
     return {gpu:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),fov:w.camera.fov,pitch:w.camera.rotation.x*180/Math.PI,
      windshieldHeight:foot.y-top.y,windshieldTop:top.y,windshieldBottom:foot.y,mcp:project(c.anchors.mcp),pfd:screen(c.pfdScreen),nd:screen(c.ndScreen),
-     hgs:rect('hgs'),speed:rect('g-spd'),altitude:rect('g-alt'),loc:rect('g-loc'),gs:rect('g-gs'),map:rect('nd-view'),mapButton:rect('t-map'),
+     hgs:rect('hgs'),dock:[rect('dock-pfd'),rect('dock-nd')],speed:rect('g-spd'),altitude:rect('g-alt'),loc:rect('g-loc'),gs:rect('g-gs'),map:rect('nd-view'),mapButton:rect('t-map'),
      flight:document.getElementById('pfd-view')?rect('pfd-view'):null,stick:rect('t-stick-zone'),obstacles:s.ui.touchObstacles(),viewLabel:document.getElementById('t-view-mode').textContent,
      eye:c.eyeLocal.toArray(),errors:w.assetErrors,drawCockpit:w.drawCockpit};
    },{mode});
    report.results.push({name,width,height,mode,...stats});
    assert.deepEqual(stats.errors,[]);
    if(!baseline) {
-    const compact=touch&&height<=600;
+    const compact=touch&&height<=600,outside=!compact&&width/height>=1.35;       // (looking out over the glareshield, the displays docked below)
     if(mode==='cockpit'||mode==='storm') {
-     assert.ok(Math.abs(stats.fov-(width/height<1.35?70:compact?40:58))<.01,`${name}: field of view ${stats.fov}`);
-     assert.ok(Math.abs(stats.pitch+(compact?7:14))<.1);
-     if(!compact)for(const points of [stats.pfd,stats.nd])assert.ok(points.every(p=>p.x>0&&p.x<width&&p.y>0&&p.y<height),'Desktop/tablet displays stay on screen');
+     assert.ok(Math.abs(stats.fov-(width/height<1.35?70:compact?40:outside?50:58))<.01,`${name}: field of view ${stats.fov}`);
+     assert.ok(Math.abs(stats.pitch+(compact?7:outside?6:14))<.1,`${name}: pitch ${stats.pitch}`);
+     if(outside){for(const r of stats.dock)assert.ok(r.visible&&r.w>=170&&r.l>=0&&r.r<=width&&r.t>=height/2&&r.b<=height,'The docked displays are on screen, below the view out');assert.ok(stats.dock[0].r<=stats.dock[1].l+1,'side by side');}
+     else if(!compact)for(const points of [stats.pfd,stats.nd])assert.ok(points.every(p=>p.x>0&&p.x<width&&p.y>0&&p.y<height),'Desktop/tablet displays stay on screen');
      if(compact){
       assert.ok(stats.windshieldHeight/height>.38,'Forward windshield uses at least 38% of the short screen');
       assert.ok(stats.speed.b<stats.mcp.y-12&&stats.altitude.b<stats.mcp.y-12,'Readout columns clear the MCP');

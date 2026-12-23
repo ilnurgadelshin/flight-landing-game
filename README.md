@@ -997,6 +997,8 @@ At night the flight deck's flood and dome lights are turned well down, as crews 
 panel is dimmer than by day and the displays stand out. The high tier also draws fair-weather
 cumulus as ray-marched 3D density volumes with self-shadowing. Six original 80³ fields
 use a 3.07 MB volume (209 KB compressed), replacing repeated per-pixel noise calculations.
+A map of the volume's empty space, 6,000 blocks made when it loads, lets a ray jump over the air around a cloud and
+take the same samples inside it: under half the reads, the same picture.
 Low banks, leaning towers and paired turrets have smaller connected billows, flatter bases
 and directional shading. Fixed midpoint integration avoids screen-locked speckling; a failed density
 download retains the analytic shader. Both tiers render overcast boundaries with a bounded,
@@ -1046,6 +1048,9 @@ stepped at fixed updates, without reporting those updates as a measured frame ra
 overhead views, unchanged buffers for settled trees and the corrupt-volume fallback. It
 also captures matched vegetation, cumulus and overcast views. Fixed-resolution measurements
 for each improvement stage are recorded in [`test/RENDER-PERFORMANCE.md`](test/RENDER-PERFORMANCE.md).
+`npm run test:pixel-cost` counts, inside the shaders, the noise patterns and texture reads of a pixel of land and
+the volume reads of a pixel of cloud, in five views, and fails when one costs more than its limit. Frame times in
+software drawing vary by a tenth from run to run, too much to see a change of a few per cent; these numbers do not vary.
 `node test/valley-site.mjs` checks complete roadside buildings, terrain contact, tree clearance
 and visible site surfaces, with matched cockpit descent recordings and high/low screenshots.
 `node test/approach-sites.mjs` checks the two opposite-side sites, all sixteen roofs,

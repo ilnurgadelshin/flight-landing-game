@@ -45,8 +45,10 @@ export function addCars(world) {
   cars.forEach((c, i) => { for (let j = 0; j < 4; j++) { const q = i * 4 + j; color.set(j < 2 ? [1, 0.93, 0.8] : [1, 0.06, 0.03], q * 3); size[q] = j < 2 ? 0.9 : 0.5; } });
   const lamps = new THREE.Points(geometry, world.nightLights?.points.material || world.lights.material); lamps.name = 'Car lamps'; lamps.frustumCulled = false; lamps.renderOrder = 5; group.add(lamps);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+  let seen = true, idle = 0;
   const api = { group, cars, ways, roads, meshes, lamps, update(time, eye, daylight) {
     const on = daylight < 0.6; lamps.visible = on; let near = false;
+    if (!on && !seen && ++idle % 20) return;       // (by day with none of them near: only look again a few times a second)
     cars.forEach((c, i) => {
       const [x, z, h] = carAt(c, ways[c.road], roads[c.road].width, time), y = sceneryGroundHeight(x, z, world.groundLowDetail) + 0.14;
       if (meshes[c.kind]) meshes[c.kind].setMatrixAt(c.slot, m4.compose(p.set(x, y, z), q.setFromAxisAngle(up, -h), one));
@@ -54,6 +56,7 @@ export function addCars(world) {
       if (on) { const fx = Math.sin(h), fz = -Math.cos(h), rx = -fz, rz = fx, facing = ((eye.x - x) * fx + (eye.z - z) * fz) / Math.max(1, Math.hypot(eye.x - x, eye.z - z));
         for (let j = 0; j < 4; j++) { const f = j < 2 ? 2.3 : -2.3, s = j % 2 ? 0.62 : -0.62, o = (i * 4 + j) * 3; at[o] = x + fx * f + rx * s; at[o + 1] = y + 0.7; at[o + 2] = z + fz * f + rz * s; bright[i * 4 + j] = j < 2 ? Math.max(0.05, facing) : Math.max(0, -facing) * 0.9; } }
     });
+    seen = near;
     for (const k in meshes) { meshes[k].visible = near; if (near) meshes[k].instanceMatrix.needsUpdate = true; }
     if (on) { geometry.attributes.position.needsUpdate = true; geometry.attributes.bright.needsUpdate = true; }
   } };

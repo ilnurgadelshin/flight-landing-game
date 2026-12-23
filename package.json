@@ -24,6 +24,7 @@
     "test:cumulus": "node test/weather-assets.test.mjs && node test/cumulus-lighting.mjs && node test/cumulus-review.mjs",
     "test:airport": "node test/airport-architecture.mjs",
     "test:airport-glass": "node test/airport-glass.mjs",
+    "test:pixel-cost": "node test/pixel-cost.mjs",
     "test:phone-cockpit": "node test/phone-cockpit.mjs && node test/landing-instruments.mjs",
     "test:landing-experience": "node test/landing-experience.mjs",
     "test:landing-lights": "node test/light-stability.mjs && node test/landing-light-motion.mjs && node test/papi-approach.mjs --check",

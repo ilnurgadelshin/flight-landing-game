@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {gunzipSync} from 'node:zlib';
 import sharp from 'sharp';
-import {CUMULUS_SIZE as size,CUMULUS_VARIANTS as variants,CUMULUS_DIMENSIONS as dimensions,CUMULUS_BYTES} from '../js/world/cumulus-layout.js';
+import {CUMULUS_SIZE as size,CUMULUS_VARIANTS as variants,CUMULUS_DIMENSIONS as dimensions,CUMULUS_BYTES,CUMULUS_GRID,CUMULUS_BLOCK as step,CUMULUS_BLOCKS as blocks,cumulusSpace} from '../js/world/cumulus-layout.js';
 const compressed=await fs.readFile(new URL('../assets/weather/cumulus-density.bin.gz',import.meta.url));
 assert.ok(compressed.length<250000,'Cloud density transfer stays below 250 KB');
 const data=gunzipSync(compressed);
@@ -23,6 +23,19 @@ for(let layer=0;layer<variants;layer++){
   assert.ok(filled>5000&&filled<size**3*.6,'Each variant contains a bounded, nonempty cloud');signatures.add(sum);volumes.push(volume);
 }
 assert.equal(signatures.size,variants,'Distinct cloud variants');
+// The map of empty space: a ray may only jump where the volume, read with a linear filter, has nothing at all.
+const space=cumulusSpace(data);assert.equal(space.length,blocks**3*variants);let empty=0;
+for(let layer=0;layer<variants;layer++){
+  const at=(x,y,z)=>space[((Math.floor(layer/2)*blocks+z)*CUMULUS_GRID[1]*blocks+y)*CUMULUS_GRID[0]*blocks+layer%2*blocks+x],held=[];
+  for(let z=0;z<blocks;z++)for(let y=0;y<blocks;y++)for(let x=0;x<blocks;x++){
+    let any=false;for(let c=z*step;c<=Math.min(size-1,(z+1)*step)&&!any;c++)for(let b=y*step;b<=Math.min(size-1,(y+1)*step)&&!any;b++)for(let a=x*step;a<=Math.min(size-1,(x+1)*step);a++)if(volumes[layer][(c*size+b)*size+a]){any=true;break;}
+    if(any)held.push([x,y,z]);assert.equal(at(x,y,z)===0,any,`Block ${x},${y},${z} of cloud ${layer} is ${any?'held':'empty'}`);
+  }
+  for(let z=0;z<blocks;z++)for(let y=0;y<blocks;y++)for(let x=0;x<blocks;x++){
+    const nearest=Math.min(...held.map(([a,b,c])=>Math.max(Math.abs(a-x),Math.abs(b-y),Math.abs(c-z))));assert.equal(at(x,y,z),nearest,'The distance to the nearest cloud');if(nearest)empty++;
+  }
+}
+assert.ok(empty/space.length>.7,'Most of the volume can be skipped');
 for(let a=0;a<variants;a++)for(let b=a+1;b<variants;b++){
  let intersection=0,union=0;
  for(let i=0;i<volumes[a].length;i++){intersection+=Math.min(volumes[a][i],volumes[b][i]);union+=Math.max(volumes[a][i],volumes[b][i]);}
