@@ -23,7 +23,11 @@ const VERT = /* glsl */`
   #include <logdepthbuf_pars_vertex>
   void main() {
     vColor = color;
-    vBright = bright;
+    // By day the taxiways' lamps are off, and the runway's are sparks on the asphalt, not a white sheet over it; the
+    // approach lights and above all the PAPI stay (sizes: AirfieldLights.build). In poor visibility all are lit.
+    float byDay = size < 0.72 ? 0.0 : mix(0.13, 1.0, smoothstep(0.7, 1.7, size));
+    byDay *= mix(mix(1.0, 0.1, smoothstep(1200.0, 4500.0, length((modelViewMatrix * vec4(position, 1.0)).xyz))), 1.0, smoothstep(1.1, 1.5, size));   // (from far their rows close up)
+    vBright = bright * mix(1.0, byDay, smoothstep(0.5, 0.8, uDaylight));       // (20 km of haze takes a sixth off uDaylight)
     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
     vCloudDir=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
     float dist = length(mvPosition.xyz);

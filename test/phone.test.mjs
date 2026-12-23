@@ -274,5 +274,10 @@ console.log('\n[P7] Sound on iPhone and iPad: unlocking, the silent switch, spee
   delete globalThis.window; delete globalThis.document; delete globalThis.SpeechSynthesisUtterance; delete globalThis.navigator; delete globalThis.fetch;
 }
 
+{ // an iPhone draws ◀ and ▶ as blue pictures in the middle of a word: the labels use ◂ and ▸
+  const { readFileSync } = await import('node:fs'), found = ['js/touch.js', 'js/controls.js', 'js/ui.js', 'index.html'].filter((f) => /[\u25C0\u25B6]/.test(readFileSync(new URL('../' + f, import.meta.url), 'utf8')));
+  check('no arrows that an iPhone turns into blue pictures', found.length === 0, found.join(' '));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

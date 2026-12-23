@@ -1048,6 +1048,8 @@ stepped at fixed updates, without reporting those updates as a measured frame ra
 overhead views, unchanged buffers for settled trees and the corrupt-volume fallback. It
 also captures matched vegetation, cumulus and overcast views. Fixed-resolution measurements
 for each improvement stage are recorded in [`test/RENDER-PERFORMANCE.md`](test/RENDER-PERFORMANCE.md).
+`npm run test:runway-in-sight` looks for the runway from 3 and 1.3 miles, on a phone and a computer: asphalt where the
+runway and the taxiway are, left dark by its lamps by day, lit by them at night.
 `npm run test:pixel-cost` counts, inside the shaders, the noise patterns and texture reads of a pixel of land and
 the volume reads of a pixel of cloud, in five views, and fails when one costs more than its limit. Frame times in
 software drawing vary by a tenth from run to run, too much to see a change of a few per cent; these numbers do not vary.

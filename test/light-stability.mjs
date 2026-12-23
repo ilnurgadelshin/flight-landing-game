@@ -30,7 +30,7 @@ try {
   const results=[];
   for(const dpr of [1,1.5])for(const samples of [0,4])for(const night of [false,true])for(const size of [.75,1.1,3.4])for(const distance of [1400,4000]) {
    renderer.setPixelRatio(dpr);
-   const dim=128*dpr,target=new T.WebGLRenderTarget(dim,dim,{samples}),pixels=new Uint8Array(dim*dim*4);
+   const dim=128*dpr,target=new T.WebGLRenderTarget(dim,dim,{samples,type:T.FloatType}),pixels=new Float32Array(dim*dim*4);     // (in decimals: by day a lamp far away is about one step of 255, and rounding to steps would pass for flicker)
    lights.update(0,new T.Vector3(1400,80,0),0,night?0:1,dpr);
    lights.material.uniforms.uIntensity.value=1;
    geo.getAttribute('size').setX(idx,size);geo.getAttribute('size').needsUpdate=true;
@@ -44,7 +44,7 @@ try {
     renderer.setRenderTarget(null); // Resolve multisampling before reading the target.
     renderer.readRenderTargetPixels(target,0,0,dim,dim,pixels);
     let flux=0,moment=0;for(let y=0;y<dim;y++)for(let x=0;x<dim;x++){
-     const v=pixels[(y*dim+x)*4];flux+=v;moment+=v*(x+.5);
+     const v=pixels[(y*dim+x)*4]*255;flux+=v;moment+=v*(x+.5);
     }
     frames.push({shift,flux,centroid:flux?moment/flux:null});
    }

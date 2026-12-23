@@ -66,7 +66,13 @@ on computers too), and sunlit ground lights the walls that face away from the su
 **And after that:** 1357 × 466 with the good graphics by itself, at exactly 30 frames a second, and no faster at lower
 resolutions. Not Low Power Mode, in which Safari shows no more: the player checked, it is off (the game recognises that
 mode now all the same). The phone's battery is marked "Service", and iOS may slow a phone down for a worn battery, so its
-numbers can be lower than the model's. Open until `?stats` shows what a frame really takes there ("drawn in").
+numbers can be lower than the model's.
+
+**After the clouds' empty air was skipped** (see below): 50 frames a second, none of them uneven, at 1180 × 405 with the
+good graphics; a frame is drawn in 18 ms, 5 of them the game's own work. So nothing holds that phone at 30: a frame that
+misses one refresh of the screen waits for the next. The same picture showed the runway as a white streak with a cyan block
+beside it: by day over a thousand lamps closed up into a sheet over the asphalt. The taxiways' lamps are off by day now and
+the runway's are sparks (`npm run test:runway-in-sight`).
 
 **What the five milestones cost, and what was won back.** Together they made a frame about 8 % dearer (short final to
 runway 09, software drawing, against a control of 0 %). Counted inside the shaders, a pixel now computes, with the same
