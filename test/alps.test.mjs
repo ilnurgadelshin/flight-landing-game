@@ -2,6 +2,7 @@
 // display, the radio's names and the logbook. The longer ways through the valley: test/alps-ways.test.mjs.
 //   node test/alps.test.mjs
 process.env.PLACE = 'alps';
+const fs = (await import('node:fs')).default;
 const { TERRAIN } = await import('../js/physics/terrain.js'), { alpsHeight, gunzip, NEAR } = await import('../js/alps/heights.js'), { readBuildings } = await import('../js/alps/city.js');
 const { Game } = await import('../js/game.js'), { GPWS } = await import('../js/gpws.js'), { RUNWAY, FT } = await import('../js/config.js');
 let passed = 0, failed = 0;
@@ -33,6 +34,10 @@ const { Lot, build } = await import('../js/alps/city.js'), { Trims } = await imp
   check('of every style, blocks with slopes all round, and small parts beside the approach', Object.values(STYLE).every((k) => styles[k] > 10) && blocks > 500 && trims.count > 8000 && shade.n > 14000, `${JSON.stringify(styles)}, ${blocks} blocks, ${trims.count} parts`); }
 const raw = await gunzip('trees.bin.gz'), t = new Int16Array(raw.buffer, raw.byteOffset, raw.length / 2), N = t.length / 4; let bad = 0; for (let i = 0; i < N; i++) { const x = t[i] / 2, z = t[N + i] / 2, h = t[2 * N + i] / 4; if (h < 5 || h > 50 || (x > -1600 && x < 1700 && z > -300 && z < 650)) bad++; }
 check('trees, none on the airport', N > 30000 && bad === 0, `${N}`);
+{ const b = await gunzip('gardens.bin.gz'), g = new Int16Array(b.buffer, b.byteOffset, b.length / 2), n = g.length / 6; let wrong = 0, high = 0, wide = 0; for (let i = 0; i < n; i++) { const x = g[i] / 2, z = g[n + i] / 2, h = g[2 * n + i] / 8, w = g[3 * n + i] / 8; if (h < 2.3 || h > 43 || w < 1.9 || w > 17 || (x > -1600 && x < 1700 && z > -300 && z < 650)) wrong++; if (w > 8) wide++; if (Math.abs(z) < 90 && x > 1500 && x < 4000 && alpsHeight(x, z) + h > 2 + (x - 1500) * 0.03) high++; }
+  check('every garden\'s trees beside the approach, none on the airport or up into the approach path', n > 35000 && wrong === 0 && high === 0 && wide > 5000, `${n}; ${wrong}, ${high}`); }
+{ const s = JSON.parse(fs.readFileSync(new URL('../assets/alps/streets.json', import.meta.url), 'utf8')), long = (p) => p.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0);
+  check('the city\'s streets have their own cars', s.city.length > 40 && s.city.every((w) => long(w.points) > 400 && w.points.every(([x, z]) => x > 1490 && x < 9310 && Math.abs(z) < 1510)), `${s.city.length} streets, ${(s.city.reduce((a, w) => a + long(w.points), 0) / 1000).toFixed(0)} km`); }
 
 console.log('\n[A3] Flights');
 function fly(opts, seconds, until = () => false) {

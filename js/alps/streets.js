@@ -21,6 +21,7 @@ export async function addStreets(world) {
   const air = world.lights.material, material = air.clone(); material.uniforms = { ...air.uniforms, uIntensity: { value: 1 } };       // (the airfield lamps' own air: js/world/night-lights.js)
   const points = new THREE.Points(geometry, material); points.name = 'Country lights'; points.frustumCulled = false; points.renderOrder = 5; points.visible = false; world.scene.add(points);
   world.nightLights = { points, lamps: n, update(daylight) { points.visible = daylight < 0.6; } };
-  world.approachRoads = { roads: data.ways };
+  // (the city's streets have slower cars, closer together, each street its own pace)
+  world.approachRoads = { roads: [...data.ways, ...data.city.map((w, i) => ({ ...w, speed: 9 + (i * 0.618 % 1) * 5, every: low ? 260 : 170 }))] };
   addCars(world);
 }

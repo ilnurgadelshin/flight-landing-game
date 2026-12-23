@@ -27,7 +27,7 @@ export function measured(points) {
 /** The cars of these roads: each { road, dir, start, speed, kind, paint }, spaced so that none runs into the next. */
 export function carsFor(roads) {
   const rng = makeRng(3109), cars = [];
-  roads.forEach((road, r) => { const { length } = measured(road.points), speed = 19 + r; for (const dir of [1, -1]) { const n = Math.max(1, Math.min(7, Math.round(length / 620))); for (let i = 0; i < n; i++) { const k = rng(); cars.push({ road: r, dir, start: (i + 0.15 + rng() * 0.6) * length / n, speed, kind: k < 0.72 ? 'sedan' : k < 0.86 ? 'pickup' : 'van', paint: PAINTS[Math.floor(rng() * PAINTS.length)] }); } } });
+  roads.forEach((road, r) => { const { length } = measured(road.points), speed = road.speed ?? 19 + r; for (const dir of [1, -1]) { const n = Math.max(1, Math.min(7, Math.round(length / (road.every ?? 620)))); for (let i = 0; i < n; i++) { const k = rng(); cars.push({ road: r, dir, start: (i + 0.15 + rng() * 0.6) * length / n, speed, kind: k < 0.72 ? 'sedan' : k < 0.86 ? 'pickup' : 'van', paint: PAINTS[Math.floor(rng() * PAINTS.length)] }); } } });
   return cars;
 }
 /** Where a car is at a time → [x, z, heading], on the right-hand lane. */

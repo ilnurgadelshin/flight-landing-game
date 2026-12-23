@@ -8,7 +8,9 @@ export const SHADED = { x: 5200, z: 0, w: 7200, d: 3600 }, PIXELS = [4096, 2048]
 const inside = (x, z) => Math.abs(x - SHADED.x) < SHADED.w / 2 + 60 && Math.abs(z - SHADED.z) < SHADED.d / 2 + 60;
 
 export class Shade {
-  constructor() { this.at = []; this.index = []; this.casters = 0; }
+  constructor() { this.at = []; this.index = []; this.crowns = []; this.casters = 0; }
+  /** A tree: the middle of its crown, how wide that is, and the tree's height. */
+  tree(x, z, wide, height) { if (inside(x, z)) { this.crowns.push(x, z, wide, height); this.casters++; } }
   /** Something that stands on the ground: its outline [[x, z], ...], its height, and the triangles that fill the outline. */
   add(outline, height, fill) {
     if (!inside(...outline[0])) return; const n = outline.length, i = this.at.length / 3; this.casters++;
@@ -22,7 +24,13 @@ export class Shade {
     this.draw = new THREE.ShaderMaterial({ ...flat, uniforms: { uLean: { value: new THREE.Vector2() } }, vertexShader: `uniform vec2 uLean; void main() { vec2 p = (position.xy + uLean * position.z - vec2(${SHADED.x}., ${SHADED.z}.)) / vec2(${SHADED.w / 2}., ${SHADED.d / 2}.); gl_Position = vec4(p.x, -p.y, 0., 1.); }`, fragmentShader: 'void main() { gl_FragColor = vec4(1.); }' });
     this.soft = new THREE.ShaderMaterial({ ...flat, uniforms: { uFrom: { value: null } }, vertexShader: 'varying vec2 vAt; void main() { vAt = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: `varying vec2 vAt; uniform sampler2D uFrom;
       void main() { float s = 0.; vec2 p = 1. / vec2(${PIXELS[0]}., ${PIXELS[1]}.); for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) s += texture2D(uFrom, vAt + vec2(i, j) * p * .9).r; gl_FragColor = vec4(s / 9.); }` });
-    this.scene = new THREE.Scene(); this.mesh = new THREE.Mesh(g, this.draw); this.mesh.frustumCulled = false; this.scene.add(this.mesh); this.camera = new THREE.Camera();
+    this.scene = new THREE.Scene(); this.mesh = new THREE.Mesh(g, this.draw); this.mesh.frustumCulled = false; this.scene.add(this.mesh);
+    // the trees: each a prism of six sides from a third of its height up, placed by its own four numbers
+    const t = new THREE.InstancedBufferGeometry(), at = [], index = []; for (const h of [0.35, 0.86]) for (let k = 0; k < 6; k++) at.push(Math.cos(k * Math.PI / 3), Math.sin(k * Math.PI / 3), h);
+    for (let k = 0; k < 6; k++) { const q = (k + 1) % 6; index.push(k, q, k + 6, q, q + 6, k + 6); } for (let k = 1; k < 5; k++) index.push(0, k, k + 1, 6, k + 6, k + 7);
+    t.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); t.setIndex(index); t.setAttribute('crown', new THREE.InstancedBufferAttribute(new Float32Array(this.crowns), 4)); t.instanceCount = this.crowns.length / 4; this.crowns = null;
+    this.leaves = this.draw.clone(); this.leaves.uniforms = this.draw.uniforms; this.leaves.vertexShader = this.draw.vertexShader.replace('uniform vec2', 'attribute vec4 crown; uniform vec2').replace('position.xy + uLean * position.z', 'crown.xy + position.xy * crown.z * .5 + uLean * position.z * crown.w');
+    const trees = new THREE.Mesh(t, this.leaves); trees.frustumCulled = false; this.mesh.add(trees); this.camera = new THREE.Camera();
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.soft); this.quad.frustumCulled = false; return this;
   }
   /** Draw them for a sun in this direction (towards it). */

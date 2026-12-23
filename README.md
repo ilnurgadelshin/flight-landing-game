@@ -973,6 +973,9 @@ The visual assets are bundled locally and need no map service, account or API ke
   Windows, shutters and tiles are drawn by the material, laid out from the middle of each wall. Beside the approach 100,000
   chimneys, dormers, balconies and bay windows (`trims.js`) appear as the eye comes near. The shadows of the city lie in one
   map drawn from above when the sun has moved (`shade.js`), so that a phone has them too.
+  Under the approach the ground is photographed at 0.4 m a pixel, seven pictures in the layers of one texture (`close.js`), and
+  every garden's, avenue's and river bank's tree is its own, 42,000 of them, found in the survey with its height and the width
+  of its crown; within 330 m of the eye (560 m on a computer) it has a leafy crown (`forest.js`). Cars drive on 55 city streets.
 - **The opening** (`js/opening.js`): behind the menu, and while a flight's scenery loads, the camera flies round the
   airport in the light chosen in the menu (24 frames a second on a phone for the first minute, then 15; a still picture
   for someone who asks the system for less motion). It leaves the world as it found it.

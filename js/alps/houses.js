@@ -13,7 +13,7 @@ const ROW = { x: 3080, z: -480, r: 190 };
 /** `kind`: what OpenStreetMap says (tools/alps/buildings.py KIND, 0: nothing); then what size, height and place suggest. */
 export function styleOf(kind, x, z, area, eaves, rise, h) {
   const { ALPINE, TOWN, MODERN, OFFICE, WORKS, CHURCH, OLD, SHED } = STYLE;
-  if (kind === 5) return CHURCH; if (kind === 7 || area < 46 || eaves < 2.7) return area > 500 ? WORKS : SHED;
+  if (kind === 5) return CHURCH; if (kind === 7 || area < 46 || eaves < 2.7) return area > 500 || eaves > 6 ? WORKS : SHED;
   if (Math.hypot(x - OLD_TOWN.x, z - OLD_TOWN.z) < OLD_TOWN.r || Math.hypot(x - ROW.x, z - ROW.z) < ROW.r) return eaves > 6 ? OLD : TOWN;
   if (kind === 4) return WORKS; if (kind === 3) return area > 350 || !rise ? OFFICE : TOWN; if (kind === 1) return ALPINE;
   const middle = Math.hypot(x - 3500, (z - 100) * 1.2) < 1500;

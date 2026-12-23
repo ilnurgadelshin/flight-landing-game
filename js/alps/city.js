@@ -7,7 +7,6 @@ import { alpsHeight, gunzip } from './heights.js';
 import { createWorkSlices } from '../world/work-slices.js';
 import { FACE, STYLE, houseMaterial, roofColour, styleOf, wallColour } from './houses.js';
 import { TRIM, Trims } from './trims.js';
-import { Shade } from './shade.js';
 
 const TILE = 1000;
 /** The file's tables: tiles [tx, tz, houses], and for each house x, z, ground, eaves (m), roof (m, 0: flat), corners, kind and colour. */
@@ -126,7 +125,7 @@ function parts(trims, { ring, L, n, top, rise, ridge, hip, deep, low, style, h, 
 }
 
 export async function addCity(world) {
-  const d = await readBuildings(), work = createWorkSlices(), low = world.lowDetail || world.quality === 'low', night = { value: 0 }, material = houseMaterial(night), group = new THREE.Group(), trims = new Trims(low), shade = new Shade(); group.name = 'Innsbruck';
+  const d = await readBuildings(), work = createWorkSlices(), low = world.lowDetail || world.quality === 'low', night = { value: 0 }, material = houseMaterial(night), group = new THREE.Group(), trims = new Trims(low), { shade } = world.alps; group.name = 'Innsbruck';
   const lots = new Map(); for (let i = 0; i < d.n; i++) { const k = `${Math.floor(d.x[i] / 2000)}:${Math.floor(d.z[i] / 2000)}`; if (!lots.has(k)) lots.set(k, []); lots.get(k).push(i); }
   const footprints = [], squares = []; let drawn = 0;
   for (const [key, list] of lots) {
@@ -138,14 +137,12 @@ export async function addCity(world) {
     for (const i of keep) { footprints.push(build(lot, d, i, trims, shade)); ends.push(lot.index.length); drawn++; if ((drawn & 63) === 0) { const pause = work.checkpoint(); if (pause) await pause; } }
     const mesh = new THREE.Mesh(lot.geometry(), material); mesh.position.set(ox, oy, oz); mesh.scale.setScalar(UNIT); mesh.name = `Houses ${key}`; mesh.castShadow = mesh.receiveShadow = !low; group.add(mesh); squares.push({ mesh, ends, sizes: keep.map((i) => sizes.get(i)), x: ox, z: oz });
   }
-  trims.finish(night); group.add(trims.group); shade.finish(); world.scene.add(group);
+  trims.finish(night); group.add(trims.group); world.scene.add(group);
   // Houses of a pixel or two are the photograph's: each square draws its largest, as many as are seen from there.
   const update = (eye) => { for (const p of squares) { const away = Math.max(0, Math.hypot(p.x - eye.x, p.z - eye.z, eye.y * 0.7) - 1300), least = (away * (low ? 0.0029 : 0.0013)) ** 2; let a = 0, b = p.sizes.length; if (least > p.sizes[b - 1]) while (a < b) { const m = (a + b) >> 1; if (p.sizes[m] >= least) a = m + 1; else b = m; } else a = b; p.mesh.geometry.setDrawRange(0, a ? p.ends[a - 1] : 0); p.mesh.visible = a > 0; } trims.update(eye); };
-  world.alps.city = { group, parts: squares, trims, shade, count: drawn, update, night };
-  // the shadows on the ground, for the sun as it stands; none at night
-  const updateShadows = () => { const g = world.groundUniforms, day = world.tod !== 'night'; if (day) g.uShade.value = shade.render(world.renderer, world.lightDir); g.uShades.value = day ? 1 : 0; };
+  world.alps.city = { group, parts: squares, trims, count: drawn, update, night };
   // (what the lamps, the gardens and the scene's own bookkeeping ask of the houses: js/world/approach-buildings.js)
   const glow = { set emissiveIntensity(v) { night.value = v * 2.2; }, get emissiveIntensity() { return night.value / 2.2; } };
-  world.approachBuildings = { group, materials: [glow], footprints, updateShadows };
-  glow.emissiveIntensity = world.tod === 'night' ? 0.55 : world.tod === 'dusk' ? 0.2 : 0; updateShadows();
+  world.approachBuildings = { group, materials: [glow], footprints, updateShadows() {} };                 // (its shadows: land.js)
+  glow.emissiveIntensity = world.tod === 'night' ? 0.55 : world.tod === 'dusk' ? 0.2 : 0;
 }
