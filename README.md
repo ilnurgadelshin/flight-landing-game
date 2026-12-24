@@ -994,7 +994,9 @@ The visual assets are bundled locally and need no map service, account or API ke
   of it was a pale patch. The airfield's grass has lush and thin patches and the mower's swaths, seen from the last mile on.
   Under the approach the ground is photographed at 0.4 m a pixel, seven pictures in the layers of one texture (`close.js`), and
   every garden's, avenue's and river bank's tree is its own, 38,000 of them, found in the survey with its height and the width
-  of its crown; within 330 m of the eye (560 m on a computer) it has a leafy crown (`forest.js`). Cars drive on 55 city streets.
+  of its crown; within 400 m of the eye (560 m on a computer) it has a stem and a leafy crown (`forest.js`): some 26 clumps about
+  a dark core, each turned to the eye, from one small picture that the game draws itself (`leaves.js`: leaves, a spruce's boughs,
+  bare twigs for the winter). Cars drive on 55 city streets.
   The mountainsides (`woods.js`, `wild.js`) have a tree for every 14 m of wood, 740,000, each where the survey found a crown.
   Every square of them is one draw, its trees in the order of a lottery: with the distance fewer are drawn, each a little
   wider, and the vertex shader lets a tree grow as the eye comes near, so that none appears at once. The ground between and
