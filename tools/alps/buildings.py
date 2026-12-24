@@ -13,6 +13,13 @@ class Photo:
     def __init__(s,n,cx,cz,size,deep=None): s.a=np.asarray(Image.open(f'{D}{n}.png').convert('RGB')); s.c=(cx,cz,size,deep or size)
     def at(s,x,z):
         cx,cz,size,deep=s.c; m,n=s.a.shape[:2]; i=((x-cx)/size+.5)*n; j=((z-cz)/deep+.5)*m; ok=(i>=1)&(j>=1)&(i<n-1)&(j<m-1); return s.a[np.clip(j,0,m-1).astype(int),np.clip(i,0,n-1).astype(int)] if ok.all() else None
+def viaduct():
+    """The ground under the raised tracks (rails.py), and that of the bend round our airport, where houses stand in the way; nothing if there are no rails yet."""
+    from shapely.ops import substring
+    f=OUT+'rails.json'
+    if not os.path.exists(f): return shapely.Polygon(),shapely.Polygon()
+    import json
+    R=json.load(open(f))['trains']; return shapely.union_all([substring(shapely.LineString(t['points']),a,b).buffer(6) for t in R for a,b in t['raised']]),shapely.LineString(R[0]['points']).buffer(7.5).intersection(shapely.box(-3000,-400,-1000,1000))
 def pack(T,name):
     """The houses of each square kilometre, the largest first, as js/alps/city.js reads them."""
     hx,hz,hb,hh,hr,hn,hc,hp,hk,tab=[],[],[],[],[],[],[],[],[],[]
@@ -24,6 +31,7 @@ def pack(T,name):
     b=struct.pack('<4sIII',b'ALP2',len(tab),n,len(pp))+np.array(tab,'<i4').tobytes()+b''.join(np.array(v,t).tobytes() for v,t in ((hx,'<u2'),(hz,'<u2'),(hb,'<i2'),(hh,'<u2'),(hr,'u1'),(hn,'u1'),(hk,'u1')))+cols.T.tobytes()+pp[:,0].astype('<i2').tobytes()+pp[:,1].astype('<i2').tobytes()
     open(OUT+name,'wb').write(gzip.compress(b,9)); print(name,n,'buildings',len(tab),'tiles',len(pp),'corners raw',len(b),'gz',os.path.getsize(OUT+name),'kinds',np.bincount(hk),'blocks with roofs',sum(1 for a,b in zip(hn,hr) if a!=4 and b))
 if __name__=='__main__':
+    VIADUCT,BEND=viaduct()
     c=duckdb.connect(); G5,S5=mosaic(1),mosaic(2); G2,S2m=mosaic2(7),mosaic2(8); P=[Photo('strip-1',2500,0,3000,1500),Photo('strip-2',5500,0,3000,1500),Photo('airport',0,0,8000),Photo('final',6000,0,8000),Photo('approach',6000,0,24000)]; near=np.load(D+'near.npy')
     rows=c.execute(f"SELECT g,height,class,name FROM '{D}ov_buildings.parquet'").fetchall(); polys=[]
     for g,h,k,name in rows:
@@ -32,6 +40,8 @@ if __name__=='__main__':
         if p.area<38: continue
         x,z=p.centroid.x,p.centroid.y
         if not(-10000<x<17900 and abs(z)<6400): continue
+        # (the arches under the railway: rails.js has the viaduct)
+        if x<9500 and p.distance(VIADUCT)<1 and p.intersection(VIADUCT).area>.3*p.area or p.intersects(BEND): continue
         # (what landmarks.py builds: the City Tower, the ski jump and its judges' stand)
         if (math.hypot(x-3397,z+292)<5 and p.area<110) or (3480<x<3525 and 2010<z<2175) or (math.hypot(x-3492,z-1902)<30 and p.area>5000): continue
         if (-1720<x<1800 and -330<z<680) or (abs(z)<75 and -2520<x<2520): continue

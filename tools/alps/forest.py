@@ -15,6 +15,8 @@ for (g,) in duckdb.connect().execute(f"SELECT g FROM '{D}ov_buildings.parquet'")
     for q in (p.geoms if p.geom_type=='MultiPolygon' else [p]): draw.polygon([((a-x0)/px,(c-z0)/px) for a,c in q.buffer(1.6).exterior.coords],fill=1)
 house=np.asarray(b)>0; h=np.where(house,0,h); s=gaussian_filter(h,.6); small=(maximum_filter(s,3)==s)&(h>2.4)&(h<8.5); big=(maximum_filter(s,5)==s)&(h>=8.5)&(h<42); from slopes import forests,spot
 wood=spot(forests(),X,Z)&(np.abs(Z)>1000)       # (the woods beyond a kilometre are planted by slopes.py)
+import json
+rail=shapely.union_all([shapely.LineString(t['points']).buffer(5.5) for t in json.load(open(OUT+'rails.json'))['trains']]) if os.path.exists(OUT+'rails.json') else shapely.Polygon(); wood|=shapely.contains_xy(rail,X.ravel(),Z.ravel()).reshape(X.shape)        # (nor on the tracks)
 ok=(small|big)&~wood&~((X>-1850)&(X<1950)&(Z>-420)&(Z<760))&~((np.abs(Z)<95)&(h>np.maximum(0,(np.abs(X)-1600)*.02)))       # (none into the way of the approach)
 j,i=np.nonzero(ok); x,z,t=X[j,i],Z[j,i],h[j,i]
 # how wide the crown is: the ring round the top where the height has fallen to half

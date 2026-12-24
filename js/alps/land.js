@@ -12,6 +12,7 @@ import { closePhotos, CLOSE_GLSL } from './close.js';
 import { addFarValley } from './far.js';
 import { addForest } from './forest.js';
 import { addLandmarks } from './landmarks.js';
+import { addRails } from './rails.js';
 import { addStreets } from './streets.js';
 import { addBanks } from './banks.js';
 import { snow } from './season.js';
@@ -138,7 +139,7 @@ export function buildAlps(world) {
     const small = world.lowDetail || world.quality === 'low', reader = compressedPhotos(world);
     const full = reader ? Promise.all(names.map((n) => reader.load(file(`${n}.ktx2`)).then((t) => { t.anisotropy = sharp; return t; }))).then(use).catch((error) => { console.warn('Compressed ground photographs unavailable:', error); return photos('-low'); }) : photos(small ? '-low' : '');
     const cover = load(file(`cover${world.lowDetail ? '-low' : ''}.webp`), false).then((t) => { t.anisotropy = 1; uniforms.uCover.value = t; world.alpsCover = t; });
-    const city = addCity(world), woods = addForest(world), marks = addLandmarks(world), jobs = [full, cover, closePhotos(world).then((t) => { uniforms.uClose.value = t; uniforms.uCloseOn.value = 1; }), load(scenery('grass-color'), true, true).then((t) => { uniforms.uGrass.value = t; }), reliefTexture().then((t) => { uniforms.uRelief.value = t; uniforms.uReliefOn.value = 1; }), addWoods(world), city, woods, marks, city.catch(() => {}).then(() => addStreets(world)), Promise.allSettled([city, woods, marks]).then(() => castShadows(world)), Promise.all([city, woods, marks]).then(() => addFarValley(world))];
+    const city = addCity(world), woods = addForest(world), marks = addLandmarks(world), jobs = [full, cover, closePhotos(world).then((t) => { uniforms.uClose.value = t; uniforms.uCloseOn.value = 1; }), load(scenery('grass-color'), true, true).then((t) => { uniforms.uGrass.value = t; }), reliefTexture().then((t) => { uniforms.uRelief.value = t; uniforms.uReliefOn.value = 1; }), addWoods(world), city, woods, marks, city.catch(() => {}).then(() => addStreets(world)), Promise.allSettled([city, woods, marks]).then(() => castShadows(world)), Promise.all([city, woods, marks]).then(() => addFarValley(world)), marks.then(() => addRails(world))];
     jobs.push(Promise.all([load(scenery('asphalt-color'), true, true), load(scenery('asphalt-normal'), false, true), load(scenery('asphalt-rough'), false, true)]).then(([color, normal, rough]) => {
       world.pavementTextures = { color, normal, rough, wear: wearTexture(world.maxAniso) }; world.runwayShoulders.setTextures(world.pavementTextures);
       for (const m of [world.runwayMat, ...world.pavementMats].filter(Boolean)) detailPavement(m, world.pavementTextures, { painted: !!m.map, wet: uniforms.uWet });

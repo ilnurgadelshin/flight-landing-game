@@ -986,6 +986,11 @@ The visual assets are bundled locally and need no map service, account or API ke
   wider, and the vertex shader lets a tree grow as the eye comes near, so that none appears at once. The ground between and
   beyond them looks like the roof of a wood, not like the photograph's shade; meadows and rock have a grain of their own; and
   the light falls on the shapes of the survey in 12 m steps (`relief.webp`), not on those of the coarser grid that is drawn.
+  On rails and ropes (`rails.js`): trains on the two main lines through Innsbruck, over its viaduct, 430 wagons in the yards,
+  four tram lines, the Hungerburg funicular, the two cable cars up the Nordkette and four gondolas, all on their real routes
+  from OpenStreetMap. Where each is depends on the time alone; the timetable is made so that none meets another on its own
+  track (`test/alps.test.mjs`). The railway makes a bend round our airport, which is longer than the real one, with a
+  tunnel of its own through the shoulder of a hill; one tram line ends before it, and the line to Seefeld is left out: it would cross the runway.
   Winter is one uniform (`season.js`): each material asks for snow on what faces up. The morning's mist is a density that
   halves every thirty metres; its depth along a ray is a difference of two exponentials (`js/world/cloud-layer.js`), the same
   for land, sky and lamps, so it costs next to nothing. Banks of cloud hang before the mountainsides in fair weather, more of

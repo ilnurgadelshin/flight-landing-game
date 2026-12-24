@@ -15,6 +15,7 @@ Q={'buildings':(f"SELECT id,subtype,class,height,num_floors,roof_shape,roof_colo
  'paths':(f"SELECT id,class,names.primary AS name,to_json(road_flags) AS flags,ST_AsWKB(geometry) AS g FROM read_parquet('{R}theme=transportation/type=segment/*') WHERE {where(B)} AND class IN ('footway','cycleway','path','pedestrian','service','track') AND to_json(road_flags) LIKE '%is_bridge%'"),
  'far_buildings':(f"SELECT id,subtype,class,height,num_floors,names.primary AS name,ST_AsWKB(geometry) AS g FROM read_parquet('{R}theme=buildings/type=building/*') WHERE {where(F)}"),
  'far_segments':(f"SELECT id,subtype,class,names.primary AS name,to_json(road_flags) AS flags,ST_AsWKB(geometry) AS g FROM read_parquet('{R}theme=transportation/type=segment/*') WHERE {where(F)} AND (subtype='rail' OR class IN ('motorway','trunk','primary','secondary','tertiary','residential','unclassified'))"),
+ 'aerialways':(f"SELECT id,class,names.primary AS name,ST_AsWKB(geometry) AS g FROM read_parquet('{R}theme=base/type=infrastructure/*') WHERE {where(B)} AND subtype='aerialway'"),
  'use':(f"SELECT id,subtype,class,names.primary AS name,ST_AsWKB(geometry) AS g FROM read_parquet('{R}theme=base/type=land_use/*') WHERE {where(B)}")}
 def run(k):
     t=time.time()

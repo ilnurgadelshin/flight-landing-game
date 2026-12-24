@@ -10,6 +10,7 @@ Python 3 with `numpy pillow pyproj tifffile duckdb shapely scipy`, Node with `sh
 | `heights.py` | the survey; AWS terrain tiles down the valley and beyond Tyrol | `heights.bin.gz` |
 | `photos.py`, `photos.py strip-1 strip-2`, `photos.py close-1 .. close-7` | basemap.at orthophoto; Sentinel-2 cloudless 2016 beyond Austria | pictures (the strips only for the colours of roofs and trees; close: 0.4 m a pixel under the approach) |
 | `cover.py` | water and land cover, tree heights from the survey | water, wood, town |
+| `rails.py` (before `buildings.py`) | railways, tram lines, the funicular, ropeways; pylon heights from the survey | `rails.json` |
 | `buildings.py` | outlines, heights and roofs from the survey, roof colours from the photograph | `buildings.bin.gz` |
 | `lines.py`, `slopes.py`, `forest.py` | streets; the woods on the mountainsides, a tree for each 14 m, and the relief (`slopes.py trees`, `slopes.py relief` for one of them; `relief-75.webp` from `$ALPS_WORK` is `relief.webp`); beside the approach each tree with its crown | `streets.json`, `woods.bin.gz`, `relief.webp`, `gardens.bin.gz` |
 | `landmarks.py` | church towers found in the survey, the bridges, the ski jump's profile and its hill | `landmarks.json` |

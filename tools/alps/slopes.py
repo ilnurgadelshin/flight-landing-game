@@ -22,6 +22,8 @@ if __name__=='__main__':
         box=(X>-2500)&(X<9600)&(np.abs(Z)<1700); field=(X>-1850)&(X<1950)&(Z>-420)&(Z<760); way=(np.abs(Z)<95)&(np.abs(X)<2600)
         ok=(h>5.2)&(h<46)&~house&~field&~way&np.where(wood,~box|(np.abs(Z)>1000),green&~box)
         q=np.where(ok,h,0).reshape(W['nz'],3,W['nx'],3).transpose(0,2,1,3).reshape(W['nz'],W['nx'],9); k=q.argmax(2); H=q.max(2); c=np.clip(np.round((H-3)/2.6),1,15).astype(np.uint8)
+        if os.path.exists(OUT+'rails.json'):           # none on the tracks (rails.py)
+            import json; J=json.load(open(OUT+'rails.json')); r=shapely.union_all([shapely.LineString(t['points']).buffer(7) for t in J['trains']+J['trams']]); shapely.prepare(r); a,b=np.meshgrid(cx,cz); H=np.where(shapely.contains_xy(r,a.ravel(),b.ravel()).reshape(a.shape),0,H)
         out=np.where(H>0,(c<<4)|k.astype(np.uint8),0).astype(np.uint8); open(OUT+'woods.bin.gz','wb').write(gzip.compress(out.tobytes(),9,mtime=0)); print(int((out>0).sum()),'trees of',out.size,'cells; heights',np.percentile(H[H>0],[5,50,95]).round(1),os.path.getsize(OUT+'woods.bin.gz'),'B')
     if 'trees' not in sys.argv:
         n=2048; X,Z=grid(6000,0,24000,24000,n,n); st=24000/n; g=np.mean([sample(G,X+dx,Z+dz) for dx in (-3,3) for dz in (-3,3)],0); bad=np.isnan(g); print('no survey',bad.mean().round(4))
