@@ -994,6 +994,12 @@ The visual assets are bundled locally and need no map service, account or API ke
   bank is, from OpenStreetMap's water. Streaks and ripples drift with it round the bends; the middle is dark green, the shoals
   are stony with a little white. Seen as flat as from an aeroplane water shows what stands behind it, so it mirrors the
   mountains and banks (by the direction, no second picture is drawn) and the sky only above them.
+  Its streets, lanes and car parks (`roads.js`, `tools/alps/roads.py`, 165 KB: 456 km of them from OpenStreetMap) are asphalt
+  with an edge that stays sharp however near: how far it is to the kerb lies in the shadows' map (blue; `shade.js`), so it costs
+  no further texture. The main ones have dashes, car parks lines between their bays, and 25,000 parked cars stand there and at
+  the kerbs of the small streets, drawn within 700 m, none in a wall. What the photograph has between them is calmed: it was
+  blurred and as light as at noon. Where the houses under the approach lights were left out (they would stand in the lights'
+  way) there is now grass instead of the photograph of their roofs.
   What is less than some two pixels only blinks as the view moves: chimneys, dormers and balconies sink into their houses before
   that and grow out of them again, and far off the light (not the colour) of a house's wall and roof draws together.
   Walls are painted as after some winters, each house by its own years: fresh white sends back so much sun that a whole hillside

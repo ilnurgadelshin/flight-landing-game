@@ -6,7 +6,7 @@ def con():
 def bbox(x0,x1,z0,z1):
     x=np.array([x0,x1,x0,x1]);z=np.array([z0,z0,z1,z1]); lo,la=ll(x,z); return lo.min(),lo.max(),la.min(),la.max()
 R='s3://overturemaps-us-west-2/release/2026-12-16.0/'
-B=bbox(-10500,22000,-8500,8500); W=bbox(-24000,56000,-40000,40000); F=bbox(17000,46000,-20000,7000)       # (F: down the valley, where the long approach begins)
+B=bbox(-10500,22000,-8500,8500); W=bbox(-24000,56000,-40000,40000); F=bbox(17000,46000,-20000,7000); C=bbox(1500,8900,-1900,1900)       # (F: down the valley, where the long approach begins; C: the city under the approach)
 def where(b): return f"bbox.xmin<{b[1]} AND bbox.xmax>{b[0]} AND bbox.ymin<{b[3]} AND bbox.ymax>{b[2]}"
 Q={'buildings':(f"SELECT id,subtype,class,height,num_floors,roof_shape,roof_color,facade_color,names.primary AS name,list_transform(sources, lambda s: s.dataset) AS src,ST_AsWKB(geometry) AS g FROM read_parquet('{R}theme=buildings/type=building/*') WHERE {where(B)}"),
  'water':(f"SELECT id,subtype,class,names.primary AS name,ST_AsWKB(geometry) AS g FROM read_parquet('{R}theme=base/type=water/*') WHERE {where(W)}"),
@@ -16,6 +16,8 @@ Q={'buildings':(f"SELECT id,subtype,class,height,num_floors,roof_shape,roof_colo
  'far_buildings':(f"SELECT id,subtype,class,height,num_floors,names.primary AS name,ST_AsWKB(geometry) AS g FROM read_parquet('{R}theme=buildings/type=building/*') WHERE {where(F)}"),
  'far_segments':(f"SELECT id,subtype,class,names.primary AS name,to_json(road_flags) AS flags,ST_AsWKB(geometry) AS g FROM read_parquet('{R}theme=transportation/type=segment/*') WHERE {where(F)} AND (subtype='rail' OR class IN ('motorway','trunk','primary','secondary','tertiary','residential','unclassified'))"),
  'aerialways':(f"SELECT id,class,names.primary AS name,ST_AsWKB(geometry) AS g FROM read_parquet('{R}theme=base/type=infrastructure/*') WHERE {where(B)} AND subtype='aerialway'"),
+ 'lanes':(f"SELECT id,class,names.primary AS name,to_json(level_rules) AS levels,ST_AsWKB(geometry) AS g FROM read_parquet('{R}theme=transportation/type=segment/*') WHERE {where(C)} AND class IN ('service','pedestrian','living_street')"),
+ 'parking':(f"SELECT id,subtype,class,names.primary AS name,ST_AsWKB(geometry) AS g FROM read_parquet('{R}theme=base/type=infrastructure/*') WHERE {where(C)} AND class IN ('parking','parking_space','motorcycle_parking')"),
  'use':(f"SELECT id,subtype,class,names.primary AS name,ST_AsWKB(geometry) AS g FROM read_parquet('{R}theme=base/type=land_use/*') WHERE {where(B)}")}
 def run(k):
     t=time.time()

@@ -26,7 +26,7 @@ export async function addStreets(world) {
   material.vertexShader = material.vertexShader.replace(DIM, `${DIM}\n    vBright *= pow(min(1.0, 3000.0 / max(dist, 1.0)), 1.6);`);
   const points = new THREE.Points(geometry, material); points.name = 'Country lights'; points.frustumCulled = false; points.renderOrder = 5; points.visible = false; world.scene.add(points);
   world.nightLights = { points, lamps: n, update(daylight) { points.visible = daylight < 0.6; } };
-  // (the city's streets have slower cars, closer together, each street its own pace)
-  world.approachRoads = { roads: [...[...data.ways, ...far.ways].map((w, i) => ({ ...w, speed: PACE[w.kind] + (i * 0.618 % 1) * 4 })), ...data.city.map((w, i) => ({ ...w, speed: 9 + (i * 0.618 % 1) * 5, every: low ? 260 : 170 }))] };
+  // (the city's streets have slower cars, closer together, each street its own pace; in the small ones they pass between those that are parked)
+  world.approachRoads = { roads: [...[...data.ways, ...far.ways].map((w, i) => ({ ...w, speed: PACE[w.kind] + (i * 0.618 % 1) * 4 })), ...data.city.map((w, i) => ({ ...w, width: w.kind === 'residential' ? 5.4 : w.width, speed: 9 + (i * 0.618 % 1) * 5, every: low ? 260 : 170 }))] };
   addCars(world);
 }

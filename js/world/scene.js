@@ -825,7 +825,7 @@ export class World {
     this.nightLights?.update(this.daylight, eye);
     this.ramp.update(this.time, eye);
     this.cars?.update(this.time, eye, this.daylight);
-    if (this.alps) { this.alps.city?.update(eye); this.alps.forest?.update(eye); this.alps.woods?.update(eye); this.alps.rails?.update(this.time, eye); this.groundUniforms.uTime.value = this.time; }
+    if (this.alps) { this.alps.city?.update(eye); this.alps.forest?.update(eye); this.alps.woods?.update(eye); this.alps.roads?.update(eye); this.alps.rails?.update(this.time, eye); this.groundUniforms.uTime.value = this.time; }
   }
 
   render() {

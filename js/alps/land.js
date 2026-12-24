@@ -7,7 +7,7 @@ import { detailPavement, wearTexture } from '../world/pavement.js';
 import { compressedPhotos } from '../world/compressed-photos.js';
 import { NEAR, VALLEY, FAR, SLOPES, alpsHeight } from './heights.js';
 import { addCity } from './city.js';
-import { SHADED, Shade } from './shade.js';
+import { KERB, SHADED, Shade } from './shade.js';
 import { closePhotos, CLOSE_FN, CLOSE_GLSL } from './close.js';
 import { addFarValley } from './far.js';
 import { addForest } from './forest.js';
@@ -17,6 +17,7 @@ import { addStreets } from './streets.js';
 import { addBanks } from './banks.js';
 import { snow } from './season.js';
 import { loadSurfaces, surface, SURFACE, SURFACE_GLSL } from './surfaces.js';
+import { addRoads, ROADS_GLSL } from './roads.js';
 import { flowTexture, RIVER_GLSL, RIVER_MIRROR, RIVER_NORMAL, RIVER_PARS } from './river.js';
 import { reliefTexture, wildData, WILD_GLSL } from './wild.js';
 import { addWoods } from './woods.js';
@@ -49,7 +50,7 @@ const UNDER = [
 /** The shadows of the city and its trees on the ground, for the sun as it stands and whenever it has moved; none at night. */
 function castShadows(world) {
   const { shade } = world.alps, g = world.groundUniforms; g.uLay.value = shade.lay(); g.uLayOn.value = 1; shade.finish();
-  const cast = () => { const day = world.tod !== 'night'; if (day) g.uShade.value = shade.render(world.renderer, world.lightDir); g.uShades.value = day ? 1 : 0; };
+  const cast = () => { const day = world.tod !== 'night'; if (day || !shade.map) g.uShade.value = shade.render(world.renderer, world.lightDir); g.uShades.value = day ? 1 : 0; };
   if (world.approachBuildings) world.approachBuildings.updateShadows = cast; cast();
 }
 
@@ -71,7 +72,7 @@ export function buildAlps(world) {
       #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
         gl_FragDepth += 2.7e-4;
       #endif`).replace('#include <common>', `#include <common>
-      varying vec2 vGroundXZ; varying float vGroundY; varying vec3 vLie; uniform sampler2D uPhoto[5], uCover, uShade, uRelief, uLay; ${CLOSE_FN} uniform float uShades, uLayOn; ${SURFACE_GLSL} uniform float uSnow, uReady, uReliefOn, uWet, uAlbedo, uTime; vec2 groundDx, groundDy, tilt = vec2(0.); vec3 lie; float water = 0., rock = 0., wood = 0., crown_ = .37, cast_ = 1., white_ = 0., deep_ = 0., paved_ = 0.;
+      varying vec2 vGroundXZ; varying float vGroundY; varying vec3 vLie; uniform sampler2D uPhoto[5], uCover, uShade, uRelief, uLay; ${CLOSE_FN} uniform float uShades, uLayOn; ${SURFACE_GLSL} uniform float uSnow, uReady, uReliefOn, uWet, uAlbedo, uTime; vec2 groundDx, groundDy, tilt = vec2(0.); vec3 lie; float water = 0., rock = 0., wood = 0., crown_ = .37, cast_ = 1., white_ = 0., deep_ = 0., paved_ = 0., road_ = 0.;
       ${AIRPORT_GROUND_GLSL} ${RIVER_PARS}
       // One photograph under the sharper ones already laid: read only where some of it still shows.
       void under(inout vec3 land, inout float open, sampler2D photo, vec2 uv, float edged, vec2 span) {
@@ -86,14 +87,14 @@ export function buildAlps(world) {
       land = mix(diffuseColor.rgb * vec3(.10, .13, .07), land, uReady);
       vec2 coverUV = (vGroundXZ - vec2(6000., 0.)) * vec2(1., -1.) / 24000. + .5; vec3 cover = max(abs(coverUV.x - .5), abs(coverUV.y - .5)) < .5 ? textureGrad(uCover, coverUV, groundDx * vec2(1., -1.) / 24000., groundDy * vec2(1., -1.) / 24000.).rgb : vec3(0.);
       // The shadows of houses and trees (shade.js), over the photograph's own.
-      vec2 shadeUV = (vGroundXZ - vec2(${SHADED.x}., ${SHADED.z}.)) * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.) + .5; if (uShades > .5 && max(abs(shadeUV.x - .5), abs(shadeUV.y - .5)) < .499) cast_ = 1. - .58 * textureGrad(uShade, shadeUV, groundDx * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.), groundDy * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.)).r; land *= cast_; vec3 seen_ = land;
+      vec2 shadeUV = (vGroundXZ - vec2(${SHADED.x}., ${SHADED.z}.)) * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.) + .5; float street_ = -8., lawn_ = 0.; if (max(abs(shadeUV.x - .5), abs(shadeUV.y - .5)) < .499) { vec4 lie4 = textureGrad(uShade, shadeUV, groundDx * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.), groundDy * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.)); cast_ = 1. - .58 * uShades * lie4.r; if (lie4.b > 0.) street_ = lie4.b * ${KERB * 2}. - ${KERB}.; lawn_ = lie4.a; } land *= cast_; vec3 seen_ = land;
       // (between houses less of the sky is seen)
       if (uLayOn > .5 && max(abs(shadeUV.x - .5), abs(shadeUV.y - .5)) < .49) { float built = texture2D(uLay, vec2(shadeUV.x, 1. - shadeUV.y)).g * 1.5; deep_ = built / (built + 7.); }
       // Near the eye the photograph has less than a pixel of its own to give: grain of its kind goes on.
       float close = (1. - smoothstep(60., 900., far)) * uReady;
       // The airport's own turf, over what stood there; a strip of it under the approach lights.
       vec2 q = abs(vGroundXZ - vec2(75., 175.)) - vec2(1675., 475.), s = abs(vGroundXZ - vec2(2050., 0.)) - vec2(480., 22.);
-      float ragged = 9. * sin(vGroundXZ.x * .024) + 7. * sin(vGroundXZ.y * .035), airfield = max(1. - smoothstep(-30., 45., max(q.x, q.y) + ragged), .85 * (1. - smoothstep(-9., 9., max(s.x, s.y) + ragged * .35))) * uReady;
+      float ragged = 9. * sin(vGroundXZ.x * .024) + 7. * sin(vGroundXZ.y * .035), airfield = max(1. - smoothstep(-30., 45., max(q.x, q.y) + ragged), .85 * (1. - smoothstep(-9., 9., max(s.x, s.y) + ragged * .35))) * uReady, offField = 1. - smoothstep(-20., 20., -max(q.x, q.y) - ragged); airfield = max(airfield, lawn_ * uReady);
       if (close > .001 || airfield > .001) {
         const mat2 across = mat2(.545, -.839, .839, .545);
         float grass = textureGrad(uSurf, vec3(vGroundXZ / 18., ${SURFACE.GRASS}.), groundDx / 18., groundDy / 18.).g + textureGrad(uSurf, vec3(across * vGroundXZ / 29. + .31, ${SURFACE.GRASS}.), across * groundDx / 29., across * groundDy / 29.).g;
@@ -108,10 +109,11 @@ export function buildAlps(world) {
         }
       }
       ${WILD_GLSL}
+      ${ROADS_GLSL}
       // Winter: snow on the fields and the mountains, thinner on steep rock; the woods dusted with it; streets and squares cleared but for their edges.
       if (uSnow > .01) {
         float l = max(light_, .012), green_ = smoothstep(.02, .14, (seen_.g - max(seen_.r, seen_.b)) / l), town_ = max(smoothstep(.05, .45, cover.b), near_), swept = town_ * (1. - green_) * smoothstep(.028, .085, light_) * smoothstep(.93, .985, lie.y) * (1. - airfield), thin = mix(1., .30, smoothstep(.80, .55, lie.y));
-        float drift = wildAt(vGroundXZ / 97., groundDx / 97., groundDy / 97.).a; white_ = uSnow * (1. - cover.r) * mix(mix(.97, .16 + .42 * drift, swept), .16 + .62 * crown_, wood) * mix(thin * (.86 + .28 * drift), 1., max(wood, swept));
+        float drift = wildAt(vGroundXZ / 97., groundDx / 97., groundDy / 97.).a; white_ = uSnow * (1. - cover.r) * mix(mix(.97, .16 + .42 * drift, swept), .16 + .62 * crown_, wood) * mix(thin * (.86 + .28 * drift), 1., max(wood, swept)) * (1. - .82 * road_);
         vec3 bed = mix(land, land * .62 + vec3(.012, .014, .018), swept); land = mix(bed, vec3(.70, .75, .82) * (.92 + .10 * drift) * cast_, clamp(white_, 0., 1.));
       }
       // The Inn: glacier water, the sky in it.
@@ -147,7 +149,7 @@ ${RIVER_NORMAL.trimStart()}`)
     const small = world.lowDetail || world.quality === 'low', reader = compressedPhotos(world);
     const full = reader ? Promise.all(names.map((n) => reader.load(file(`${n}.ktx2`)).then((t) => { t.anisotropy = sharp; return t; }))).then(use).catch((error) => { console.warn('Compressed ground photographs unavailable:', error); return photos('-low'); }) : photos(small ? '-low' : '');
     const cover = load(file(`cover${world.lowDetail ? '-low' : ''}.webp`), false).then((t) => { t.anisotropy = 1; uniforms.uCover.value = t; world.alpsCover = t; });
-    const city = addCity(world), woods = addForest(world), marks = addLandmarks(world), jobs = [full, cover, closePhotos(world).then((t) => { uniforms.uClose.value = t; uniforms.uCloseOn.value = 1; }), loadSurfaces(wildData()), flowTexture().then((t) => { uniforms.uFlow.value = t; uniforms.uFlowOn.value = 1; }), reliefTexture().then((t) => { uniforms.uRelief.value = t; uniforms.uReliefOn.value = 1; }), addWoods(world), city, woods, marks, city.catch(() => {}).then(() => addStreets(world)), Promise.allSettled([city, woods, marks]).then(() => castShadows(world)), Promise.all([city, woods, marks]).then(() => addFarValley(world)), marks.then(() => addRails(world))];
+    const city = addCity(world), woods = addForest(world), marks = addLandmarks(world), roads = Promise.allSettled([city, marks]).then(() => addRoads(world)), jobs = [full, cover, closePhotos(world).then((t) => { uniforms.uClose.value = t; uniforms.uCloseOn.value = 1; }), loadSurfaces(wildData()), flowTexture().then((t) => { uniforms.uFlow.value = t; uniforms.uFlowOn.value = 1; }), reliefTexture().then((t) => { uniforms.uRelief.value = t; uniforms.uReliefOn.value = 1; }), addWoods(world), city, woods, marks, city.catch(() => {}).then(() => addStreets(world)), roads, Promise.allSettled([city, woods, marks, roads]).then(() => castShadows(world)), Promise.all([city, woods, marks]).then(() => addFarValley(world)), marks.then(() => addRails(world))];
     jobs.push(Promise.all([load(scenery('asphalt-color'), true, true), load(scenery('asphalt-normal'), false, true), load(scenery('asphalt-rough'), false, true)]).then(([color, normal, rough]) => {
       world.pavementTextures = { color, normal, rough, wear: wearTexture(world.maxAniso) }; world.runwayShoulders.setTextures(world.pavementTextures);
       for (const m of [world.runwayMat, ...world.pavementMats].filter(Boolean)) detailPavement(m, world.pavementTextures, { painted: !!m.map, wet: uniforms.uWet });

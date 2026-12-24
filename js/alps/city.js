@@ -141,11 +141,11 @@ export async function addCity(world) {
     }
     return drawn;
   };
-  const drawn = await settle(await readBuildings(), 'Houses', footprints);
+  const d = await readBuildings(), drawn = await settle(d, 'Houses', footprints);
   trims.finish(night, world.groundUniforms); group.add(trims.group); world.scene.add(group);
   // Houses of a pixel or two are the photograph's: each square draws its largest, as many as are seen from there.
   const update = (eye) => { for (const p of squares) { const away = Math.max(0, Math.hypot(p.x - eye.x, p.z - eye.z, eye.y * 0.7) - 1300), least = (away * (low ? 0.0029 : 0.0013)) ** 2; let a = 0, b = p.sizes.length; if (least > p.sizes[b - 1]) while (a < b) { const m = (a + b) >> 1; if (p.sizes[m] >= least) a = m + 1; else b = m; } else a = b; p.mesh.geometry.setDrawRange(0, a ? p.ends[a - 1] : 0); p.mesh.visible = a > 0; } trims.update(eye); };
-  world.alps.city = { group, parts: squares, trims, count: drawn, update, night, async extend(d, name) { const n = await settle(d, name, null); world.alps.city.beyond = n; } };
+  world.alps.city = { group, data: d, parts: squares, trims, count: drawn, update, night, async extend(d, name) { const n = await settle(d, name, null); world.alps.city.beyond = n; } };
   // (what the lamps, the gardens and the scene's own bookkeeping ask of the houses: js/world/approach-buildings.js)
   const glow = { set emissiveIntensity(v) { night.value = v * 2.2; world.alps.landmarks?.setNight(v); }, get emissiveIntensity() { return night.value / 2.2; } };
   world.approachBuildings = { group, materials: [glow], footprints, updateShadows() {} };                 // (its shadows: land.js)
