@@ -14,6 +14,7 @@
 // through the post-processing chain), and its colour comes from the model per view direction.
 import * as THREE from 'three';
 import {CLOUD_LAYER_GLSL,CLOUD_FRINGE} from './cloud-layer.js';
+import { ALPS } from '../place.js';
 
 const TOTAL_RAYLEIGH = [5.804542996261093e-6, 1.3562911419845635e-5, 3.0265902468824876e-5];
 const MIE_CONST = [1.8399918514433978e14, 2.7798023919660528e14, 4.0790479543861094e14];
@@ -75,6 +76,11 @@ export const SKY_GLSL = /* glsl */`
     if (a > 0.0) color = mix(color, cloudColor(dir), a);
     return color;
   }
+${ALPS ? `  // And by the mist on the valley's floor, bright towards a low sun.
+  vec3 mistOver(vec3 color, vec3 dir, float d, float banks) {
+    float t = mistDepth(dir, d) * banks; if (t < .003) return color;
+    return mix(color, mistColor * (.86 + 1.1 * pow(max(dot(dir, skySunDir), 0.), 10.)), 1. - exp(-t));
+  }` : ''}
 `;
 
 // the fog, as the first thing the tone-mapping chunk does (every material includes it right after
@@ -88,7 +94,7 @@ const FOG_APPLY = /* glsl */`
   #endif
   gl_FragColor.rgb = mix( gl_FragColor.rgb, hazeColor( normalize( vFogDir ) ), fogFactor );
   gl_FragColor.rgb = cloudCover(gl_FragColor.rgb,normalize(vFogDir),length(vFogDir));
-#endif
+${ALPS ? '  if (mist.x > 0.) gl_FragColor.rgb = mistOver(gl_FragColor.rgb, normalize(vFogDir), length(vFogDir), mistBanks(cloudEye.xz + vFogDir.xz));\n' : ''}#endif
 `;
 
 let installed = null;
@@ -143,6 +149,7 @@ export class Atmosphere {
   constructor() {
     this.uniforms = {
       cloudLayer: {value:new THREE.Vector4(0,1,CLOUD_FRINGE,0)},
+      mist: { value: new THREE.Vector4(0, 0, 30, 0) }, mistColor: { value: new THREE.Color(0.6, 0.6, 0.6) },     // (only the Alps' shaders ask for them)
       cloudEye: {value:new THREE.Vector3()},
       cloudTint: {value:new THREE.Color(0.5, 0.5, 0.5)},
       cloudHaze: {value:0},

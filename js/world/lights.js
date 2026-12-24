@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { MASTS, MAST_Z, MAST_HEIGHT } from './floodlight.js';
 import { RUNWAY, DEG } from '../config.js';
-import {CLOUD_LAYER_GLSL} from './cloud-layer.js';
+import {CLOUD_LAYER_GLSL,MIST_LAMPS} from './cloud-layer.js';
 
 const VERT = /* glsl */`
   attribute vec3 color;
@@ -79,7 +79,7 @@ const FRAG = /* glsl */`
     // lights punch through fog better than terrain (Koschmieder-ish) but still fade
     float fog = exp(-uFogDensity * uFogDensity * vDepth * vDepth * 0.55);
     // No visibility floor: it made the whole runway glow through opaque cloud.
-    a *= fog*(1.-cloudOpacity(normalize(vCloudDir),vDepth));
+    a *= fog*(1.-cloudOpacity(normalize(vCloudDir),vDepth))${MIST_LAMPS};
     // by day the lights are dimmer relative to the scene
     a *= mix(1.0, 0.48, uDaylight);
     gl_FragColor = vec4(vColor * (1.0 + 0.6 * core) * mix(1.0, uIntensity, core), a);

@@ -1,7 +1,9 @@
-// The Inn valley's heights (tools/alps/heights.py): a 50 m grid from Tyrol's laser survey near the airport, one of
+// The Inn valley's heights (tools/alps/heights.py): a 50 m grid (25 m on the lower slopes) from Tyrol's laser survey near the airport, one of
 // 100 m down the valley, where the long approach comes from, and a 200 m grid of the region, in metres over the runway. The drawn ground has the same triangles, so wheels, houses and
 // trees meet what is seen. Loaded before anything asks for a height (js/physics/elevation.js).
 export const NEAR = { x: -12000, z: -12000, step: 50, nx: 721, nz: 481 }, VALLEY = { x: 24000, z: -18000, step: 100, nx: 181, nz: 241 }, FAR = { x: -30000, z: -40000, step: 200, nx: 431, nz: 401 };
+/** The lower mountainsides beside the approach, north and south of the city, in steps of 25 m. */
+export const SLOPES = [-3400, 1000].map((z) => ({ x: 500, z, step: 25, nx: 421, nz: 97 }));
 
 export async function gunzip(name) {
   const url = new URL(`../../assets/alps/${name}`, import.meta.url);
@@ -18,7 +20,7 @@ function unpack(raw, g, from) {
 }
 export async function loadHeights() {
   const bytes = await gunzip('heights.bin.gz'), raw = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2);
-  NEAR.data = unpack(raw, NEAR, 0); VALLEY.data = unpack(raw, VALLEY, NEAR.nx * NEAR.nz); FAR.data = unpack(raw, FAR, NEAR.nx * NEAR.nz + VALLEY.nx * VALLEY.nz);
+  let from = 0; for (const g of [NEAR, VALLEY, FAR, ...SLOPES]) { g.data = unpack(raw, g, from); from += g.nx * g.nz; }
 }
 /** On the triangle that is drawn there. Beyond the region the edge goes on. */
 function on(g, x, z) {
@@ -28,4 +30,5 @@ function on(g, x, z) {
 }
 const within = (g, x, z) => x >= g.x && z >= g.z && x <= g.x + (g.nx - 1) * g.step && z <= g.z + (g.nz - 1) * g.step;
 export const inNear = (x, z) => within(NEAR, x, z), inValley = (x, z) => within(VALLEY, x, z);
-export const alpsHeight = (x, z) => on(inNear(x, z) ? NEAR : inValley(x, z) ? VALLEY : FAR, x, z);
+const onSlope = (x, z) => (z < -3400 || z > 3400 || (z > -1000 && z < 1000) || x < 500 || x > 11000 ? null : SLOPES[z < 0 ? 0 : 1]);
+export const alpsHeight = (x, z) => on(onSlope(x, z) || (inNear(x, z) ? NEAR : inValley(x, z) ? VALLEY : FAR), x, z);

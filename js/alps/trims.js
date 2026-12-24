@@ -2,6 +2,7 @@
 // rooms of flat roofs. All of one shape, a box that may have a little gable on top, placed by the thousand; each square
 // of 400 m is drawn only while the eye is near it, its largest parts from farthest.
 import * as THREE from 'three';
+import { lieSnow } from './season.js';
 
 export const TRIM = { PLAIN: 0, BALCONY: 1, WINDOW: 2, CHIMNEY: 3 };
 const CELL = 400;
@@ -34,6 +35,7 @@ function trimMaterial(night) {
           diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(.5), r.x * r.y * .6), vec3(.04, .052, .066), q.x * q.y); pane = vec3(1., .72, .40) * q.x * q.y * step(.55, seed);
         } else if (kind == 3. && top) diffuseColor.rgb = vec3(.035);`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += pane * uNightWindows;');
+    lieSnow(sh, 0.45, 0.66);
   };
   material.customProgramCacheKey = () => 'alps-trims'; return material;
 }

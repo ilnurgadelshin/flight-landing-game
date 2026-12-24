@@ -1,14 +1,13 @@
 // The valley's trees. Beside the approach every garden's and avenue's own, found one by one in the laser survey with their
-// height and the width of their crown (tools/alps/forest.py: gardens.bin.gz); beyond, the woods' tallest (trees.bin.gz).
+// height and the width of their crown (tools/alps/forest.py: gardens.bin.gz); the mountainsides' woods: woods.js.
 // From far a tree is a solid little shape; near the eye a leafy crown grows round it, ragged at its rim.
 import * as THREE from 'three';
 import { alpsHeight, gunzip } from './heights.js';
 import { makeRng } from '../physics/atmosphere.js';
+import { snow } from './season.js';
 import { createWorkSlices } from '../world/work-slices.js';
 
 const CELL = 1000, ROUGH = 900, KIND = { SPRUCE: 0, CROWN: 1 };
-/** Here the gardens' trees are the whole of them: x from, to; z either side (m). */
-const GARDENS = { from: -2500, to: 9600, side: 1700 };
 
 /** A spruce one metre high and wide: skirts of drooping branches, one over the other, ragged round the rim. */
 function spruce(tiers, sides) {
@@ -38,19 +37,19 @@ const PLACED = `vec2 span = vec2(tree.x, tree.y) * 25.5 * vec2(1., 2.); float c 
   float grown = uNear > .5 ? mix(.80, 1.06, smoothstep(uReach, uReach * .72, distance((modelMatrix * vec4(place.xyz, 1.)).xz, cameraPosition.xz))) : .93;
   vec3 q = vec3(position.x * span.x * grown, position.y * span.y, position.z * span.x * grown); vLeaf = q + place.xyz;
   vec3 transformed = place.xyz + vec3(c * q.x + s * q.z, q.y, c * q.z - s * q.x);
-  float light = tree.z * 2., green = tree.w; vec3 broad = mix(vec3(.050, .056, .022), vec3(.030, .054, .017), green), needle = mix(vec3(.026, .036, .022), vec3(.019, .036, .017), green); vTint = (uSpruce > .5 ? needle : broad) * light * shade;`;
+  float light = tree.z * 2., green = tree.w; vec3 broad = mix(vec3(.050, .056, .022), vec3(.030, .054, .017), green), needle = mix(vec3(.026, .036, .022), vec3(.019, .036, .017), green); vTint = (uSpruce > .5 ? needle : broad) * light * shade; vTint = mix(vTint, uSpruce > .5 ? mix(vTint, vec3(.60, .65, .72), .22 + .45 * position.y * fract(place.w * 7.)) : vec3(.235, .215, .205) * (.62 + .5 * shade) * mix(1., light, .5), uSnow); if (uSnow > .5 && uSpruce < .5) { transformed.xz = place.xz + (transformed.xz - place.xz) * .84; };`;
 function material(kind, near, reach) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.7 });
   m.onBeforeCompile = (sh, renderer) => { THREE.Material.prototype.onBeforeCompile.call(m, sh, renderer);     // (the haze: js/world/sky.js)
-    Object.assign(sh.uniforms, { uNear: { value: near ? 1 : 0 }, uReach: { value: reach }, uSpruce: { value: kind === KIND.SPRUCE ? 1 : 0 } });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX} uniform float uSpruce;`).replace('#include <beginnormal_vertex>', `float turnC = cos(place.w), turnS = sin(place.w); vec3 objectNormal = vec3(turnC * normal.x + turnS * normal.z, normal.y, turnC * normal.z - turnS * normal.x);`).replace('#include <begin_vertex>', PLACED);
+    Object.assign(sh.uniforms, { uSnow: snow, uNear: { value: near ? 1 : 0 }, uReach: { value: reach }, uSpruce: { value: kind === KIND.SPRUCE ? 1 : 0 } });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX} uniform float uSpruce, uSnow;`).replace('#include <beginnormal_vertex>', `float turnC = cos(place.w), turnS = sin(place.w); vec3 objectNormal = vec3(turnC * normal.x + turnS * normal.z, normal.y, turnC * normal.z - turnS * normal.x);`).replace('#include <begin_vertex>', PLACED);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vTint, vLeaf;
+      varying vec3 vTint, vLeaf; uniform float uSnow;
       float leafAt(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
       float leaves(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(leafAt(i), leafAt(i + vec3(1., 0., 0.)), f.x), mix(leafAt(i + vec3(0., 1., 0.)), leafAt(i + vec3(1., 1., 0.)), f.x), f.y), mix(mix(leafAt(i + vec3(0., 0., 1.)), leafAt(i + vec3(1., 0., 1.)), f.x), mix(leafAt(i + vec3(0., 1., 1.)), leafAt(i + 1.), f.x), f.y), f.z); }`)
       .replace('#include <color_fragment>', near ? `float clump = leaves(vLeaf * 1.5), twig = leaves(vLeaf * 4.3 + 7.); diffuseColor.rgb = vTint * (.52 + .62 * clump + .34 * twig);
         // ragged at the rim: where the crown turns away from the eye, only some of it is leaves
-        if (abs(dot(normalize(vNormal), normalize(vViewPosition))) < .62 * (clump * .62 + twig * .38) - .06) discard;` : 'diffuseColor.rgb = vTint;');
+        if (abs(dot(normalize(vNormal), normalize(vViewPosition))) < (.62 + .30 * uSnow) * (clump * .62 + twig * .38) - .06) discard;` : 'diffuseColor.rgb = vTint;');
     // (light goes through leaves: a crown against the sun is not black)
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= 1.45;');
   };
@@ -64,23 +63,23 @@ function geometry(shape, place, tree) {
 }
 
 export async function addForest(world) {
-  const low = world.lowDetail || world.quality === 'low', phone = world.lowDetail, whole = !low || world.quality === 'high', work = createWorkSlices(), rng = makeRng(5521), [woods, gardens] = await Promise.all(['trees.bin.gz', 'gardens.bin.gz'].map(async (n) => { const b = await gunzip(n); return new Int16Array(b.buffer, b.byteOffset, b.length / 2); }));
-  const list = [], { shade } = world.alps, nG = gardens.length / 6, G = Math.min(nG, whole ? nG : 16000), nW = woods.length / 4, W = low ? (whole ? 22000 : 9000) : nW, byte = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  const low = world.lowDetail || world.quality === 'low', phone = world.lowDetail, whole = !low || world.quality === 'high', work = createWorkSlices(), rng = makeRng(5521), bytes = await gunzip('gardens.bin.gz'), gardens = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2);
+  const list = [], { shade } = world.alps, nG = gardens.length / 6, G = Math.min(nG, whole ? nG : 16000), byte = (v) => Math.max(0, Math.min(255, Math.round(v)));
   // [x, y, z, turn, kind, width, height, light, green]
   for (let i = 0; i < G; i++) { const x = gardens[i] / 2, z = gardens[nG + i] / 2, h = gardens[2 * nG + i] / 8, w = gardens[3 * nG + i] / 8, y = alpsHeight(x, z), conifer = (h > 9 && w < h * 0.42 && rng() < 0.75) || (y > 45 && h > 13 && rng() < 0.8), wide = conifer ? Math.max(h * 0.30, Math.min(h * 0.42, w)) : Math.max(h * 0.62, Math.min(h * 1.15, w * 1.12)); list.push([x, y, z, conifer ? KIND.SPRUCE : KIND.CROWN, wide, h, gardens[4 * nG + i] / 105, 0.3 + gardens[5 * nG + i] / 90]); shade.tree(x, z, wide * (conifer ? 0.7 : 1), h); }
-  for (let i = 0; i < W; i++) { const x = woods[i] / 2, z = woods[nW + i] / 2; if (x > GARDENS.from && x < GARDENS.to && Math.abs(z) < GARDENS.side) continue; const h = woods[2 * nW + i] / 4, y = alpsHeight(x, z), conifer = (h > 13 && (y > 45 || rng() < 0.35)) || y > 260; list.push([x, y, z, conifer ? KIND.SPRUCE : KIND.CROWN, conifer ? Math.max(h, 13) * (0.38 + rng() * 0.14) : h * (0.72 + rng() * 0.34), h, woods[3 * nW + i] * 3 / 210, 0.5]); }
-  const group = new THREE.Group(), near = new Map(), NEAR = 100, plain = [spruce(2, 6), crown(0, 0)], shapes = low ? plain : [spruce(3, 8), crown(1, 0)], far = [0, 1].map((k) => material(k, false, 1)), parts = []; let done = 0; group.name = 'Inn valley woods';
+  const group = new THREE.Group(), near = new Map(), NEAR = 100, plain = [spruce(2, 6), crown(0, 0)], shapes = low ? plain : [spruce(3, 8), crown(1, 0)], far = [0, 1].map((k) => material(k, false, 1)), parts = []; let done = 0; group.name = 'Trees of the valley';
   /** Plant these: a mesh for each kind and square kilometre; returns where they stand and what they are. `near`: the squares they are found by when the eye is close. */
   const plant = async (list, near, beyond = 0) => {
-    const lots = new Map(); list.forEach((t, i) => { for (const [map, key] of [[lots, `${Math.floor(t[0] / CELL)}:${Math.floor(t[2] / CELL)}:${t[3]}`], [near, `${Math.floor(t[0] / NEAR)}:${Math.floor(t[2] / NEAR)}`]]) { if (!map) continue; if (!map.has(key)) map.set(key, []); map.get(key).push(i); } });
+    const cell = beyond ? 2 * CELL : CELL;
+    const lots = new Map(); list.forEach((t, i) => { for (const [map, key] of [[lots, `${Math.floor(t[0] / cell)}:${Math.floor(t[2] / cell)}:${t[3]}`], [near, `${Math.floor(t[0] / NEAR)}:${Math.floor(t[2] / NEAR)}`]]) { if (!map) continue; if (!map.has(key)) map.set(key, []); map.get(key).push(i); } });
     const place = new Float32Array(list.length * 4), tree = new Uint8Array(list.length * 4); list.forEach((t, i) => { place.set([t[0], t[1] - 0.3, t[2], rng() * 6.283], i * 4); const v = (0.86 + rng() * 0.28) * Math.min(1.35, Math.max(0.7, t[6])); tree.set([byte(t[4] * 10), byte(t[5] * 5), byte(v * 127.5), byte(Math.min(1, Math.max(0, t[7] + (rng() - 0.5) * 0.5)) * 255)], i * 4); });
     for (const [key, own] of lots) {
       own.sort((a, b) => list[b][5] * (0.6 + place[b * 4 + 3] * 0.12) - list[a][5] * (0.6 + place[a * 4 + 3] * 0.12));         // (the tall ones, give or take, are seen from farther)
-      const kind = +key.split(':')[2], n = own.length, p = new Float32Array(n * 4), t = new Uint8Array(n * 4), [cx, cz] = key.split(':').map((q) => (+q + 0.5) * CELL); let lo = 1e9, hi = -1e9;
+      const kind = +key.split(':')[2], n = own.length, p = new Float32Array(n * 4), t = new Uint8Array(n * 4), [cx, cz] = key.split(':').map((q) => (+q + 0.5) * cell); let lo = 1e9, hi = -1e9;
       own.forEach((i, k) => { p.set(place.subarray(i * 4, i * 4 + 4), k * 4); p[k * 4] -= cx; p[k * 4 + 2] -= cz; t.set(tree.subarray(i * 4, i * 4 + 4), k * 4); lo = Math.min(lo, place[i * 4 + 1]); hi = Math.max(hi, place[i * 4 + 1] + 40); });
       // (from ROUGH metres on, and down the valley always, the plainest shape: the same trees in the same places)
-      const at = new THREE.InstancedBufferAttribute(p, 4), of = new THREE.InstancedBufferAttribute(t, 4, true), rough = geometry(plain[kind], at, of), g = low || beyond ? rough : geometry(shapes[kind], at, of); for (const q of new Set([g, rough])) { q.instanceCount = n; q.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, (lo + hi) / 2, 0), Math.hypot(CELL * 0.72, (hi - lo) / 2)); }
-      const mesh = new THREE.Mesh(g, far[kind]); mesh.position.set(cx, 0, cz); mesh.name = `Woods ${key}`; mesh.receiveShadow = !low; group.add(mesh); parts.push({ mesh, n, beyond, g, rough, x: cx, y: (lo + hi) / 2, z: cz }); if ((++done & 3) === 0) { const pause = work.checkpoint(); if (pause) await pause; }
+      const at = new THREE.InstancedBufferAttribute(p, 4), of = new THREE.InstancedBufferAttribute(t, 4, true), rough = geometry(plain[kind], at, of), g = low || beyond ? rough : geometry(shapes[kind], at, of); for (const q of new Set([g, rough])) { q.instanceCount = n; q.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, (lo + hi) / 2, 0), Math.hypot(cell * 0.72, (hi - lo) / 2)); }
+      const mesh = new THREE.Mesh(g, far[kind]); mesh.position.set(cx, 0, cz); mesh.name = `Woods ${key}`; mesh.receiveShadow = !low; group.add(mesh); parts.push({ mesh, n, beyond, cell, g, rough, x: cx, y: (lo + hi) / 2, z: cz }); if ((++done & 3) === 0) { const pause = work.checkpoint(); if (pause) await pause; }
     }
     return { place, tree };
   };
@@ -102,5 +101,5 @@ export async function addForest(world) {
   world.alps.forest = { group, count: list.length, gardens: G, near: fine.map((f) => f.mesh), /** More woods, farther out: x and z in steps of 2 m. */ async extend(woods) {
     const n = woods.length / 4, m = low ? (whole ? 20000 : 8000) : n, more = []; for (let i = 0; i < m; i++) { const x = woods[i] * 2, z = woods[n + i] * 2, h = woods[2 * n + i] / 4, y = alpsHeight(x, z), conifer = h > 13 && (y > 60 ? rng() < 0.85 : rng() < 0.4); more.push([x, y, z, conifer ? KIND.SPRUCE : KIND.CROWN, conifer ? h * (0.38 + rng() * 0.14) : h * (0.72 + rng() * 0.3), h, 0.95 + woods[3 * n + i] * 2 / 210, 0.75]); }
     await plant(more, null, 1); world.alps.forest.beyond = m;
-  }, update(eye) { for (const p of parts) { const away = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) - CELL * 0.6; p.mesh.geometry = away > ROUGH ? p.rough : p.g; p.mesh.geometry.instanceCount = Math.ceil(p.n * Math.min(1, p.beyond ? 2.4 - away / (low ? 2600 : 4500) : share(away))); p.mesh.visible = p.mesh.geometry.instanceCount > 0; } choose(eye); } };
+  }, update(eye) { for (const p of parts) { const away = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) - p.cell * 0.6; p.mesh.geometry = away > ROUGH ? p.rough : p.g; p.mesh.geometry.instanceCount = Math.ceil(p.n * Math.min(1, p.beyond ? 2.4 - away / (low ? 2600 : 4500) : share(away))); p.mesh.visible = p.mesh.geometry.instanceCount > 0; } choose(eye); } };
 }

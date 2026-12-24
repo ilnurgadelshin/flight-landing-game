@@ -9,7 +9,7 @@
 //
 // Events:
 //   state        { state, prev }                      the state machine moved
-//   start        { opts, scenario, night, dusk }          a flight is set up (before it begins)
+//   start        { opts, scenario, night, dusk, morning, winter }          a flight is set up (before it begins)
 //   school       { fromStart }                        show Flight School (the flight is paused)
 //   message      { text, kind, duration }             the mode line; duration in s (0: until replaced)
 //   instructor   { html }                             training hint ('' clears it)
@@ -172,7 +172,7 @@ export class Game {
   start(opts) {
     this.opts = opts;
     this.mode = opts.mode;
-    this.night = !!opts.night; this.dusk = !!opts.dusk && !this.night;
+    this.night = !!opts.night; this.dusk = !!opts.dusk && !this.night; this.morning = !!opts.morning && !this.night && !this.dusk && opts.scenarioId !== 'storm'; this.winter = !!opts.winter;      // (the Alps' own)
     this.seed = opts.seed || (Date.now() % 1000) + 1;
     this.sim = new Simulation({ scenarioId: opts.scenarioId, startId: opts.startId, seed: this.seed, runway: opts.runway });
     const scenario = this.sim.scenario;
@@ -210,7 +210,7 @@ export class Game {
     this.result = null;
     this._instT = 0; this._gaHint = false;
     this.newAtc();
-    this.emit('start', { opts, scenario, night: this.night, dusk: this.dusk });
+    this.emit('start', { opts, scenario, night: this.night, dusk: this.dusk, morning: this.morning, winter: this.winter });
     this.emit('instructor', { html: '' });
     if (ground) {
       // Flight School has a departure's own lessons, and the menu a departure's own demo

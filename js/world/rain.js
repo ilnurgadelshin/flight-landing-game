@@ -7,6 +7,7 @@ attribute vec4 dropDetail;
 uniform vec3 uVelocity;
 uniform vec2 uResolution;
 uniform float uDpr;
+uniform float uFlakes;
 varying vec2 vUv;
 varying float vAlpha;
 #include <common>
@@ -21,11 +22,11 @@ void main(){
   vec2 direction=lengthPx>.001?delta/lengthPx:vec2(0.,-1.);
   // Projected motion sets streak direction; bound very close streaks and retain
   // a small visible bead when looking directly along its trajectory.
-  vec2 tailNdc=a.xy/max(a.w,.1)-direction*clamp(lengthPx,.8*uDpr,22.*uDpr)*2./uResolution;
+  vec2 tailNdc=a.xy/max(a.w,.1)-direction*clamp(lengthPx*mix(1.,.45,uFlakes),mix(.8,2.2,uFlakes)*uDpr,mix(22.,9.,uFlakes)*uDpr)*2./uResolution;
   b.xy=tailNdc*b.w;
   gl_Position=mix(b,a,uv.y);
   vec2 side=vec2(direction.y,-direction.x);
-  gl_Position.xy+=side*position.x*dropDetail.z*uDpr/uResolution*gl_Position.w;
+  gl_Position.xy+=side*position.x*dropDetail.z*mix(1.,2.1,uFlakes)*uDpr/uResolution*gl_Position.w;
   vUv=uv;
   float edge=max(abs(dropCenter.x),max(abs(dropCenter.y),abs(dropCenter.z)));
   vAlpha=dropDetail.y*(1.-smoothstep(27.,36.,edge))*smoothstep(2.5,6.,length(dropCenter))*step(.5,-head.z);
@@ -58,11 +59,13 @@ export class Rain {
     this.details=new THREE.InstancedBufferAttribute(this.field.details,4).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('dropCenter',this.centers);g.setAttribute('dropDetail',this.details);g.instanceCount=this.field.count;
     this.material=new THREE.ShaderMaterial({vertexShader:VERT,fragmentShader:FRAG,transparent:true,depthWrite:false,
-      uniforms:{uVelocity:{value:new THREE.Vector3()},uResolution:{value:new THREE.Vector2(1,1)},uDpr:{value:1},uIntensity:{value:0},uColor:{value:new THREE.Color()}}});
+      uniforms:{uFlakes:{value:0},uVelocity:{value:new THREE.Vector3()},uResolution:{value:new THREE.Vector2(1,1)},uDpr:{value:1},uIntensity:{value:0},uColor:{value:new THREE.Color()}}});
     this.mesh=new THREE.Mesh(g,this.material);this.mesh.name='Nonperiodic wind-driven rain';
     this.mesh.frustumCulled=false;this.mesh.visible=false;this.mesh.renderOrder=3;
     scene.add(this.mesh);
   }
+  /** Snow instead of rain: the drops fall a fifth as fast, as short soft flakes. */
+  setSnow(on){this.field.pace=on?.2:1;this.material.uniforms.uFlakes.value=on?1:0;}
   reset(){this.field.reset();this.centers.needsUpdate=this.details.needsUpdate=true;}
   reduceQuality(){this.field.count=Math.min(900,this.field.capacity);this.mesh.geometry.instanceCount=this.field.count;}
   update(dt,state,eye,renderer){

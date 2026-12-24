@@ -27,6 +27,7 @@ const fragmentShader = /* glsl */`
   uniform vec3 uShade;
   uniform float uSeed;
   uniform float uFog;
+  uniform float uThin;       // 1: a cumulus; less: a veil one sees through
   uniform highp sampler3D uDensity;
   uniform highp sampler3D uSpace;
   uniform float uVariant;
@@ -95,7 +96,7 @@ const fragmentShader = /* glsl */`
         // the existing three shadow samples and a soft scattered-light floor.
         float shadow = density(p+sunRay*.035)*.28 + density(p+sunRay*.10)*.42 + density(p+sunRay*.22)*.30;
         float sun = exp(-shadow*3.8);
-        float alpha = 1.0-exp(-d*stepSize*30.0);       // (softer edges: a thin rim is seen through)
+        float alpha = 1.0-exp(-d*stepSize*30.0*uThin);       // (softer edges: a thin rim is seen through)
         vec3 col = mix(uShade, uLit*(.95+.25*forward), sun);
         col *= mix(.60,1.0,smoothstep(-.30,.16,p.y));       // the flat base in its own shade
         light += trans*alpha*col; trans *= 1.0-alpha;
@@ -121,7 +122,7 @@ export class Cumulus {
       vertexShader, fragmentShader, side: THREE.BackSide, transparent: true, depthWrite: false,
       uniforms: { ...atmosphere.uniforms, uEye: { value: new THREE.Vector3() }, uScale: { value: new THREE.Vector3() },
         uRotation: {value:new THREE.Matrix3()},
-        uSun: { value: new THREE.Vector3() }, uLit: { value: new THREE.Color() }, uShade: { value: new THREE.Color() }, uSeed: { value: 0 }, uFog: { value: 0 },uDensity:{value:null},uSpace:{value:null},uVariant:{value:0} },
+        uSun: { value: new THREE.Vector3() }, uLit: { value: new THREE.Color() }, uShade: { value: new THREE.Color() }, uSeed: { value: 0 }, uFog: { value: 0 },uThin:{value:1},uDensity:{value:null},uSpace:{value:null},uVariant:{value:0} },
     });
     this.ready=this.loadDensity();
     const rng = makeRng(481), geo = new THREE.BoxGeometry(1,1,1);
@@ -144,13 +145,20 @@ export class Cumulus {
         const u = this.material.uniforms;
         camera.getWorldPosition(u.uEye.value); mesh.worldToLocal(u.uEye.value);
         u.uScale.value.copy(mesh.scale); u.uSeed.value = mesh.userData.seed;
-        u.uVariant.value=i%CUMULUS_VARIANTS;
+        u.uVariant.value=i%CUMULUS_VARIANTS;u.uThin.value=1;
         u.uRotation.value.copy(mesh.userData.rotation);
         u.uSun.value.copy(this.sunDirection).applyAxisAngle(new THREE.Vector3(0,1,0),-mesh.rotation.y);
         this.material.uniformsNeedUpdate = true;
       };
       this.group.add(mesh);
     }
+  }
+  /** One more, where it is told to be, and it stays there: long, flat, its thicker side to the mountain (js/alps/banks.js). */
+  hang({ x, y, z, w, h, d, seed, turn = 0, thin = 1 }) {
+    const mesh = new THREE.Mesh(this.group.children[0].geometry, this.material); mesh.scale.set(w, h, d); mesh.position.set(x, y, z);
+    mesh.userData = { x, seed, still: true, height: 0, rotation: new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationY(turn)) }; mesh.rotation.y = turn; const variant = Math.floor(seed) % CUMULUS_VARIANTS;
+    mesh.onBeforeRender = (renderer, world, camera) => { const u = this.material.uniforms; camera.getWorldPosition(u.uEye.value); mesh.worldToLocal(u.uEye.value); u.uScale.value.copy(mesh.scale); u.uSeed.value = seed; u.uVariant.value = variant; u.uRotation.value.copy(mesh.userData.rotation); u.uThin.value = thin; u.uSun.value.copy(this.sunDirection).applyAxisAngle(mesh.up, -turn); this.material.uniformsNeedUpdate = true; };
+    this.group.add(mesh); return mesh;
   }
   async loadDensity(){
     try{
@@ -185,10 +193,10 @@ export class Cumulus {
     this.sunDirection=lightDir.clone().normalize();
     u.uLit.value.copy(color).multiplyScalar(night ? 0.11 : 2.1);
     u.uShade.value.set(night ? 0x151e30 : 0xa5acb2);
-    for (const m of this.group.children) m.position.y = 2000 + m.userData.height;
+    for (const m of this.group.children) if (!m.userData.still) m.position.y = 2000 + m.userData.height;
   }
   update(time, fog) {
     this.material.uniforms.uFog.value = fog;
-    if (this.group.visible) for (const m of this.group.children) m.position.x = m.userData.x + time*2;
+    if (this.group.visible) for (const m of this.group.children) if (!m.userData.still) m.position.x = m.userData.x + time*2;
   }
 }

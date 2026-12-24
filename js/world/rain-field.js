@@ -7,7 +7,7 @@ import {DEG,KTS} from '../config.js';
 
 export class RainField {
   constructor(count=2600,seed=21703){
-    this.capacity=count;this.count=count;this.half=36;
+    this.capacity=count;this.count=count;this.half=36;this.pace=1;             // (snow falls slower)
     this.centers=new Float32Array(count*3);
     // fall speed, brightness, width, shutter exposure
     this.details=new Float32Array(count*4);
@@ -20,7 +20,7 @@ export class RainField {
   }
   spawn(i,upstream,dt){
     const r=this.rng,p=i*3,d=i*4,h=this.half;
-    this.details[d]=6+r()*4;
+    this.details[d]=(6+r()*4)*this.pace;
     this.details[d+1]=.45+r()*.55;
     this.details[d+2]=.6+r()*.65;
     this.details[d+3]=.006+r()*.007;
