@@ -22,16 +22,16 @@ vec2 cityLight(vec3 p, vec3 n) {
   vec2 at = q + n.xz * 2.7 * wall / vec2(${SHADED.w}., ${SHADED.d}.); float reaches = texture2D(uShade, vec2(at.x + .5, .5 - at.y)).g * ${TALLEST}. - y, least = mix(2.7, .5, wall);
   vec2 lit = vec2(1. - uShades * smoothstep(least, least + 1.5, reaches), 1. - .48 * clamp((built - y) / (built + 6.), 0., 1.)); return mix(lit, vec2(1.), smoothstep(.485, .499, edge));
 }`;
-/** Into a material's shader: its own light, by where it stands. Its vertex shader must have `transformed` in its mesh's frame. */
-export function lightCity(sh, uniforms) {
+/** Into a material's shader: its own light, by where it stands; `blue`: how much of the sky's blue its shade has. Its vertex shader must have `transformed` in its mesh's frame. */
+export function lightCity(sh, uniforms, blue = 0.5) {
   Object.assign(sh.uniforms, { uShade: uniforms.uShade, uShades: uniforms.uShades, uLay: uniforms.uLay, uLayOn: uniforms.uLayOn });
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCity;').replace('#include <project_vertex>', '#include <project_vertex>\n vCity = (modelMatrix * vec4(transformed, 1.)).xyz;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vCity; ${CITY_GLSL}`)
-    .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n { vec2 lit = cityLight(vCity, (vec4(normal, 0.) * viewMatrix).xyz); reflectedLight.directDiffuse *= lit.x; reflectedLight.directSpecular *= lit.x; // (what the sun does not reach is lit by the blue of the sky)\n float sunny = dot(reflectedLight.directDiffuse, vec3(1.)); sunny /= sunny + dot(reflectedLight.indirectDiffuse, vec3(1.)) + 1e-4; reflectedLight.indirectDiffuse *= lit.y * mix(vec3(1.), vec3(.84, 1.02, 1.30), uShades * (1. - smoothstep(0., .5, sunny))); reflectedLight.indirectSpecular *= lit.y; }');
+    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n { vec2 lit = cityLight(vCity, (vec4(normal, 0.) * viewMatrix).xyz); reflectedLight.directDiffuse *= lit.x; reflectedLight.directSpecular *= lit.x; // (what the sun does not reach is lit by the blue of the sky)\n float sunny = dot(reflectedLight.directDiffuse, vec3(1.)); sunny /= sunny + dot(reflectedLight.indirectDiffuse, vec3(1.)) + 1e-4; reflectedLight.indirectDiffuse *= lit.y * mix(vec3(1.), vec3(.84, 1.02, 1.30), ${blue.toFixed(2)} * uShades * (1. - smoothstep(0., .5, sunny))); reflectedLight.indirectSpecular *= lit.y; }`);
 }
 
 export class Shade {
-  constructor() { this.at = []; this.tops = []; this.index = []; this.crowns = []; this.casters = 0; this.built = new Float32Array(LAY.nx * LAY.nz); }
+  constructor(pixels = PIXELS) { this.pixels = pixels; this.at = []; this.tops = []; this.index = []; this.crowns = []; this.casters = 0; this.built = new Float32Array(LAY.nx * LAY.nz); }
   /** So much of a height over a square of this half side (m), for the coarse picture. */
   stand(x, z, r, height) {
     const u = (x - SHADED.x + SHADED.w / 2) / LAY.step, v = (z - SHADED.z + SHADED.d / 2) / LAY.step, h = r / LAY.step, i0 = Math.max(0, Math.floor(u - h)), i1 = Math.min(LAY.nx - 1, Math.floor(u + h)), j0 = Math.max(0, Math.floor(v - h)), j1 = Math.min(LAY.nz - 1, Math.floor(v + h));
@@ -46,10 +46,10 @@ export class Shade {
     for (let k = 0; k < n; k++) { const q = (k + 1) % n; this.index.push(i + k, i + q, i + n + k, i + q, i + n + q, i + n + k); area += outline[k][0] * outline[q][1] - outline[q][0] * outline[k][1]; mx += outline[k][0] / n; mz += outline[k][1] / n; }
     for (const t of fill) { this.index.push(i + t[0], i + t[1], i + t[2], i + n + t[0], i + n + t[1], i + n + t[2]); } this.stand(mx, mz, Math.sqrt(Math.abs(area) / 2) / 2, height);
   }
-  /** The ground's height, and the mean height of what is built within some 15 and 40 m. */
-  lay() {
+  /** The ground's height, and the mean height of what is built within some 15 m. */
+  lay(height = alpsHeight) {
     const { nx, nz, step } = LAY, blur = (from, r) => { let a = from; for (const [dx, dz, nn, mm] of [[1, nx, nx, nz], [nx, 1, nz, nx]]) for (let pass = 0; pass < 2; pass++) { const out = new Float32Array(nx * nz); for (let m = 0; m < mm; m++) { let sum = 0; const o = m * dz; for (let k = -r; k < nn; k++) { if (k + r < nn) sum += a[o + (k + r) * dx]; if (k - r - 1 >= 0) sum -= a[o + (k - r - 1) * dx]; if (k >= 0) out[o + k * dx] = sum / (2 * r + 1); } } a = out; } return a; };
-    const near = blur(this.built, 1), wide = blur(this.built, 3), half = THREE.DataUtils.toHalfFloat, data = new Uint16Array(nx * nz * 4); for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) { data[k * 4] = half(alpsHeight(SHADED.x - SHADED.w / 2 + (i + 0.5) * step, SHADED.z - SHADED.d / 2 + (j + 0.5) * step)); data[k * 4 + 1] = half(near[k]); data[k * 4 + 2] = half(wide[k]); data[k * 4 + 3] = half(1); }
+    const near = blur(this.built, 1), half = THREE.DataUtils.toHalfFloat, data = new Uint16Array(nx * nz * 4); for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) { data[k * 4] = half(height(SHADED.x - SHADED.w / 2 + (i + 0.5) * step, SHADED.z - SHADED.d / 2 + (j + 0.5) * step)); data[k * 4 + 1] = half(near[k]); data[k * 4 + 3] = half(1); }
     const t = new THREE.DataTexture(data, nx, nz, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; this.built = null; return t;
   }
   finish() {
@@ -58,7 +58,7 @@ export class Shade {
     // each a body leaning away from the sun, as far as it is high: red where it is, green how high its shadow reaches there; the higher counts
     this.draw = new THREE.ShaderMaterial({ ...flat, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { uLean: { value: new THREE.Vector2() } }, vertexShader: `attribute float top; varying float vReach; uniform vec2 uLean; void main() { vReach = top - position.z; vec2 p = (position.xy + uLean * position.z - vec2(${SHADED.x}., ${SHADED.z}.)) / vec2(${SHADED.w / 2}., ${SHADED.d / 2}.); gl_Position = vec4(p.x, -p.y, 0., 1.); }`, fragmentShader: `varying float vReach; void main() { gl_FragColor = vec4(1., vReach / ${TALLEST}., 0., 1.); }` });
     this.soft = new THREE.ShaderMaterial({ ...flat, uniforms: { uFrom: { value: null } }, vertexShader: 'varying vec2 vAt; void main() { vAt = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: `varying vec2 vAt; uniform sampler2D uFrom;
-      void main() { float s = 0.; vec2 p = 1. / vec2(${PIXELS[0]}., ${PIXELS[1]}.); for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) s += texture2D(uFrom, vAt + vec2(i, j) * p * .9).r; gl_FragColor = vec4(s / 9., texture2D(uFrom, vAt).g, 0., 1.); }` });
+      void main() { float s = 0.; vec2 p = 1. / vec2(${this.pixels[0]}., ${this.pixels[1]}.); for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) s += texture2D(uFrom, vAt + vec2(i, j) * p * .9).r; gl_FragColor = vec4(s / 9., texture2D(uFrom, vAt).g, 0., 1.); }` });
     this.scene = new THREE.Scene(); this.mesh = new THREE.Mesh(g, this.draw); this.mesh.frustumCulled = false; this.scene.add(this.mesh);
     // the trees: each a prism of six sides from a third of its height up, placed by its own four numbers
     const t = new THREE.InstancedBufferGeometry(), at = [], index = []; for (const h of [0.35, 0.86]) for (let k = 0; k < 6; k++) at.push(Math.cos(k * Math.PI / 3), Math.sin(k * Math.PI / 3), h);
@@ -70,7 +70,7 @@ export class Shade {
   }
   /** Draw them for a sun in this direction (towards it). */
   render(renderer, sun) {
-    const make = (mip) => new THREE.WebGLRenderTarget(...PIXELS, { format: THREE.RGFormat, depthBuffer: false, generateMipmaps: mip, minFilter: mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter, anisotropy: 1 });
+    const make = (mip) => new THREE.WebGLRenderTarget(...this.pixels, { format: THREE.RGFormat, depthBuffer: false, generateMipmaps: mip, minFilter: mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter, anisotropy: 1 });
     const raw = make(false), was = renderer.getRenderTarget(), auto = renderer.autoClear, tone = renderer.toneMapping, colour = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha(), shadows = renderer.shadowMap.autoUpdate; this.map ??= make(true);
     renderer.autoClear = true; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.autoUpdate = false; renderer.setClearColor(0, 0);
     const steep = Math.max(0.2, sun.y); this.draw.uniforms.uLean.value.set(-sun.x / steep, -sun.z / steep);

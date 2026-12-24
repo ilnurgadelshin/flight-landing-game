@@ -27,14 +27,31 @@ export async function closePhotos(world) {
   const texture = new THREE.DataArrayTexture(data, width, height, LAYERS); texture.colorSpace = THREE.SRGBColorSpace; texture.generateMipmaps = true; texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter; texture.anisotropy = Math.min(world.maxAniso, world.lowDetail ? 4 : 8); texture.needsUpdate = true; return texture;
 }
 
+/** The photograph at a place in the world, and how much of it is there (0 beyond its edges). */
+export const CLOSE_FN = `
+uniform mediump sampler2DArray uClose; uniform float uCloseOn;
+vec4 closeAt(vec2 p, vec2 dx, vec2 dy) {
+  if (uCloseOn < .5) return vec4(0.);
+  const vec2 corner = vec2(${CLOSE.x}., ${CLOSE.z}.), each = vec2(${CLOSE.w}., ${CLOSE.d}.), count = vec2(${CLOSE.across}., ${CLOSE.down}.); vec4 seen = vec4(0.);
+  vec2 q = (p - corner) / each, border = min(p - corner, corner + each * count - p); float mask = smoothstep(0., 45., min(border.x, border.y));
+  if (mask > .004) { vec2 at = clamp(floor(q), vec2(0.), count - 1.), uv = q - at; uv.y = 1. - uv.y; seen = vec4(textureGrad(uClose, vec3(uv, at.x * count.y + at.y), dx * vec2(1., -1.) / each, dy * vec2(1., -1.) / each).rgb, 1.) * mask; }
+  const vec2 wide = vec2(${BEYOND[2]}., ${BEYOND[3]}.); vec2 b = (p - vec2(${BEYOND[0]}., ${BEYOND[1]}.)) * vec2(1., -1.) / wide + .5, edge = (.5 - abs(b - .5)) * wide; mask = smoothstep(0., 45., min(edge.x, edge.y)) * (1. - seen.a);
+  if (mask > .004) seen += vec4(textureGrad(uClose, vec3(b, ${LAYERS - 1}.), dx * vec2(1., -1.) / wide, dy * vec2(1., -1.) / wide).rgb, 1.) * mask;
+  return seen;
+}`;
 /** What the ground's material does with them (land.js): the colour here, over what is still `open`. */
 export const CLOSE_GLSL = `
-      if (uCloseOn > .5) {
-        vec3 sharp = vec3(0.);
-        const vec2 corner = vec2(${CLOSE.x}., ${CLOSE.z}.), each = vec2(${CLOSE.w}., ${CLOSE.d}.), count = vec2(${CLOSE.across}., ${CLOSE.down}.);
-        vec2 q = (vGroundXZ - corner) / each, border = min(vGroundXZ - corner, corner + each * count - vGroundXZ); float mask = smoothstep(0., 45., min(border.x, border.y));
-        if (mask > .004) { vec2 at = clamp(floor(q), vec2(0.), count - 1.), uv = q - at; uv.y = 1. - uv.y; sharp += textureGrad(uClose, vec3(uv, at.x * count.y + at.y), groundDx * vec2(1., -1.) / each, groundDy * vec2(1., -1.) / each).rgb * open * mask; open *= 1. - mask; }
-        const vec2 wide = vec2(${BEYOND[2]}., ${BEYOND[3]}.); vec2 b = (vGroundXZ - vec2(${BEYOND[0]}., ${BEYOND[1]}.)) * vec2(1., -1.) / wide + .5; vec2 edge = (.5 - abs(b - .5)) * wide; mask = smoothstep(0., 45., min(edge.x, edge.y));
-        if (open * mask > .004) { sharp += textureGrad(uClose, vec3(b, ${LAYERS - 1}.), groundDx * vec2(1., -1.) / wide, groundDy * vec2(1., -1.) / wide).rgb * open * mask; open *= 1. - mask; }
-        land += pow(sharp, vec3(1.10, 1.09, 1.12)) * .94;               // (its bright paving would be snow in our sun)
-      }`;
+      { vec4 sharp = closeAt(vGroundXZ, groundDx, groundDy); land += pow(sharp.rgb * open, vec3(1.10, 1.09, 1.12)) * .94; open *= 1. - sharp.a; }               // (its bright paving would be snow in our sun)`;
+
+/** What a roof's photograph adds to its colour, without the light of that day. Its sun stood here, and gave so much more than
+ *  the sky in red, green and blue: found from the two slopes of 4,700 gabled roofs (tools/alps/roofs.py). `mean`: the roof's
+ *  colour as a whole, measured the same way: the photograph is paler than what it shows, so only what differs is taken. */
+export const ROOF_PHOTO = `
+const vec3 THAT_SUN = vec3(-.055, .848, .527), THAT_LIGHT = vec3(6.2, 4.4, 2.6);
+vec4 roofAt(vec2 p, vec2 dx, vec2 dy, vec3 n, vec3 mean) {
+  vec4 seen = closeAt(p, dx, dy); if (seen.a < .01) return vec4(1., 1., 1., 0.);
+  vec3 c = seen.rgb / seen.a * (1. + THAT_LIGHT * THAT_SUN.y) / (1. + THAT_LIGHT * max(0., dot(n, THAT_SUN))) * .80;
+  // what lay in a neighbour's shadow or under a tree is drawn towards the rest of the roof; what shone, too
+  vec3 q = c / max(mean, .01); float l = dot(q, vec3(.2126, .7152, .0722)), leaf = smoothstep(1.06, 1.3, c.g / max(c.r, c.b + .002)); q *= l < .5 ? sqrt(.5 / max(l, .02)) : l > 1.7 ? sqrt(1.7 / l) : 1.; q = mix(vec3(dot(q, vec3(.2126, .7152, .0722))), q, .5);         // (its small stains of colour are the camera's)
+  return vec4(mix(q, vec3(.8), leaf * .8), seen.a);
+}`;

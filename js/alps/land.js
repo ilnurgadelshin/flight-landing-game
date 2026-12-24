@@ -8,7 +8,7 @@ import { compressedPhotos } from '../world/compressed-photos.js';
 import { NEAR, VALLEY, FAR, SLOPES, alpsHeight } from './heights.js';
 import { addCity } from './city.js';
 import { SHADED, Shade } from './shade.js';
-import { closePhotos, CLOSE_GLSL } from './close.js';
+import { closePhotos, CLOSE_FN, CLOSE_GLSL } from './close.js';
 import { addFarValley } from './far.js';
 import { addForest } from './forest.js';
 import { addLandmarks } from './landmarks.js';
@@ -17,6 +17,7 @@ import { addStreets } from './streets.js';
 import { addBanks } from './banks.js';
 import { snow } from './season.js';
 import { loadSurfaces, surface, SURFACE, SURFACE_GLSL } from './surfaces.js';
+import { flowTexture, RIVER_GLSL, RIVER_MIRROR, RIVER_NORMAL, RIVER_PARS } from './river.js';
 import { reliefTexture, wildData, WILD_GLSL } from './wild.js';
 import { addWoods } from './woods.js';
 
@@ -55,7 +56,7 @@ function castShadows(world) {
 export function buildAlps(world) {
   const low = world.lowDetail || world.quality === 'low'; world.groundLowDetail = low;
   const fallback = makeGroundTexture(world.maxAniso), dry = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); dry.needsUpdate = true;
-  const uniforms = world.groundUniforms = { uPhoto: { value: [fallback, fallback, fallback, fallback, fallback] }, uClose: { value: null }, uCloseOn: { value: 0 }, uShade: { value: dry }, uShades: { value: 0 }, uLay: { value: dry }, uLayOn: { value: 0 }, ...surface, uCover: { value: dry }, uGroundSun: { value: new THREE.Vector2(0, 1) }, uRelief: { value: dry }, uReliefOn: { value: 0 }, uSnow: snow, uReady: { value: 0 }, uWet: { value: 0 }, uAlbedo: { value: 0.92 }, uTime: { value: 0 } };
+  const uniforms = world.groundUniforms = { uPhoto: { value: [fallback, fallback, fallback, fallback, fallback] }, uClose: { value: null }, uCloseOn: { value: 0 }, uShade: { value: dry }, uShades: { value: 0 }, uLay: { value: dry }, uLayOn: { value: 0 }, ...surface, uCover: { value: dry }, uFlow: { value: dry }, uFlowOn: { value: 0 }, uGroundSun: { value: new THREE.Vector2(0, 1) }, uRelief: { value: dry }, uReliefOn: { value: 0 }, uSnow: snow, uReady: { value: 0 }, uWet: { value: 0 }, uAlbedo: { value: 0.92 }, uTime: { value: 0 } };
   world.groundTex = fallback;
   const material = world.groundMat = new THREE.MeshStandardMaterial({ map: fallback, roughness: 1, polygonOffset: world.plainDepth, polygonOffsetUnits: 4 }), base = THREE.Material.prototype.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
@@ -70,8 +71,8 @@ export function buildAlps(world) {
       #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
         gl_FragDepth += 2.7e-4;
       #endif`).replace('#include <common>', `#include <common>
-      varying vec2 vGroundXZ; varying float vGroundY; varying vec3 vLie; uniform sampler2D uPhoto[5], uCover, uShade, uRelief, uLay; uniform mediump sampler2DArray uClose; uniform float uCloseOn, uShades, uLayOn; ${SURFACE_GLSL} uniform float uSnow, uReady, uReliefOn, uWet, uAlbedo, uTime; vec2 groundDx, groundDy, tilt = vec2(0.); vec3 lie; float water = 0., rock = 0., wood = 0., crown_ = .37, cast_ = 1., white_ = 0., deep_ = 0., paved_ = 0.;
-      ${AIRPORT_GROUND_GLSL}
+      varying vec2 vGroundXZ; varying float vGroundY; varying vec3 vLie; uniform sampler2D uPhoto[5], uCover, uShade, uRelief, uLay; ${CLOSE_FN} uniform float uShades, uLayOn; ${SURFACE_GLSL} uniform float uSnow, uReady, uReliefOn, uWet, uAlbedo, uTime; vec2 groundDx, groundDy, tilt = vec2(0.); vec3 lie; float water = 0., rock = 0., wood = 0., crown_ = .37, cast_ = 1., white_ = 0., deep_ = 0., paved_ = 0.;
+      ${AIRPORT_GROUND_GLSL} ${RIVER_PARS}
       // One photograph under the sharper ones already laid: read only where some of it still shows.
       void under(inout vec3 land, inout float open, sampler2D photo, vec2 uv, float edged, vec2 span) {
         float mask = edged > 0. ? 1. - smoothstep(.45, .495, max(abs(uv.x - .5), abs(uv.y - .5))) : 1.; if (open * mask < .004) return;
@@ -114,19 +115,21 @@ export function buildAlps(world) {
         vec3 bed = mix(land, land * .62 + vec3(.012, .014, .018), swept); land = mix(bed, vec3(.70, .75, .82) * (.92 + .10 * drift) * cast_, clamp(white_, 0., 1.));
       }
       // The Inn: glacier water, the sky in it.
-      water = smoothstep(.35, .65, cover.r) * (1. - airfield); land = mix(land, mix(land, vec3(.085, .17, .165), .55), water);
+      water = smoothstep(.35, .65, cover.r) * (1. - airfield);${RIVER_GLSL}
       diffuseColor.rgb = land * uAlbedo * mix(1., .65, uWet);
     `).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       normal = normalize((viewMatrix * vec4(normalize(lie + vec3(tilt.x, 0., tilt.y)), 0.)).xyz);
-      if (water > .01) { vec3 up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz); float calm = 1. - smoothstep(150., 1500., length(vViewPosition)); vec2 r = vec2(airportPatch(vGroundXZ * .22 + uTime * .35), airportPatch(vGroundXZ.yx * .19 - uTime * .3)) - .5; normal = normalize(mix(normal, normalize(up + (viewMatrix * vec4(r.x, 0., r.y, 0.)).xyz * .10 * calm), water)); }`)
+${RIVER_NORMAL.trimStart()}`)
       // rough land does not shine against the sun, a wood least of all
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n float shine = mix(mix(.45, .08, wood) * (1. - .7 * white_), 1., max(water, uWet)); material.specularColor *= shine; material.specularF90 *= shine;')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= (1. + .8 * wood) * (1. - .5 * deep_);')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .16, water);');
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= (1. + .8 * wood) * (1. - .5 * deep_); if (water > .01) reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(2.6));')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, mix(.09, .30, smoothstep(80., 1600., length(vViewPosition))), water);')
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>${RIVER_MIRROR}`);
   };
   material.customProgramCacheKey = () => 'alps-ground';
 
-  const terrain = world.ground = new THREE.Group(); terrain.name = 'Inn valley'; const add = (geometry) => { if (!geometry) return; const mesh = new THREE.Mesh(geometry, material); mesh.receiveShadow = true; terrain.add(mesh); }, onSlopes = (x, z) => SLOPES.some((g) => x > g.x && x < g.x + (g.nx - 1) * g.step && z > g.z && z < g.z + (g.nz - 1) * g.step);
+  const terrain = world.ground = new THREE.Group(); terrain.name = 'Inn valley'; const add = (geometry) => { if (!geometry) return; const mesh = new THREE.Mesh(geometry, material); mesh.renderOrder = 9;       // (the dearest to draw, so last: what houses and trees hide of it is not drawn)
+    mesh.receiveShadow = true; terrain.add(mesh); }, onSlopes = (x, z) => SLOPES.some((g) => x > g.x && x < g.x + (g.nx - 1) * g.step && z > g.z && z < g.z + (g.nz - 1) * g.step);
   // 25 m on the lower slopes beside the approach, 50 m on the valley floor and round it, 100 m on the mountains beside it and down the valley, 200 m beyond
   for (let i = 0; i < NEAR.nx - 1; i += 80) for (let j = 0; j < NEAR.nz - 1; j += 80) { const middle = j >= 160 && j < 320, beside = i >= 80 && i < 560; add(patch(NEAR, i, i + 80, j, j + 80, middle ? 1 : low ? (beside ? 2 : 4) : beside ? 1 : 2, middle ? onSlopes : null)); }
   for (const g of SLOPES) for (let i = 0; i < g.nx - 1; i += 60) for (let j = 0; j < g.nz - 1; j += 48) add(patch(g, i, i + 60, j, j + 48, 1));
@@ -144,7 +147,7 @@ export function buildAlps(world) {
     const small = world.lowDetail || world.quality === 'low', reader = compressedPhotos(world);
     const full = reader ? Promise.all(names.map((n) => reader.load(file(`${n}.ktx2`)).then((t) => { t.anisotropy = sharp; return t; }))).then(use).catch((error) => { console.warn('Compressed ground photographs unavailable:', error); return photos('-low'); }) : photos(small ? '-low' : '');
     const cover = load(file(`cover${world.lowDetail ? '-low' : ''}.webp`), false).then((t) => { t.anisotropy = 1; uniforms.uCover.value = t; world.alpsCover = t; });
-    const city = addCity(world), woods = addForest(world), marks = addLandmarks(world), jobs = [full, cover, closePhotos(world).then((t) => { uniforms.uClose.value = t; uniforms.uCloseOn.value = 1; }), loadSurfaces(wildData()), reliefTexture().then((t) => { uniforms.uRelief.value = t; uniforms.uReliefOn.value = 1; }), addWoods(world), city, woods, marks, city.catch(() => {}).then(() => addStreets(world)), Promise.allSettled([city, woods, marks]).then(() => castShadows(world)), Promise.all([city, woods, marks]).then(() => addFarValley(world)), marks.then(() => addRails(world))];
+    const city = addCity(world), woods = addForest(world), marks = addLandmarks(world), jobs = [full, cover, closePhotos(world).then((t) => { uniforms.uClose.value = t; uniforms.uCloseOn.value = 1; }), loadSurfaces(wildData()), flowTexture().then((t) => { uniforms.uFlow.value = t; uniforms.uFlowOn.value = 1; }), reliefTexture().then((t) => { uniforms.uRelief.value = t; uniforms.uReliefOn.value = 1; }), addWoods(world), city, woods, marks, city.catch(() => {}).then(() => addStreets(world)), Promise.allSettled([city, woods, marks]).then(() => castShadows(world)), Promise.all([city, woods, marks]).then(() => addFarValley(world)), marks.then(() => addRails(world))];
     jobs.push(Promise.all([load(scenery('asphalt-color'), true, true), load(scenery('asphalt-normal'), false, true), load(scenery('asphalt-rough'), false, true)]).then(([color, normal, rough]) => {
       world.pavementTextures = { color, normal, rough, wear: wearTexture(world.maxAniso) }; world.runwayShoulders.setTextures(world.pavementTextures);
       for (const m of [world.runwayMat, ...world.pavementMats].filter(Boolean)) detailPavement(m, world.pavementTextures, { painted: !!m.map, wet: uniforms.uWet });

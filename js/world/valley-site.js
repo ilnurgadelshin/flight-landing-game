@@ -108,10 +108,12 @@ export function siteMaterials(world,gravelMaterial){
    .replace('#include <map_fragment>',`vec3 grassA=texture2D(uSiteGrass,vSiteUV).rgb;
     vec3 grassB=texture2D(uSiteGrass,mat2(.8,-.6,.6,.8)*vSiteUV*.63+vec2(.37,.61)).rgb;
     float grain=clamp(dot(mix(grassA,grassB,.5),vec3(.25,.5,.25))*7.5,.65,1.35);
-    diffuseColor.rgb*=mix(1.0,grain,.23);`)
+    // (thin and lush places, as wide as a house and as a garden: one colour all over is cloth, not grass)
+    float broad=dot(texture2D(uSiteGrass,vSiteUV*.083+.2).rgb+texture2D(uSiteGrass,mat2(.545,-.839,.839,.545)*vSiteUV*.23+.6).rgb,vec3(.25,.5,.25))*3.75;
+    diffuseColor.rgb*=mix(1.0,grain,.42)*mix(vec3(.66,.80,.72),vec3(1.16,1.06,.92),clamp((broad-.62)*1.3,0.,1.));`)
    .replace('#include <alphamap_fragment>','diffuseColor.a*=vSiteAlpha;if(diffuseColor.a<.005)discard;');
  };
- lawn.customProgramCacheKey=()=> 'valley-lawn-v2';
+ lawn.customProgramCacheKey=()=> 'valley-lawn-v3';
  const asphalt=new THREE.MeshStandardMaterial({roughness:.97,vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
  asphalt.onBeforeCompile=gravelMaterial.onBeforeCompile;asphalt.customProgramCacheKey=()=> 'valley-road-v1';
  return {lawn,asphalt,gravel:gravelMaterial};

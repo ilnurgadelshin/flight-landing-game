@@ -6,6 +6,7 @@ import { makeRng } from '../physics/atmosphere.js';
 import { sceneryGroundHeight,protectedScenery } from './scenery-ground.js';
 import { addNearTrees, treeFadeShader } from './near-trees.js';
 import { addWoodlandShadows } from './woodland-shadows.js';
+import { lightHouses } from './house-light.js';
 import { westWoods, gardenTrees, westClear } from './west-woods.js';
 import { onTraced } from './cars.js';
 import {createWorkSlices} from './work-slices.js';
@@ -296,6 +297,7 @@ export async function addWoodland(world,photo,approachPhoto) {
   }
   geometry.dispose();
   await addWoodlandShadows(world,patches,atlas,texture,checkpoint);
+  await lightHouses(world,world.approachBuildings?.footprints||[],[...patches.values()].flat());
   world.scene.add(group);world.woodland=group;world.woodlandMaterial=material;world.woodlandForms=forms;
   canvas.width=canvas.height=0;
   world.woodlandPreparation=work.finish();

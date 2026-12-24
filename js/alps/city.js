@@ -48,16 +48,16 @@ function filled(ring) {
 
 /** The vertices and triangles of a square's houses, filled one house after another. */
 export class Lot {
-  constructor(vertices, ox, oy, oz) { this.at = new Int16Array(vertices * 4); this.color = new Uint8Array(vertices * 4); this.face = new Uint16Array(vertices * 4); this.sort = new Uint8Array(vertices * 4); this.index = []; this.v = 0; Object.assign(this, { ox, oy, oz }); }
+  constructor(vertices, ox, oy, oz) { this.at = new Int16Array(vertices * 4); this.color = new Uint8Array(vertices * 4); this.face = new Uint16Array(vertices * 4); this.sort = new Uint8Array(vertices * 4); this.roof = new Uint8Array(vertices * 4); this.shown = [128, 128, 128]; this.index = []; this.v = 0; Object.assign(this, { ox, oy, oz }); }
   /** A corner at x, y, z (m), `u` along and `up` the face of L by H; the face's kind and style, a gable's rise. */
   put(x, y, z, c, u, up, L, H) {
     const i = this.v * 4, cm = (m) => Math.max(0, Math.min(65535, Math.round(m * 50))); this.at[i] = Math.round((x - this.ox) / UNIT); this.at[i + 1] = Math.round((y - this.oy) / UNIT); this.at[i + 2] = Math.round((z - this.oz) / UNIT);
-    this.color[i] = c[0]; this.color[i + 1] = c[1]; this.color[i + 2] = c[2]; this.color[i + 3] = this.seed; this.face[i] = cm(u); this.face[i + 1] = cm(up + 4); this.face[i + 2] = cm(L); this.face[i + 3] = cm(H); this.sort[i] = this.kind; this.sort[i + 1] = this.style; this.sort[i + 2] = Math.min(255, this.rise * 10);
+    this.color[i] = c[0]; this.color[i + 1] = c[1]; this.color[i + 2] = c[2]; this.color[i + 3] = this.seed; this.face[i] = cm(u); this.face[i + 1] = cm(up + 4); this.face[i + 2] = cm(L); this.face[i + 3] = cm(H); this.sort[i] = this.kind; this.sort[i + 1] = this.style; this.sort[i + 2] = Math.min(255, this.rise * 10); this.roof.set(this.shown, i);
     return this.v++;
   }
   quad(a, b, c, d) { this.index.push(a, b, c, a, c, d); }
   geometry() {
-    const g = new THREE.BufferGeometry(), v = this.v * 4; g.setAttribute('position', new THREE.BufferAttribute(this.at.slice(0, v), 4)); g.setAttribute('color', new THREE.BufferAttribute(this.color.slice(0, v), 4, true)); g.setAttribute('face', new THREE.BufferAttribute(this.face.slice(0, v), 4)); g.setAttribute('sort', new THREE.BufferAttribute(this.sort.slice(0, v), 4));
+    const g = new THREE.BufferGeometry(), v = this.v * 4; g.setAttribute('position', new THREE.BufferAttribute(this.at.slice(0, v), 4)); g.setAttribute('color', new THREE.BufferAttribute(this.color.slice(0, v), 4, true)); g.setAttribute('face', new THREE.BufferAttribute(this.face.slice(0, v), 4)); g.setAttribute('sort', new THREE.BufferAttribute(this.sort.slice(0, v), 4)); g.setAttribute('roof', new THREE.BufferAttribute(this.roof.slice(0, v), 4, true));
     g.setIndex(this.v > 65535 ? new THREE.Uint32BufferAttribute(this.index, 1) : new THREE.Uint16BufferAttribute(this.index, 1)); g.computeBoundingSphere(); return g;
   }
 }
@@ -68,7 +68,7 @@ export function build(lot, d, i, trims, shade) {
   const area = area2(d, f, n), h = Math.abs(Math.sin(X * 12.9898 + Z * 78.233) * 43758.5453) % 1, low = Math.min(...ground), top = Math.max(ground.reduce((a, b) => a + b, 0) / n, low + 1) + d.eaves[i] / 10; let rise = d.roof[i] / 10;
   const style = styleOf(d.kind[i], X, Z, area, d.eaves[i] / 10, rise, h), plaster = wallColour(style, h, area), ridge = rise > 0 && n === 4 && area < 1100; let hip = null, deep = 0;
   if (rise && !ridge) { deep = Math.min(7, Math.max(2.2, rise / 0.72)); while (deep > 1.1 && !(hip = drawnIn(ring, deep))) deep *= 0.78; if (!hip) rise = 0; else rise = Math.min(rise, deep * 1.25); }
-  const tile = roofColour(d.r[i], d.g[i], d.b[i], h, !rise); lot.seed = Math.min(255, Math.floor(h * 256)); lot.style = style;
+  const tile = roofColour(d.r[i], d.g[i], d.b[i], h, !rise); lot.shown = [d.r[i], d.g[i], d.b[i]]; lot.seed = Math.min(255, Math.floor(h * 256)); lot.style = style;
   // the walls: each with its own corners, so that its windows can be laid out from its middle
   const L = ring.map((p, k) => Math.hypot(ring[(k + 1) % n][0] - p[0], ring[(k + 1) % n][1] - p[1])); lot.kind = FACE.WALL;
   for (let k = 0; k < n; k++) {

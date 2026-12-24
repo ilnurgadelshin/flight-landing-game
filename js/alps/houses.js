@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { lieSnow } from './season.js';
 import { lightCity } from './shade.js';
+import { CLOSE_FN, ROOF_PHOTO } from './close.js';
 import { surface, SURFACE, SURFACE_GLSL } from './surfaces.js';
 
 export const STYLE = { ALPINE: 0, TOWN: 1, MODERN: 2, OFFICE: 3, WORKS: 4, CHURCH: 5, OLD: 6, SHED: 7 };
@@ -54,8 +55,8 @@ export function roofColour(r, g, b, h, flat) {
 }
 
 const COMMON = `
-${SURFACE_GLSL}
-varying vec4 vFace; varying vec3 vSort; varying float vSeed; uniform float uNightWindows; vec3 pane = vec3(0.); float shine = 0.;
+${SURFACE_GLSL} ${CLOSE_FN} ${ROOF_PHOTO}
+varying vec4 vFace; varying vec3 vSort, vRoof; varying float vSeed; uniform float uNightWindows; vec3 pane = vec3(0.); float shine = 0.;
 // (the same for every pixel of a face: what is handed down wavers in its last digits, and chance would make noise of it)
 float steady(float v, float steps) { return floor(v * steps + .5) / steps; }
 float chance(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -106,29 +107,34 @@ const WALL = `
 const ROOF = `
   float px = max(fwidth(vFace.x), fwidth(vFace.y)), u = vFace.x, v = vFace.y - 4., L = steady(vFace.z, 10.), H = steady(vFace.w, 10.), seed = steady(vSeed, 255.), style = floor(vSort.y + .5), s = max(.012, px * .6); vec3 tile = diffuseColor.rgb;
   if (!gl_FrontFacing) diffuseColor.rgb = style == 0. ? vec3(.19, .115, .065) : vec3(.42, .40, .37);      // the boards under the eaves
-  else if (vSort.x < 1.5) {
+  else {
+  // the roof itself, from the photograph, where there is one that shows it
+  vec3 up_ = normalize(cross(dFdx(vCity), dFdy(vCity))); up_ *= sign(up_.y); vec2 inner = length(up_.xz) > .05 && vSort.x < 1.5 ? -normalize(up_.xz) * .6 * (1. - clamp(v / max(H, .1), 0., 1.)) : vec2(0.); vec4 real = roofAt(vCity.xz + inner, dFdx(vCity.xz), dFdy(vCity.xz), up_, pow(vRoof, vec3(2.2))); float made = 1. - real.a;
+  if (vSort.x < 1.5) {
     // the tiles themselves, fired or slate, and over them moss, soot and newer patches, washed down the slope
-    float fired = step(1.22, tile.r / max(tile.b, .001)); vec2 own = vec2(seed * 5.7, seed * 9.1); vec3 laid = surfaceOf(mix(${SURFACE.SLATE}., ${SURFACE.CLAY}., fired), vec2(u, v) / 2.9 + own, px / 2.9), old = surfaceOf(${SURFACE.PLASTER}., vec2(u / 5.5, v / 17.) + own.yx, px / 5.5), wide = surfaceOf(${SURFACE.PLASTER}., vec2(u, v) / 31. + own, px / 31.);
-    tile *= mix(vec3(1.), laid, .9) * mix(1., old.g * old.g * old.g, .85) * mix(1., wide.g * wide.g, .8);
+    float fired = step(1.22, tile.r / max(tile.b, .001)); vec2 own = vec2(seed * 5.7, seed * 9.1); vec3 laid = surfaceOf(mix(${SURFACE.SLATE}., ${SURFACE.CLAY}., fired), vec2(u, v) / 2.9 + own, px / 2.9);
+    if (made > .01) { vec3 old = surfaceOf(${SURFACE.PLASTER}., vec2(u / 5.5, v / 17.) + own.yx, px / 5.5), wide = surfaceOf(${SURFACE.PLASTER}., vec2(u, v) / 31. + own, px / 31.); tile *= mix(1., mix(1., old.g * old.g * old.g, .85) * mix(1., wide.g * wide.g, .8), made); }
+    tile *= mix(vec3(1.), real.rgb, real.a) * mix(vec3(1.), laid, .9);
     float rows = 1. - smoothstep(.07, .22, px), patchy = chance(floor(vec2(u / 1.3 + seed * 9., v / .72)));
     tile *= .955 + .09 * patchy * (1. - smoothstep(.3, .9, px)); tile *= 1. + rows * (.20 * fract(v / .36) - .14 + .13 * (chance(floor(vec2(u / .3, v / .36)) + seed) - .5));
     tile = mix(tile, tile * 1.32, smoothstep(H - .30, H - .22, v) * .7); tile = mix(tile, vec3(.10, .10, .10), smoothstep(.22 + s, .14, v) * .75);          // the ridge's cap; the gutter
     // roof windows, and on some the sun's own panels
-    float n = floor(L / 3.4), c = u / L * n, i = floor(c), h = chance(vec2(i + seed * 53., H)); float hatch = panel(vec2((c - i - .5) * L / max(1., n), v - H * .48), vec2(.42, .62), s) * step(h, .22) * step(3.4, H) * step(vSort.z, .05) * step(style, 6.5) * step(style * step(style, 5.5), 4.5);
-    float power = step(.93, fract(seed * 17.)) * step(4., H) * step(vSort.z, .05) * panel(vec2(u - .5 * L, v - H * .55), vec2(L * .36, H * .30), s), wire = 1. - .5 * rows * max(step(.94, fract(u / 1.)), step(.96, fract(v / 1.65)));
+    float n = floor(L / 3.4), c = u / L * n, i = floor(c), h = chance(vec2(i + seed * 53., H)); float hatch = panel(vec2((c - i - .5) * L / max(1., n), v - H * .48), vec2(.42, .62), s) * step(h, .22) * step(3.4, H) * step(vSort.z, .05) * step(style, 6.5) * step(style * step(style, 5.5), 4.5) * step(.5, made);
+    float power = step(.93, fract(seed * 17.)) * step(4., H) * step(vSort.z, .05) * panel(vec2(u - .5 * L, v - H * .55), vec2(L * .36, H * .30), s) * step(.5, made), wire = 1. - .5 * rows * max(step(.94, fract(u / 1.)), step(.96, fract(v / 1.65)));
     float seen = 1. - smoothstep(.5, 1.4, px); shine = max(hatch * seen, power);
     diffuseColor.rgb = mix(mix(tile, vec3(.05, .065, .08), hatch * seen), vec3(.022, .032, .060) * wire, power);
   } else {
     float coarse = chance(floor(vec2(u, v) / 2.1 + seed * 40.)), grain = 1. - smoothstep(.15, .5, px); vec2 seam = abs(fract(vec2(u, v) / vec2(6.2, 11.)) - .5);
-    { vec2 own = vec2(seed * 3.7, seed * 8.3); float pools = surfaceOf(${SURFACE.PLASTER}., vec2(u, v) / 26. + own, px / 26.).g; tile *= mix(vec3(1.), surfaceOf(${SURFACE.BITUMEN}., vec2(v, u) / 33. + own, px / 33.), .22) * mix(vec3(1.), surfaceOf(${SURFACE.ASPHALT}., vec2(u, v) / 21. + own.yx, px / 21.), .8) * pools * pools; } tile *= .94 + .07 * coarse + grain * .16 * (chance(floor(vec2(u, v) * 3.)) - .5); tile *= 1. - .16 * (1. - smoothstep(.12, .3, px)) * step(.488, max(seam.x, seam.y)); diffuseColor.rgb = tile;
+    if (made < .5) tile *= real.rgb; else { vec2 own = vec2(seed * 3.7, seed * 8.3); float pools = surfaceOf(${SURFACE.PLASTER}., vec2(u, v) / 26. + own, px / 26.).g; tile *= mix(vec3(1.), surfaceOf(${SURFACE.BITUMEN}., vec2(v, u) / 33. + own, px / 33.), .22) * mix(vec3(1.), surfaceOf(${SURFACE.ASPHALT}., vec2(u, v) / 21. + own.yx, px / 21.), .8) * pools * pools; } tile *= .94 + .07 * coarse + grain * .16 * (chance(floor(vec2(u, v) * 3.)) - .5); tile *= 1. - .16 * (1. - smoothstep(.12, .3, px)) * step(.488, max(seam.x, seam.y)); diffuseColor.rgb = tile;
+  }
   }`;
 
 /** The material of all houses. `night`: a uniform, how brightly the windows are lit. */
 export function houseMaterial(night, city) {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, envMapIntensity: 0.55, side: THREE.FrontSide });
   material.onBeforeCompile = (sh, renderer) => { THREE.Material.prototype.onBeforeCompile.call(material, sh, renderer);     // (the haze: js/world/sky.js)
-    sh.uniforms.uNightWindows = night; Object.assign(sh.uniforms, surface);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 face; attribute vec3 sort; varying vec4 vFace; varying vec3 vSort; varying float vSeed;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vFace = face * .02; vSort = vec3(sort.xy, sort.z * .1); vSeed = color.a;');
+    sh.uniforms.uNightWindows = night; Object.assign(sh.uniforms, surface); sh.uniforms.uClose = city.uClose; sh.uniforms.uCloseOn = city.uCloseOn;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 face, roof; attribute vec3 sort; varying vec3 vRoof; varying vec4 vFace; varying vec3 vSort; varying float vSeed;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vFace = face * .02; vSort = vec3(sort.xy, sort.z * .1); vSeed = color.a; vRoof = roof.rgb;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${COMMON}`)
       .replace('#include <color_fragment>', `diffuseColor.rgb *= pow(vColor.rgb, vec3(2.2));       // (the colours are the photograph's, as light)
         if (vSort.x < .5) {${WALL}
