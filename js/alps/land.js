@@ -100,8 +100,10 @@ export function buildAlps(world) {
         land *= mix(1., mix(.55, tuft, .75) + .1, close * .55 * (1. - cover.r) * (1. - cover.b * .7));
         if (airfield > .001) {
           float broad = airportPatch(vGroundXZ * .0137 + 3.1) + .6 * airportPatch(vGroundXZ * .043 + 9.7);
-          vec3 turf = vec3(.088, .124, .046) * mix(1., tuft, (1. - smoothstep(60., 620., far)) * .8) * (.86 + .18 * broad);
-          turf = mix(turf, turf * vec3(1.18, 1.03, .80), smoothstep(.95, 1.4, broad) * .5); land = mix(land, airportTurf(turf, vGroundXZ, 1. - smoothstep(1000., 2200., far)), airfield);
+          // a hay meadow kept short: lush and thin patches as wide as a house, that show from the whole of the last mile, and on them the mower's swaths along the runway
+          float patch_ = textureGrad(uSurf, vec3(across * vGroundXZ / 137. + .17, ${SURFACE.GRASS}.), across * groundDx / 137., across * groundDy / 137.).g * 2., swath = sin(vGroundXZ.y * .39 + .9 * sin(vGroundXZ.x * .004)) * (1. - smoothstep(2.5, 7., max(abs(groundDx.y), abs(groundDy.y))));
+          vec3 turf = vec3(.064, .101, .034) * mix(1., tuft, (1. - smoothstep(60., 620., far)) * .9) * (.70 + .36 * broad) * mix(1., patch_ * patch_, .75) * (1. + .07 * swath * smoothstep(.5, 1., broad));
+          turf = mix(turf, turf * vec3(1.42, 1.08, .86), smoothstep(.85, 1.35, broad) * .6); land = mix(land, airportTurf(turf, vGroundXZ, 1. - smoothstep(1000., 2200., far)), airfield);
         }
       }
       ${WILD_GLSL}

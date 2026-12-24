@@ -36,10 +36,11 @@ const WALLS = [
   [[206, 150, 126], [214, 180, 122], [168, 184, 160], [164, 178, 190], [224, 208, 174], [212, 168, 138], [192, 136, 120], [220, 196, 150], [186, 194, 172], [228, 218, 200], [208, 190, 178], [216, 206, 188], [204, 190, 164]],   // old town
   [[142, 116, 90], [176, 158, 134], [198, 192, 182], [120, 98, 78]],                                                                              // sheds
 ];
-/** Plaster in the weather: a little darker and fuller than its paint. */
-const rich = (c) => { const l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]; return c.map((q) => Math.max(0, Math.min(255, (l + (q - l) * 1.22) * 0.93))); };
+/** Plaster in the weather: fuller than its paint, and darker, each house by its own years. White paint loses most: fresh, it sends back
+ *  0.8 of the light, after some winters 0.45 to 0.65, and a sunlit wall that stays above that is a white patch in the picture. */
+const rich = (c, h) => { const l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2], years = (h * 104729) % 1, white = Math.max(0, Math.min(1, (l - 150) / 80)), f = 0.93 - white * (0.05 + 0.13 * years); return c.map((q, k) => Math.max(0, Math.min(255, (l + (q - l) * (1.22 - 0.12 * white)) * f - white * years * [0, 1, 4][k]))); };
 const plaster = (style, h, area) => { const list = WALLS[style]; if (style === STYLE.OLD && area > 900) return [[222, 204, 164], [230, 218, 190], [214, 198, 172]][Math.floor(h * 3)]; return list[Math.floor(h * 7919) % list.length]; };
-export const wallColour = (style, h, area) => rich(plaster(style, h, area));
+export const wallColour = (style, h, area) => rich(plaster(style, h, area), h);
 
 /**
  * The photograph's colour of a roof, sorted into what it is made of: fired tiles, or slate and sheet metal; a flat one is

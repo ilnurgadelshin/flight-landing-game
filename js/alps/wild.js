@@ -19,7 +19,7 @@ export function wildData() {
     const p = (y * SIZE + x) * 4, c = at(x, y); let r = 0, sum = 0; for (let o = 0, n = 4, w = 1; o < 5; o++, n *= 2, w *= 0.62) { const v = noise(o, x / SIZE * n, y / SIZE * n, n); r += w * (1 - Math.abs(2 * v - 1)); sum += w; }
     data[p] = c * 255; data[p + 1] = Math.max(0, Math.min(255, 128 + (at(x - 1, y) - at(x + 1, y)) * 420)); data[p + 2] = Math.max(0, Math.min(255, 128 + (at(x, y - 1) - at(x, y + 1)) * 420)); data[p + 3] = Math.max(0, Math.min(255, ((r / sum - 0.62) * 2.6 + 0.5) * 255));
   }
-return data;
+  return data;
 }
 
 /** The relief of the 24 km square: red the fall to the east, green to the south, both bent so that gentle slopes have the finer steps. */

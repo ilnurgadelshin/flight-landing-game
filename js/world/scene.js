@@ -566,7 +566,7 @@ export class World {
     const evening = dusk && !night && scenario.id !== 'storm', tod = night ? 'night' : evening ? 'dusk' : scenario.timeOfDay;
     this.tod = tod; this.evening = evening; this.morning = ALPS && morning && !night && !dusk && tod === 'day'; this.winter = ALPS && winter; snow.value = this.winter ? 1 : 0;
     // (a real valley has the sun where the photograph has it: in the south, and going down at its western end)
-    const P = { ...(evening ? TOD.sunset : this.morning ? TOD.morning : TOD[tod]), ...(!ALPS || this.morning ? {} : evening ? { sun: [-0.88, 0.14, 0.34] } : tod === 'day' ? { sun: this.winter ? [-0.36, 0.36, 0.86] : [-0.38, 0.56, 0.72], exposure: 1.32, grade: [0.30, 1.24] } : {}) };
+    const P = { ...(evening ? TOD.sunset : this.morning ? TOD.morning : TOD[tod]), ...(!ALPS || this.morning ? {} : evening ? { sun: [-0.88, 0.14, 0.34], sky: 2.65 /* (there the houses stand in each other's shadow) */ } : tod === 'day' ? { sun: this.winter ? [-0.36, 0.36, 0.86] : [-0.38, 0.56, 0.72], exposure: 1.32, grade: [0.30, 1.24] } : {}) };
     if (this.winter && tod !== 'night') { P.exposure *= 0.80; P.sunWhite = Math.max(P.sunWhite, 0.45); }                   // (snow gives back most of the light)
     const storm = scenario.id === 'storm';
     this.visibility = scenario.visibility;

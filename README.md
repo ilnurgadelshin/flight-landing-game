@@ -986,6 +986,8 @@ The visual assets are bundled locally and need no map service, account or API ke
   patches, moss and what the rain has left. Where a pixel covers more than they could show they are not read. They matter
   from about 150 m on; from higher up the shadows and the colours make the picture. An iPhone and a Mac allow a material
   sixteen textures: `test/alps.mjs` counts them (now 14).
+  Walls are painted as after some winters, each house by its own years: fresh white sends back so much sun that a whole hillside
+  of it was a pale patch. The airfield's grass has lush and thin patches and the mower's swaths, seen from the last mile on.
   Under the approach the ground is photographed at 0.4 m a pixel, seven pictures in the layers of one texture (`close.js`), and
   every garden's, avenue's and river bank's tree is its own, 38,000 of them, found in the survey with its height and the width
   of its crown; within 330 m of the eye (560 m on a computer) it has a leafy crown (`forest.js`). Cars drive on 55 city streets.
