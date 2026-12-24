@@ -15,6 +15,7 @@ Python 3 with `numpy pillow pyproj tifffile duckdb shapely scipy`, Node with `sh
 | `roofs.py` (after `buildings.py`, `photos.py close-1 .. close-7`) | the sun of the photographs (`roofs.py sun`) and each roof's own colour under the approach | into `buildings.bin.gz` |
 | `lines.py`, `slopes.py`, `forest.py` | streets; the woods on the mountainsides, a tree for each 14 m, and the relief (`slopes.py trees`, `slopes.py relief` for one of them; `relief-75.webp` from `$ALPS_WORK` is `relief.webp`); beside the approach each tree with its crown | `streets.json`, `woods.bin.gz`, `relief.webp`, `gardens.bin.gz` |
 | `surfaces.py` | plaster, roof tiles, slate, bitumen, boards, asphalt and grass for the city's materials, from Poly Haven (CC0) | `surfaces.webp`, `surfaces.json` |
+| `river.py` | OpenStreetMap's rivers and streams: the way of the current and the distance to the bank, every 10 m | `river.bin.gz` |
 | `landmarks.py` | church towers found in the survey, the bridges, the ski jump's profile and its hill | `landmarks.json` |
 | `far.py` (after `heights.py`, `photos.py`) | the valley 18 to 45 km out: OpenStreetMap's houses, streets and woods; heights by kind and size | `far-buildings.bin.gz`, `far-trees.bin.gz`, `far.json` |
 | `compress.mjs <name> <quality> [width]` | the pictures | `.ktx2` for phones; `.webp` with sharp (quality 78, `-low`, `-preview`); `close-n 80 4096` with a `-low` of 1024 |

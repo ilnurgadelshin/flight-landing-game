@@ -990,6 +990,10 @@ The visual assets are bundled locally and need no map service, account or API ke
   `close.js`). `tools/alps/roofs.py` finds where the sun stood that day from the two slopes of 4,700 gabled roofs, and each
   roof's own colour without that light; the material takes only what differs from it, as the photograph itself is pale.
   The ground is drawn last: it is the dearest, and a quarter of a frame went into what houses hide of it.
+  The Inn (`river.js`) has a map of its own (`tools/alps/river.py`, 30 KB): every 10 m the way of the current and how far the
+  bank is, from OpenStreetMap's water. Streaks and ripples drift with it round the bends; the middle is dark green, the shoals
+  are stony with a little white. Seen as flat as from an aeroplane water shows what stands behind it, so it mirrors the
+  mountains and banks (by the direction, no second picture is drawn) and the sky only above them.
   Walls are painted as after some winters, each house by its own years: fresh white sends back so much sun that a whole hillside
   of it was a pale patch. The airfield's grass has lush and thin patches and the mower's swaths, seen from the last mile on.
   Under the approach the ground is photographed at 0.4 m a pixel, seven pictures in the layers of one texture (`close.js`), and
