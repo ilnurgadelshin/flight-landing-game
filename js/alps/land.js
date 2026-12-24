@@ -7,12 +7,15 @@ import { detailPavement, wearTexture } from '../world/pavement.js';
 import { compressedPhotos } from '../world/compressed-photos.js';
 import { NEAR, VALLEY, FAR, alpsHeight } from './heights.js';
 import { addCity } from './city.js';
+import { SHADED, Shade } from './shade.js';
+import { closePhotos, CLOSE_GLSL } from './close.js';
+import { addFarValley } from './far.js';
 import { addForest } from './forest.js';
+import { addLandmarks } from './landmarks.js';
 import { addStreets } from './streets.js';
 
 const file = (name) => new URL(`../../assets/alps/${name}`, import.meta.url).href, scenery = (name) => new URL(`../../assets/scenery/${name}.jpg`, import.meta.url).href;
 /** The photographs: centre and side of each square (m), the sharpest first (tools/alps/photos.py). */
-export const STRIPS = { 'strip-1': [2500, 0, 3000, 1500], 'strip-2': [5500, 0, 3000, 1500] };
 export const PHOTOS = { airport: [0, 0, 8000], final: [6000, 0, 8000], approach: [6000, 0, 24000], valley: [29500, -4500, 24000], region: [16000, 0, 80000] };
 
 /** A patch of a height grid: cells i0..i1, j0..j1 in steps of `s`, with a skirt that hides the gap to a coarser one. */
@@ -32,13 +35,20 @@ function patch(g, i0, i1, j0, j1, s, hole = null) {
   geometry.setIndex(index); return geometry;
 }
 
-const UNDER = [...Object.values(STRIPS).map(([x, z, w, d], i) => `under(land,open,uStrip[${i}],(vGroundXZ-vec2(${x}.,${z}.))*vec2(1.,-1.)/vec2(${w}.,${d}.)+.5,1.,vec2(${w}.,${d}.));`),
+const UNDER = [
   ...Object.values(PHOTOS).map(([x, z, size], i) => `under(land,open,uPhoto[${i}],(vGroundXZ-vec2(${x}.,${z}.))*vec2(1.,-1.)/${size}.+.5,${i < 4 ? '1.' : '0.'},vec2(${size}.));`)].join('\n      ');
+
+/** The shadows of the city and its trees on the ground, for the sun as it stands and whenever it has moved; none at night. */
+function castShadows(world) {
+  const { shade } = world.alps, g = world.groundUniforms; shade.finish();
+  const cast = () => { const day = world.tod !== 'night'; if (day) g.uShade.value = shade.render(world.renderer, world.lightDir); g.uShades.value = day ? 1 : 0; };
+  if (world.approachBuildings) world.approachBuildings.updateShadows = cast; cast();
+}
 
 export function buildAlps(world) {
   const low = world.lowDetail || world.quality === 'low'; world.groundLowDetail = low;
   const fallback = makeGroundTexture(world.maxAniso), dry = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); dry.needsUpdate = true;
-  const uniforms = world.groundUniforms = { uPhoto: { value: [fallback, fallback, fallback, fallback, fallback] }, uStrip: { value: [fallback, fallback] }, uStrips: { value: 0 }, uCover: { value: dry }, uGrass: { value: fallback }, uGroundSun: { value: new THREE.Vector2(0, 1) }, uReady: { value: 0 }, uWet: { value: 0 }, uAlbedo: { value: 0.92 }, uTime: { value: 0 } };
+  const uniforms = world.groundUniforms = { uPhoto: { value: [fallback, fallback, fallback, fallback, fallback] }, uClose: { value: null }, uCloseOn: { value: 0 }, uShade: { value: dry }, uShades: { value: 0 }, uCover: { value: dry }, uGrass: { value: fallback }, uGroundSun: { value: new THREE.Vector2(0, 1) }, uReady: { value: 0 }, uWet: { value: 0 }, uAlbedo: { value: 0.92 }, uTime: { value: 0 } };
   world.groundTex = fallback;
   const material = world.groundMat = new THREE.MeshStandardMaterial({ map: fallback, roughness: 1, polygonOffset: world.plainDepth, polygonOffsetUnits: 4 }), base = THREE.Material.prototype.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
@@ -53,24 +63,26 @@ export function buildAlps(world) {
       #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
         gl_FragDepth += 2.7e-4;
       #endif`).replace('#include <common>', `#include <common>
-      varying vec2 vGroundXZ; uniform sampler2D uPhoto[5], uStrip[2], uCover, uGrass; uniform float uStrips; uniform float uReady, uWet, uAlbedo, uTime; vec2 groundDx, groundDy; float water = 0.;
+      varying vec2 vGroundXZ; uniform sampler2D uPhoto[5], uCover, uGrass, uShade; uniform mediump sampler2DArray uClose; uniform float uCloseOn, uShades; uniform float uReady, uWet, uAlbedo, uTime; vec2 groundDx, groundDy; float water = 0.;
       ${AIRPORT_GROUND_GLSL}
       // One photograph under the sharper ones already laid: read only where some of it still shows.
       void under(inout vec3 land, inout float open, sampler2D photo, vec2 uv, float edged, vec2 span) {
-        if (span.x < 3500. && uStrips < .5) return;
         float mask = edged > 0. ? 1. - smoothstep(.45, .495, max(abs(uv.x - .5), abs(uv.y - .5))) : 1.; if (open * mask < .004) return;
         land += textureGrad(photo, uv, groundDx * vec2(1., -1.) / span, groundDy * vec2(1., -1.) / span).rgb * open * mask; open *= 1. - mask;
       }`).replace('#include <map_fragment>', `
       groundDx = dFdx(vGroundXZ); groundDy = dFdy(vGroundXZ); float far = length(vViewPosition);
       vec3 land = vec3(0.); float open = 1.;
+      ${CLOSE_GLSL}
       ${UNDER}
       land = mix(diffuseColor.rgb * vec3(.10, .13, .07), land, uReady);
       vec2 coverUV = (vGroundXZ - vec2(6000., 0.)) * vec2(1., -1.) / 24000. + .5; vec3 cover = max(abs(coverUV.x - .5), abs(coverUV.y - .5)) < .5 ? textureGrad(uCover, coverUV, groundDx * vec2(1., -1.) / 24000., groundDy * vec2(1., -1.) / 24000.).rgb : vec3(0.);
+      // The shadows of houses and trees (shade.js), over the photograph's own.
+      vec2 shadeUV = (vGroundXZ - vec2(${SHADED.x}., ${SHADED.z}.)) * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.) + .5; if (uShades > .5 && max(abs(shadeUV.x - .5), abs(shadeUV.y - .5)) < .499) land *= 1. - .50 * textureGrad(uShade, shadeUV, groundDx * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.), groundDy * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.)).r;
       // Near the eye the photograph has less than a pixel of its own to give: grain of its kind goes on.
       float close = (1. - smoothstep(60., 900., far)) * uReady;
       // The airport's own turf, over what stood there; a strip of it under the approach lights.
-      vec2 q = abs(vGroundXZ - vec2(75., 175.)) - vec2(1675., 475.), s = abs(vGroundXZ - vec2(2050., 0.)) - vec2(480., 34.);
-      float ragged = 9. * sin(vGroundXZ.x * .024) + 7. * sin(vGroundXZ.y * .035), airfield = max(1. - smoothstep(-30., 45., max(q.x, q.y) + ragged), 1. - smoothstep(-8., 12., max(s.x, s.y))) * uReady;
+      vec2 q = abs(vGroundXZ - vec2(75., 175.)) - vec2(1675., 475.), s = abs(vGroundXZ - vec2(2050., 0.)) - vec2(480., 22.);
+      float ragged = 9. * sin(vGroundXZ.x * .024) + 7. * sin(vGroundXZ.y * .035), airfield = max(1. - smoothstep(-30., 45., max(q.x, q.y) + ragged), .85 * (1. - smoothstep(-9., 9., max(s.x, s.y) + ragged * .35))) * uReady;
       if (close > .001 || airfield > .001) {
         const mat2 across = mat2(.545, -.839, .839, .545);
         vec3 grass = textureGrad(uGrass, vGroundXZ / 18., groundDx / 18., groundDy / 18.).rgb + textureGrad(uGrass, across * vGroundXZ / 29. + .31, across * groundDx / 29., across * groundDy / 29.).rgb;
@@ -78,7 +90,7 @@ export function buildAlps(world) {
         land *= mix(1., mix(.55, tuft, .75) + .1, close * .55 * (1. - cover.r) * (1. - cover.b * .7));
         if (airfield > .001) {
           float broad = airportPatch(vGroundXZ * .0137 + 3.1) + .6 * airportPatch(vGroundXZ * .043 + 9.7);
-          vec3 turf = vec3(.082, .132, .040) * mix(1., tuft, (1. - smoothstep(60., 620., far)) * .8) * (.86 + .18 * broad);
+          vec3 turf = vec3(.088, .124, .046) * mix(1., tuft, (1. - smoothstep(60., 620., far)) * .8) * (.86 + .18 * broad);
           turf = mix(turf, turf * vec3(1.18, 1.03, .80), smoothstep(.95, 1.4, broad) * .5); land = mix(land, airportTurf(turf, vGroundXZ, 1. - smoothstep(1000., 2200., far)), airfield);
         }
       }
@@ -107,7 +119,7 @@ export function buildAlps(world) {
     const small = world.lowDetail || world.quality === 'low', reader = compressedPhotos(world);
     const full = reader ? Promise.all(names.map((n) => reader.load(file(`${n}.ktx2`)))).then(use).catch((error) => { console.warn('Compressed ground photographs unavailable:', error); return photos('-low'); }) : photos(small ? '-low' : '');
     const cover = load(file(`cover${world.lowDetail ? '-low' : ''}.webp`), false).then((t) => { uniforms.uCover.value = t; world.alpsCover = t; });
-    const city = addCity(world), jobs = [full, cover, Promise.all(Object.keys(STRIPS).map((n) => (reader ? reader.load(file(`${n}.ktx2`)).catch(() => load(file(`${n}-low.webp`))) : load(file(`${n}${small ? '-low' : ''}.webp`))))).then((t) => { uniforms.uStrip.value = t; uniforms.uStrips.value = 1; }), load(scenery('grass-color'), true, true).then((t) => { uniforms.uGrass.value = t; }), city, addForest(world), city.catch(() => {}).then(() => addStreets(world))];
+    const city = addCity(world), woods = addForest(world), marks = addLandmarks(world), jobs = [full, cover, closePhotos(world).then((t) => { uniforms.uClose.value = t; uniforms.uCloseOn.value = 1; }), load(scenery('grass-color'), true, true).then((t) => { uniforms.uGrass.value = t; }), city, woods, marks, city.catch(() => {}).then(() => addStreets(world)), Promise.allSettled([city, woods, marks]).then(() => castShadows(world)), Promise.all([city, woods, marks]).then(() => addFarValley(world))];
     jobs.push(Promise.all([load(scenery('asphalt-color'), true, true), load(scenery('asphalt-normal'), false, true), load(scenery('asphalt-rough'), false, true)]).then(([color, normal, rough]) => {
       world.pavementTextures = { color, normal, rough, wear: wearTexture(world.maxAniso) }; world.runwayShoulders.setTextures(world.pavementTextures);
       for (const m of [world.runwayMat, ...world.pavementMats].filter(Boolean)) detailPavement(m, world.pavementTextures, { painted: !!m.map, wet: uniforms.uWet });
@@ -115,5 +127,5 @@ export function buildAlps(world) {
     const progress = world.sceneryProgress; progress.total += jobs.length;
     const results = await Promise.allSettled(jobs.map((job) => job.finally(() => progress.done++))); world.assetErrors.push(...results.filter((r) => r.status === 'rejected').map((r) => String(r.reason?.stack || r.reason)));
   });
-  world.alps = { heightAt: alpsHeight };
+  world.alps = { heightAt: alpsHeight, shade: new Shade() };
 }
