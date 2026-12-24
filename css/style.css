@@ -615,3 +615,5 @@ body.waiting #menu { opacity: 0; pointer-events: none; transition: opacity 0.4s;
 .where button.selected { background: rgba(255,176,32,0.18); color: var(--accent); cursor: default; }
 #place-note { margin: 0 0 8px; color: var(--accent); font-size: 13px; }
 @media (max-height: 520px) and (orientation: landscape) { .where button { padding: 8px 12px; font-size: 12px; } #start-section h2 { margin: 0 0 4px; } }
+/* the choice of the place on the narrowest phones: both names whole */
+@media (max-width: 740px) { body.touch #place-row button { padding-left: 7px; padding-right: 7px; font-size: 11.5px; letter-spacing: 0; } }

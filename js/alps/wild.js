@@ -43,7 +43,7 @@ export const WILD_GLSL = `
         if (wood > .02) {
           // the roof of a wood: its crowns near by; of the photograph only how light it is there
           vec4 crowns = vec4(.37, .502, .502, 0.); if (far < 4500.) crowns = mix(textureGrad(uWild, vGroundXZ / ${ROOF}., groundDx / ${ROOF}., groundDy / ${ROOF}.), crowns, smoothstep(2500., 4500., far));
-          vec3 roof = mix(vec3(.014, .032, .019), vec3(.029, .053, .021), broad_) * mix(.78, 1.28, smoothstep(.012, .075, light_)) * (.42 + 1.15 * crowns.r); land = mix(land, roof, wood * .86); tilt += (crowns.gb - .502) * 1.9 * wood;
+          vec3 roof = mix(vec3(.014, .032, .019), vec3(.029, .053, .021), broad_) * mix(.78, 1.28, smoothstep(.012, .075, light_)) * (.42 + 1.15 * crowns.r); crown_ = crowns.r; land = mix(land, roof, wood * .86); tilt += (crowns.gb - .502) * 1.9 * wood;
         }
         if (bare > .02) {
           // meadow and rock: grain of 5 to 200 m, on a steep face laid on from the side; the brighter and steeper, the more of it is rock

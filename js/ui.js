@@ -234,7 +234,7 @@ export class UI {
       startId: this.selection.start,
       runway: this.runway,
       invertPitch: $('opt-invert').checked,
-      night: $('opt-night').checked, dusk: $('opt-dusk').checked,
+      night: $('opt-night').checked, dusk: $('opt-dusk').checked, morning: ALPS && $('opt-morning').checked, winter: ALPS && $('opt-winter').checked,
       weightKg: parseInt($('opt-weight').value, 10),
       failure: $('opt-failure').value,
       wholeFlight: after !== 'takeoff',
@@ -260,8 +260,12 @@ export class UI {
     $('chart-canvas').addEventListener('click', () => $('chart').classList.toggle('zoom'));
     $('btn-again').addEventListener('click', () => this.onAgain && this.onAgain());
     $('btn-replay').addEventListener('click', () => this.onReplay && this.onReplay());
-    // one or the other
-    for (const [id, other] of [['opt-night', 'opt-dusk'], ['opt-dusk', 'opt-night']]) $(id).addEventListener('change', () => { if ($(id).checked) $(other).checked = false; this.onLight?.(this.getOptions()); });
+    // one light or another; the season goes with any of them. In the Alps there is more to choose, by the address too (?winter, ?morning)
+    const lights = ['opt-night', 'opt-dusk', 'opt-morning'], asked = ALPS ? new URLSearchParams(location.search) : null;
+    for (const id of lights) $(id).addEventListener('change', () => { if ($(id).checked) for (const other of lights) if (other !== id) $(other).checked = false; this.onLight?.(this.getOptions()); });
+    $('opt-winter').addEventListener('change', () => this.onLight?.(this.getOptions()));
+    for (const e of document.querySelectorAll('.h2-opt.alps')) e.classList.toggle('hidden', !ALPS);
+    if (asked) { $('opt-winter').checked = asked.has('winter'); $('opt-morning').checked = asked.has('morning'); }
     $('btn-step').addEventListener('click', (e) => { e.target.blur(); if (this.onStep) this.onStep(); });
     $('btn-panel').addEventListener('click', (e) => { e.target.blur(); if (this.onPanel) this.onPanel(true); });
     $('sys-close').addEventListener('click', () => this.onPanel && this.onPanel(false));

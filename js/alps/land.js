@@ -13,9 +13,12 @@ import { addFarValley } from './far.js';
 import { addForest } from './forest.js';
 import { addLandmarks } from './landmarks.js';
 import { addStreets } from './streets.js';
+import { addBanks } from './banks.js';
+import { snow } from './season.js';
 import { reliefTexture, wildTexture, WILD_GLSL } from './wild.js';
 import { addWoods } from './woods.js';
 
+export { dressForWinter, snow } from './season.js';
 const file = (name) => new URL(`../../assets/alps/${name}`, import.meta.url).href, scenery = (name) => new URL(`../../assets/scenery/${name}.jpg`, import.meta.url).href;
 /** The photographs: centre and side of each square (m), the sharpest first (tools/alps/photos.py). */
 export const PHOTOS = { airport: [0, 0, 8000], final: [6000, 0, 8000], approach: [6000, 0, 24000], valley: [29500, -4500, 24000], region: [16000, 0, 80000] };
@@ -50,7 +53,7 @@ function castShadows(world) {
 export function buildAlps(world) {
   const low = world.lowDetail || world.quality === 'low'; world.groundLowDetail = low;
   const fallback = makeGroundTexture(world.maxAniso), dry = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); dry.needsUpdate = true;
-  const uniforms = world.groundUniforms = { uPhoto: { value: [fallback, fallback, fallback, fallback, fallback] }, uClose: { value: null }, uCloseOn: { value: 0 }, uShade: { value: dry }, uShades: { value: 0 }, uCover: { value: dry }, uGrass: { value: fallback }, uGroundSun: { value: new THREE.Vector2(0, 1) }, uWild: { value: wildTexture() }, uRelief: { value: dry }, uReliefOn: { value: 0 }, uReady: { value: 0 }, uWet: { value: 0 }, uAlbedo: { value: 0.92 }, uTime: { value: 0 } };
+  const uniforms = world.groundUniforms = { uPhoto: { value: [fallback, fallback, fallback, fallback, fallback] }, uClose: { value: null }, uCloseOn: { value: 0 }, uShade: { value: dry }, uShades: { value: 0 }, uCover: { value: dry }, uGrass: { value: fallback }, uGroundSun: { value: new THREE.Vector2(0, 1) }, uWild: { value: wildTexture() }, uRelief: { value: dry }, uReliefOn: { value: 0 }, uSnow: snow, uReady: { value: 0 }, uWet: { value: 0 }, uAlbedo: { value: 0.92 }, uTime: { value: 0 } };
   world.groundTex = fallback;
   const material = world.groundMat = new THREE.MeshStandardMaterial({ map: fallback, roughness: 1, polygonOffset: world.plainDepth, polygonOffsetUnits: 4 }), base = THREE.Material.prototype.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
@@ -65,7 +68,7 @@ export function buildAlps(world) {
       #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
         gl_FragDepth += 2.7e-4;
       #endif`).replace('#include <common>', `#include <common>
-      varying vec2 vGroundXZ; varying float vGroundY; varying vec3 vLie; uniform sampler2D uPhoto[5], uCover, uGrass, uShade, uWild, uRelief; uniform mediump sampler2DArray uClose; uniform float uCloseOn, uShades; uniform float uReady, uReliefOn, uWet, uAlbedo, uTime; vec2 groundDx, groundDy, tilt = vec2(0.); vec3 lie; float water = 0., rock = 0., wood = 0.;
+      varying vec2 vGroundXZ; varying float vGroundY; varying vec3 vLie; uniform sampler2D uPhoto[5], uCover, uGrass, uShade, uWild, uRelief; uniform mediump sampler2DArray uClose; uniform float uCloseOn, uShades; uniform float uSnow, uReady, uReliefOn, uWet, uAlbedo, uTime; vec2 groundDx, groundDy, tilt = vec2(0.); vec3 lie; float water = 0., rock = 0., wood = 0., crown_ = .37, cast_ = 1., white_ = 0.;
       ${AIRPORT_GROUND_GLSL}
       // One photograph under the sharper ones already laid: read only where some of it still shows.
       void under(inout vec3 land, inout float open, sampler2D photo, vec2 uv, float edged, vec2 span) {
@@ -80,7 +83,7 @@ export function buildAlps(world) {
       land = mix(diffuseColor.rgb * vec3(.10, .13, .07), land, uReady);
       vec2 coverUV = (vGroundXZ - vec2(6000., 0.)) * vec2(1., -1.) / 24000. + .5; vec3 cover = max(abs(coverUV.x - .5), abs(coverUV.y - .5)) < .5 ? textureGrad(uCover, coverUV, groundDx * vec2(1., -1.) / 24000., groundDy * vec2(1., -1.) / 24000.).rgb : vec3(0.);
       // The shadows of houses and trees (shade.js), over the photograph's own.
-      vec2 shadeUV = (vGroundXZ - vec2(${SHADED.x}., ${SHADED.z}.)) * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.) + .5; if (uShades > .5 && max(abs(shadeUV.x - .5), abs(shadeUV.y - .5)) < .499) land *= 1. - .50 * textureGrad(uShade, shadeUV, groundDx * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.), groundDy * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.)).r;
+      vec2 shadeUV = (vGroundXZ - vec2(${SHADED.x}., ${SHADED.z}.)) * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.) + .5; if (uShades > .5 && max(abs(shadeUV.x - .5), abs(shadeUV.y - .5)) < .499) cast_ = 1. - .50 * textureGrad(uShade, shadeUV, groundDx * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.), groundDy * vec2(1., -1.) / vec2(${SHADED.w}., ${SHADED.d}.)).r; land *= cast_; vec3 seen_ = land;
       // Near the eye the photograph has less than a pixel of its own to give: grain of its kind goes on.
       float close = (1. - smoothstep(60., 900., far)) * uReady;
       // The airport's own turf, over what stood there; a strip of it under the approach lights.
@@ -98,6 +101,12 @@ export function buildAlps(world) {
         }
       }
       ${WILD_GLSL}
+      // Winter: snow on the fields and the mountains, thinner on steep rock; the woods dusted with it; streets and squares cleared but for their edges.
+      if (uSnow > .01) {
+        float l = max(light_, .012), green_ = smoothstep(.02, .14, (seen_.g - max(seen_.r, seen_.b)) / l), town_ = max(smoothstep(.05, .45, cover.b), near_), swept = town_ * (1. - green_) * smoothstep(.028, .085, light_) * smoothstep(.93, .985, lie.y) * (1. - airfield), thin = mix(1., .30, smoothstep(.80, .55, lie.y));
+        float drift = textureGrad(uWild, vGroundXZ / 97., groundDx / 97., groundDy / 97.).a; white_ = uSnow * (1. - cover.r) * mix(mix(.97, .16 + .42 * drift, swept), .16 + .62 * crown_, wood) * mix(thin * (.86 + .28 * drift), 1., max(wood, swept));
+        vec3 bed = mix(land, land * .62 + vec3(.012, .014, .018), swept); land = mix(bed, vec3(.70, .75, .82) * (.92 + .10 * drift) * cast_, clamp(white_, 0., 1.));
+      }
       // The Inn: glacier water, the sky in it.
       water = smoothstep(.35, .65, cover.r) * (1. - airfield); land = mix(land, mix(land, vec3(.085, .17, .165), .55), water);
       diffuseColor.rgb = land * uAlbedo * mix(1., .65, uWet);
@@ -105,7 +114,7 @@ export function buildAlps(world) {
       normal = normalize((viewMatrix * vec4(normalize(lie + vec3(tilt.x, 0., tilt.y)), 0.)).xyz);
       if (water > .01) { vec3 up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz); float calm = 1. - smoothstep(150., 1500., length(vViewPosition)); vec2 r = vec2(airportPatch(vGroundXZ * .22 + uTime * .35), airportPatch(vGroundXZ.yx * .19 - uTime * .3)) - .5; normal = normalize(mix(normal, normalize(up + (viewMatrix * vec4(r.x, 0., r.y, 0.)).xyz * .10 * calm), water)); }`)
       // rough land does not shine against the sun, a wood least of all
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n float shine = mix(mix(.45, .08, wood), 1., max(water, uWet)); material.specularColor *= shine; material.specularF90 *= shine;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n float shine = mix(mix(.45, .08, wood) * (1. - .7 * white_), 1., max(water, uWet)); material.specularColor *= shine; material.specularF90 *= shine;')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= 1. + .8 * wood;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .16, water);');
   };
@@ -137,5 +146,5 @@ export function buildAlps(world) {
     const progress = world.sceneryProgress; progress.total += jobs.length;
     const results = await Promise.allSettled(jobs.map((job) => job.finally(() => progress.done++))); world.assetErrors.push(...results.filter((r) => r.status === 'rejected').map((r) => String(r.reason?.stack || r.reason)));
   });
-  world.alps = { heightAt: alpsHeight, shade: new Shade() };
+  world.alps = { heightAt: alpsHeight, shade: new Shade(), hangBanks: addBanks };
 }

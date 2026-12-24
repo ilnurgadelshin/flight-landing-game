@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { alpsHeight, gunzip } from './heights.js';
 import { makeRng } from '../physics/atmosphere.js';
+import { snow } from './season.js';
 import { createWorkSlices } from '../world/work-slices.js';
 
 export const CELL = 14, GRID = { x: -6000, z: -6500, nx: 1715, nz: 929 };
@@ -42,8 +43,8 @@ function shape(sides, rings) {
 function material(full, end, uniforms) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.7 });
   m.onBeforeCompile = (sh, renderer) => {
-    THREE.Material.prototype.onBeforeCompile.call(m, sh, renderer); Object.assign(sh.uniforms, uniforms);              // (the haze: js/world/sky.js)
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 place, tree; varying vec3 vTint;')
+    THREE.Material.prototype.onBeforeCompile.call(m, sh, renderer); Object.assign(sh.uniforms, uniforms); sh.uniforms.uSnow = snow;              // (the haze: js/world/sky.js)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 place, tree; varying vec3 vTint; uniform float uSnow;')
       .replace('#include <beginnormal_vertex>', `float needles = step(0., place.w), turn = place.w * .0010472, tc = cos(turn), ts = sin(turn); vec2 dir = vec2(tc * position.x + ts * position.z, tc * position.z - ts * position.x);
         // (skirts of a spruce: wide below, half as wide above; a broad crown: widest above its middle)
         float ring = position.y, high = ring < .5 ? mix(.16, .04, needles) : ring < 1.5 ? mix(.60, .46, needles) : 1., out_ = ring < .5 ? mix(.36, .5, needles) : ring < 1.5 ? mix(.5, .29, needles) : 0.;
@@ -51,7 +52,9 @@ function material(full, end, uniforms) {
       .replace('#include <begin_vertex>', `vec3 foot = place.xyz * ${UNIT.toFixed(3)}; float away = distance((modelMatrix * vec4(foot, 1.)).xyz, cameraPosition);
         float share = min(1., pow(${full}. / max(away, 1.), 1.35)) * (1. - clamp((away - ${(end * 0.8).toFixed(1)}) / ${(end * 0.2).toFixed(1)}, 0., 1.)), grown = clamp((share - tree.w * .99) / ${GROW}, 0., 1.), wide = tree.x * 21.25 * (1.7 - .7 * share);
         vec3 transformed = foot + vec3(dir.x * out_ * wide, high * tree.y * 51., dir.y * out_ * wide) * grown;
-        float light = .72 + .5 * tree.z, lit = .50 + .56 * high; vTint = mix(mix(vec3(.036, .054, .021), vec3(.027, .052, .018), tree.z), mix(vec3(.020, .037, .024), vec3(.016, .037, .019), tree.z), needles) * light * lit;`);
+        float light = .72 + .5 * tree.z, lit = .50 + .56 * high; vTint = mix(mix(vec3(.036, .054, .021), vec3(.027, .052, .018), tree.z), mix(vec3(.020, .037, .024), vec3(.016, .037, .019), tree.z), needles) * light * lit;
+        // (winter: spruces dusted white, the most on their upper boughs; the others bare)
+        vTint = mix(vTint, mix(vec3(.21, .195, .185) * (.75 + .4 * high) * light, mix(vTint, vec3(.60, .65, .72), .20 + .42 * high * tree.z), needles), uSnow);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint;').replace('#include <color_fragment>', 'diffuseColor.rgb = vTint;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= 1.9;');
   };
   m.customProgramCacheKey = () => `alps-woods-${full}-${end}`; return m;

@@ -3,6 +3,7 @@
 // and on its hill the ski jump of Bergisel, after its own profile (tools/alps/landmarks.py). One mesh, floodlit at night.
 import * as THREE from 'three';
 import { alpsHeight } from './heights.js';
+import { lieSnow } from './season.js';
 
 const COPPER = [112, 152, 132], SLATE = [92, 94, 98], SHINGLE = [146, 66, 48], STONE = [214, 208, 194], WHITE = [236, 232, 222], DARK = [40, 42, 44], CONCRETE = [186, 184, 178], STEEL = [150, 156, 162], GOLD = [250, 196, 84];
 const linear = (c) => { const q = c / 255; return q <= 0.04045 ? q / 12.92 : ((q + 0.055) / 1.055) ** 2.4; };
@@ -119,13 +120,13 @@ export async function addLandmarks(world) {
   const data = await response.json(), m = new Mason(), gold = new Mason(), decks = [], { shade } = world.alps, group = new THREE.Group(); group.name = 'Landmarks';
   for (const t of data.towers) { m.glow = t[7] ? 0.55 : 0.4; tower(m, t, Math.abs(Math.sin(t[0] * 12.9898 + t[1] * 78.233) * 43758.5453) % 1); shade.tree(t[0], t[1], t[4] * 1.05, t[3]); }
   goldenRoof(m, gold); archAndColumn(m); for (const b of data.bridges) bridge(m, b, decks); skiJump(m, data.jump);
-  const night = { value: 0 }, make = (mason, options) => {
+  const night = { value: 0 }, make = (mason, { snowy = true, ...options }) => {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(mason.at, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(mason.color, 3)); g.setAttribute('lit', new THREE.Float32BufferAttribute(mason.lit, 1)); g.computeBoundingSphere();
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, envMapIntensity: 0.6, ...options });
-    material.onBeforeCompile = (sh, renderer) => { THREE.Material.prototype.onBeforeCompile.call(material, sh, renderer); /* (the haze: js/world/sky.js) */ sh.uniforms.uFlood = night; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float lit; varying float vLit;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vLit = lit;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLit; uniform float uFlood;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vec3(1., .80, .52) * vLit * uFlood;'); };
-    material.customProgramCacheKey = () => 'alps-landmarks'; const mesh = new THREE.Mesh(g, material); mesh.receiveShadow = mesh.castShadow = !(world.lowDetail || world.quality === 'low'); group.add(mesh); return mesh;
+    material.onBeforeCompile = (sh, renderer) => { THREE.Material.prototype.onBeforeCompile.call(material, sh, renderer); /* (the haze: js/world/sky.js) */ sh.uniforms.uFlood = night; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float lit; varying float vLit;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vLit = lit;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLit; uniform float uFlood;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vec3(1., .80, .52) * vLit * uFlood;'); if (snowy) lieSnow(sh, 0.5, 0.8, 0.85); };
+    material.customProgramCacheKey = () => `alps-landmarks-${snowy}`; const mesh = new THREE.Mesh(g, material); mesh.receiveShadow = mesh.castShadow = !(world.lowDetail || world.quality === 'low'); group.add(mesh); return mesh;
   };
-  make(m, { roughness: 0.85 }).name = 'Towers and bridges'; make(gold, { roughness: 0.3, metalness: 0.62, envMapIntensity: 1.4 }).name = 'The Golden Roof'; group.add(jumpHill(world, data.jump)); world.scene.add(group);
+  make(m, { roughness: 0.85 }).name = 'Towers and bridges'; make(gold, { snowy: false, roughness: 0.3, metalness: 0.62, envMapIntensity: 1.4 }).name = 'The Golden Roof'; group.add(jumpHill(world, data.jump)); world.scene.add(group);
   /** How high the road lies here if a bridge carries it, else null (js/world/cars.js). */
   world.alps.deckAt = (x, z) => { for (const d of decks) { const px = x - d.a[0], pz = z - d.a[1]; if (Math.abs(x - d.x) > d.r || Math.abs(z - d.z) > d.r) continue; const t = px * d.u[0] + pz * d.u[1], o = Math.abs(pz * d.u[0] - px * d.u[1]); if (t > -d.ramp && t < d.L + d.ramp && o < d.w / 2 + 1) return d.deck(t); } return null; };
   world.alps.landmarks = { group, towers: data.towers, decks, night, triangles: (m.at.length + gold.at.length) / 9, extend(towers) { const q = new Mason(); for (const t of towers) { q.glow = 0.5; tower(q, t, Math.abs(Math.sin(t[0] * 12.9898 + t[1] * 78.233) * 43758.5453) % 1); } make(q, { roughness: 0.85 }).name = 'Far towers'; }, setNight(k) { night.value = k; } };

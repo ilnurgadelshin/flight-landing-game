@@ -12,7 +12,7 @@ const now = (page) => page.evaluate(async () => { const { PLACE } = await import
 try {
   await Promise.all([(async () => {
     const page = await open(true); await page.goto(url + '/?quality=low&drs=0'); await ready(page); let r = await now(page);
-    check('it begins at Westhaven; the choice is in sight on a phone, big enough for a finger', r.place === 'westhaven' && r.picked === 'westhaven' && !r.alps && r.inside && r.small >= 28 && !r.note, `${r.small.toFixed(0)} px high`);
+    check('it begins at Westhaven; the choice is in sight on a phone, big enough for a finger', r.place === 'westhaven' && r.picked === 'westhaven' && !r.alps && r.inside && r.small >= 28 && !r.note && await page.evaluate(() => [...document.querySelectorAll('.h2-opt.alps')].length === 2 && [...document.querySelectorAll('.h2-opt.alps')].every((e) => e.classList.contains('hidden'))), `${r.small.toFixed(0)} px high`);
     await page.evaluate(() => { document.querySelector('[data-start="full"]').click(); document.querySelector('[data-scenario="storm"]').click(); window.__old = true; });
     await page.tap('#place-row [data-place="alps"]'); await page.waitForFunction(() => !window.__old, null, { timeout: scaledTimeout(30000) }); await ready(page); r = await now(page);
     check('a tap goes to the Alps, with the menu as it was', r.place === 'alps' && r.picked === 'alps' && r.alps && r.menu.start === 'full' && r.menu.scenario === 'storm' && !/place/.test(r.query), JSON.stringify(r));

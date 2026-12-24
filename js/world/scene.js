@@ -38,7 +38,7 @@ import { flood, floodlit, floodlitAll } from './floodlight.js';
 import { buildAirportArchitecture } from './airport-architecture.js';
 import { buildLandscape } from './landscape.js';
 import { ALPS } from '../place.js';
-const { buildAlps } = ALPS ? await import('../alps/land.js') : {};
+const { buildAlps, dressForWinter, snow = { value: 0 } } = ALPS ? await import('../alps/land.js') : {};
 import { addRunwayShoulders, runwayGeometry, filterRunwayMaterial } from './runway-surfaces.js';
 import { loadParkedAircraft } from './scenery-models.js';
 import { TrafficView } from './traffic-view.js';
@@ -95,6 +95,7 @@ const SKY_FRAG = /* glsl */`
     if (h < 0.0) col = mix(haze, uGround, smoothstep(0.0, -0.25, h) * uGroundMix);
     // Environment captures describe illumination; only the viewed sky gets cloud-path obscuration.
     if(uGroundMix<.5)col=cloudCover(col,dir,60000.);
+    ${ALPS ? 'if(uGroundMix<.5&&mist.x>0.)col=mistOver(col,dir,60000.,.85);' : ''}
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -129,6 +130,8 @@ export const TOD = {
   dusk: { sun: [-0.85, 0.12, 0.5], turbidity: 4, rayleigh: 2.5, scale: 0.1, sunIrr: 5.0, sunWhite: 0.2, cockpitEnv: 0.3, fill: 0.5, lights: 2.5, stars: 0.3, exposure: 1.0, cabin: 0.85, bloom: 0.4 },
   // sunset: 6° up in the west, a little right of the runway: ahead on runway 27, behind on 09
   sunset: { sun: [-0.85, 0.125, -0.51], turbidity: 3, rayleigh: 2.3, scale: 0.1, sunIrr: 5.5, sunWhite: 0.26, cockpitEnv: 0.45, fill: 0.7, lights: 1.3, stars: 0, sky: 1.9, exposure: 1.3, cabin: 0.8, bloom: 0.5 },
+  // morning: the sun 12° up behind an approach to runway 27, mist on the valley's floor (the Alps)
+  morning: { sun: [0.80, 0.23, 0.52], turbidity: 4.2, rayleigh: 1.9, scale: 0.13, sunIrr: 6.0, sunWhite: 0.42, cockpitEnv: 0.55, fill: 0.9, lights: 1.7, stars: 0, sky: 1.45, exposure: 1.42, cabin: 0.76, bloom: 0.5 },
   night: { sun: [0.3, -0.4, 0.5], moon: [0.35, 0.55, -0.45], turbidity: 3, rayleigh: 2.5, scale: 0.1, sunIrr: 0, sunWhite: 1, cockpitEnv: 1, fill: 0.02, lights: 3, stars: 1, nightZenith: 0x03060f, nightHorizon: 0x111a2a, exposure: 1.0, cabin: 0.85, bloom: 0.12 },
 };
 
@@ -479,7 +482,7 @@ export class World {
     hangarApron.name='Hangar forecourt';hangarApron.rotation.x=-Math.PI/2;
     hangarApron.position.set((ha.xMin+ha.xMax)/2,.014,(ha.zMin+ha.zMax)/2);add(hangarApron,false);
 
-    this.airportArchitecture=buildAirportArchitecture(this.scene,this.quality==='low',aniso);
+    this.airportArchitecture=buildAirportArchitecture(this.scene,this.quality==='low',aniso);dressForWinter?.(this);
     if (this.airportArchitecture.root) floodlitAll(this.airportArchitecture.root);
     // jet bridges + parked aircraft on the apron
     this.parkedAircraft = new THREE.Group();
@@ -531,6 +534,7 @@ export class World {
     if (this.quality === 'high') {
       this.cumulus = new Cumulus(this.scene, this.atmo);this.assetJobs.push(this.cumulus.ready);
     }
+    this.alps?.hangBanks(this);
     this.deckSurfaces=buildOvercast(this);
     this.precipitation=new Rain(this.scene,{lowDetail:this.quality==='low'});
     this.rain=this.precipitation.mesh;this.rainMat=this.precipitation.material;
@@ -559,15 +563,17 @@ export class World {
   }
 
   // ------------------------------------------------------------------ scenario
-  /** @param dusk a clear evening instead of the scenario's own time of day (the storm has its own dusk) */
-  applyScenario(scenario, night = false, dusk = false) {
+  /** @param dusk a clear evening instead of the scenario's own time of day (the storm has its own dusk)
+   *  @param more in the Alps: { morning: a low sun in the east, mist on the valley's floor; winter: snow } */
+  applyScenario(scenario, night = false, dusk = false, { morning = false, winter = false } = {}) {
     this.lights.useRunway(RUNWAY.dir);
     this.scenario = scenario;
     this.night = night;
     const evening = dusk && !night && scenario.id !== 'storm', tod = night ? 'night' : evening ? 'dusk' : scenario.timeOfDay;
-    this.tod = tod; this.evening = evening;
+    this.tod = tod; this.evening = evening; this.morning = ALPS && morning && !night && !dusk && tod === 'day'; this.winter = ALPS && winter; snow.value = this.winter ? 1 : 0;
     // (a real valley has the sun where the photograph has it: in the south, and going down at its western end)
-    const P = { ...(evening ? TOD.sunset : TOD[tod]), ...(!ALPS ? {} : evening ? { sun: [-0.88, 0.14, 0.34] } : tod === 'day' ? { sun: [-0.38, 0.56, 0.72], exposure: 1.32 } : {}) };
+    const P = { ...(evening ? TOD.sunset : this.morning ? TOD.morning : TOD[tod]), ...(!ALPS || this.morning ? {} : evening ? { sun: [-0.88, 0.14, 0.34] } : tod === 'day' ? { sun: this.winter ? [-0.36, 0.36, 0.86] : [-0.38, 0.56, 0.72], exposure: 1.32 } : {}) };
+    if (this.winter && tod !== 'night') { P.exposure *= 0.80; P.sunWhite = Math.max(P.sunWhite, 0.45); }                   // (snow gives back most of the light)
     const storm = scenario.id === 'storm';
     this.visibility = scenario.visibility;
     this.cloudBase = scenario.cloudBase * 0.3048;
@@ -606,7 +612,7 @@ export class World {
     this.envSkyMat.uniforms.uHorizonFog.value = u.uHorizonFog.value;
 
     // ---- the environment (sky light and reflections): clear above a deck, overcast below it
-    const groundAlbedo = new THREE.Color(0.09, 0.12, 0.06);
+    const groundAlbedo = this.winter ? new THREE.Color(0.46, 0.49, 0.54) : new THREE.Color(0.09, 0.12, 0.06);
     const envFor = (overcast) => {
       this.atmo.set({ overcast });
       const sky = this.atmo.skyLight();
@@ -622,6 +628,11 @@ export class World {
       if (this.hasDeck) this.env.below = envFor(this.deckOvercast);
     }
     this.atmo.set({ overcast: this.baseOvercast });
+    if (ALPS) {
+      // the mist: as bright as what falls on it from the sun and the sky; blown thin by a wind
+      const thick = this.morning ? 0.0019 * Math.max(0.15, 1 - scenario.windKts / 24) : 0, sky = this.atmo.skyLight();
+      this.atmo.uniforms.mist.value.set(thick, -2, 42, -0.0015); this.atmo.uniforms.mistColor.value.copy(sunColor).multiplyScalar(Math.max(0, lightDir.y) * sunI * 1.5 / Math.PI).add(sky.multiplyScalar(1.35));
+    }
     this.envKey = null;
     this.scene.environment = this.cockpitScene.environment = (this.env.above || this.env.below).texture;
     this.cabinEnvironment?.reset();
@@ -648,7 +659,7 @@ export class World {
     for (const m of this.pavementMats) m.roughness = scenario.wet ? 0.35 : 1;
     this.lights.material.uniforms.uIntensity.value = P.lights;
     flood.value = tod === 'night' ? 1 : tod === 'dusk' ? 0.3 : 0;
-    this.daylight = (tod === 'day' ? 1 : tod === 'dusk' ? 0.35 : 0) * (storm ? 0.5 : 1);
+    this.daylight = (this.morning ? 0.66 : tod === 'day' ? 1 : tod === 'dusk' ? 0.35 : 0) * (storm ? 0.5 : 1);
     // clouds
     this.deckSurfaces.configure(this.cloudTop-this.cloudBase,lightDir);
     this.overcast.visible = this.hasDeck;
@@ -660,6 +671,7 @@ export class World {
     this.overcastTop.material.color.set(tod === 'night' ? 0x262a33 : (tod === 'dusk' ? 0xd8b090 : 0xffffff));
     const cumulus = scenario.id !== 'storm' && scenario.id !== 'clear';
     this.cloudGroup.visible = cumulus || scenario.id === 'clear';
+    this.alps?.banks?.configure(this);
     if (this.cumulus) {
       this.cumulus.configure(scenario, tod === 'night', lightDir, sunColor);
       if (scenario.id === 'clear') this.cloudGroup.visible = false;
@@ -672,7 +684,7 @@ export class World {
     });
     // rain
     this.rainMat.uniforms.uIntensity.value = scenario.rain;
-    this.rainMat.uniforms.uColor.value.set(tod === 'night' ? 0x5a6070 : 0xb8c4d8);
+    this.rainMat.uniforms.uColor.value.set(tod === 'night' ? 0x5a6070 : this.winter ? 0xe4e9f2 : 0xb8c4d8); this.precipitation.setSnow(this.winter);
     this.rain.visible = scenario.rain > 0;
     this.precipitation.reset();
     this.lightningEnabled = !!scenario.lightning;
@@ -811,7 +823,8 @@ export class World {
       this.sock.rotation.set(Math.PI / 2 - 0.25 - Math.min(state.windKts / 25, 1) * 0.9, wdir, 0, 'YXZ');
     }
     // airfield lights
-    this.lights.update(dt, eye, density, this.daylight, this.renderer.getPixelRatio());
+    this.lights.update(dt, eye, density, this.morning ? 0.25 : this.daylight,        // (in mist the airfield's lamps are turned up)
+       this.renderer.getPixelRatio());
     this.nightLights?.update(this.daylight, eye);
     this.ramp.update(this.time, eye);
     this.cars?.update(this.time, eye, this.daylight);

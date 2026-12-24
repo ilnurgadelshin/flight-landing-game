@@ -2,6 +2,7 @@
 // frames and shutters, wooden gables, shop fronts, rows of tiles, roof windows) in the material itself, for each
 // house in its own measure. city.js gives every wall and roof its own coordinates in metres.
 import * as THREE from 'three';
+import { lieSnow } from './season.js';
 
 export const STYLE = { ALPINE: 0, TOWN: 1, MODERN: 2, OFFICE: 3, WORKS: 4, CHURCH: 5, OLD: 6, SHED: 7 };
 export const FACE = { WALL: 0, ROOF: 1, FLAT: 2 };
@@ -123,6 +124,7 @@ export function houseMaterial(night) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += pane * uNightWindows;')
       // (what the sun does not reach has the sky's blue alone, and other houses' warm light with it in a town)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n { float l = dot(reflectedLight.indirectDiffuse, vec3(.2126, .7152, .0722)), a = max(.001, dot(diffuseColor.rgb, vec3(.2126, .7152, .0722))); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb / a * l, .6); }');
+    lieSnow(sh, 0.45, 0.66);
   };
   material.customProgramCacheKey = () => 'alps-houses'; return material;
 }

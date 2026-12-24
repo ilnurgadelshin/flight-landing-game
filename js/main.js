@@ -190,7 +190,8 @@ async function boot() {
   ui.onRunway = (runway) => { world.wantedRunway = runway; if (game.state === 'menu') world.groundDetail?.prefetch(runway); };
   ui.onRunway(ui.runway);
   // the light chosen in the menu, on the airport behind it
-  ui.onLight = ({ scenarioId, night, dusk }) => { if (game.state === 'menu') world.applyScenario(SCENARIOS[scenarioId] || SCENARIOS.clear, night, dusk); };
+  ui.onLight = ({ scenarioId, night, dusk, morning, winter }) => { if (game.state === 'menu') world.applyScenario(SCENARIOS[scenarioId] || SCENARIOS.clear, night, dusk, { morning, winter }); };
+  { const o = ui.getOptions(); if (o.winter || o.morning) ui.onLight(o); }          // (asked for in the address)
   ui.onStart = (opts) => { armAudio(); platform.enterFullscreen(); tiltFromTap(); afterScenery(() => game.start(opts)); };
   ui.onDemo = (opts) => { armAudio(); platform.enterFullscreen(); tiltFromTap(); afterScenery(() => game.start(Object.assign({}, opts, { demo: true }))); };
   ui.onResume = () => game.togglePause();

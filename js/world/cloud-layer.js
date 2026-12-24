@@ -1,6 +1,7 @@
 // Analytic optical depth through a layer with linear density ramps on its INSIDE edges.
 // The boundary renderer supplies billows; this keeps sky, terrain and lights consistent
 // without extra texture lookups or marching through the scene's every material.
+import { ALPS } from '../place.js';
 export const CLOUD_FRINGE=32;
 export const CLOUD_EXTINCTION=Math.log(20)/120;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -21,6 +22,25 @@ export function cloudPathLength(y,dy,distance,base,top,fringe=CLOUD_FRINGE){
  }
  return path;
 }
+// Mist that lies on a valley's floor (the Alps, in the morning): the thicker the lower, by half every twenty metres. Its
+// depth along a ray is a difference of two exponentials; the floor falls with the river, east.
+/** The same sum as the shader's: `mist` = [density at the floor (1/m), floor over the origin (m), scale height (m), the floor's fall]. */
+export function mistDepth(mist,eyeX,eyeY,dirX,dirY,d){
+ const [k,foot,H,fall]=mist;if(k<=0)return 0;
+ const down=dirY-fall*dirX,y=eyeY-foot-fall*eyeX,e=h=>Math.exp(-clamp(h/H,-2,40)),e0=e(y);
+ return Math.abs(down)<2e-4?k*e0*d:Math.max(0,k*H*(e0-e(y+down*d))/down);
+}
+const MIST_GLSL=/* glsl */`
+ uniform vec4 mist;uniform vec3 mistColor;
+ float mistDepth(vec3 dir,float d){
+  if(mist.x<=0.)return 0.;
+  float down=dir.y-mist.w*dir.x,y=cloudEye.y-mist.y-mist.w*cloudEye.x,e0=exp(-clamp(y/mist.z,-2.,40.));
+  if(abs(down)<2e-4)return mist.x*e0*d;
+  return max(0.,mist.x*mist.z*(e0-exp(-clamp((y+down*d)/mist.z,-2.,40.)))/down);
+ }
+ // it lies in banks: thicker over the river and the meadows here, thinner there
+ float mistBanks(vec2 p){return .30+1.15*(.5+.5*sin(p.x*.0013+1.9*sin(p.y*.0016+.7))*sin(p.y*.0021+1.4*sin(p.x*.0008)));}
+`;
 export const CLOUD_LAYER_GLSL=/* glsl */`
  uniform vec4 cloudLayer; // base, top, inner fringe, extinction (zero in clear weather)
  uniform vec3 cloudEye;
@@ -39,4 +59,6 @@ export const CLOUD_LAYER_GLSL=/* glsl */`
   return (lo.y-lo.x)*loDensity+(mid.y-mid.x)+(hi.y-hi.x)*hiDensity;
  }
  float cloudOpacity(vec3 dir,float distanceM){return 1.-exp(-cloudLayer.w*cloudPath(dir,distanceM));}
-`;
+${ALPS ? MIST_GLSL : ''}`;
+/** How far lamps are seen through the mist: farther than what they stand on. */
+export const MIST_LAMPS=ALPS?'*exp(-.28*mistDepth(normalize(vCloudDir),vDepth))':'';

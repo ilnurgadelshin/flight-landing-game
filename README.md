@@ -27,6 +27,11 @@ Alps**, the same runway in the valley of the Inn at Innsbruck. The page begins a
 loaded) and remembers the choice on the device; `?place=alps` or `?place=westhaven` in the address goes before it
 (`js/place.js`). If the Alps cannot be loaded, it is Westhaven, with a word on it in the menu.
 
+In the Alps the menu has two choices more: **Winter**, with any weather (snow on the land, the roofs and the woods, the
+runway and the streets cleared, a low sun; the storm brings snowfall), and **Morning fog** beside Sunset and Night (the sun
+low in the east, mist on the valley's floor that the mountains stand out of, the airfield's lamps turned up). The address can
+ask for them: `?place=alps&winter`, `&morning`. They change what is seen, not how the aircraft flies; the logbook notes them.
+
 Between mountains the ways are the valley's own (`js/alps/route.js`), worked out on its real heights:
 
 - **One lands to the west**, on runway 27. North and west of the airport are walls of 6,000 ft.
@@ -44,7 +49,7 @@ real; the airport's layout and all procedures are invented: not for navigation.
 
 `test/alps-ways.test.mjs` flies all of it in every weather, by the autoland and by the player's autopilot on the controllers'
 headings (at least 500 ft over the highest land within 700 m, 400 ft in a heavy aircraft, and never a word from the ground proximity warning; `SEED=n` for
-other gusts); `test/alps.test.mjs` checks the land, the charts and the radio, `test/alps.mjs` the picture and `test/place.mjs`
+other gusts); `test/alps.test.mjs` checks the land, the charts and the radio, `test/alps.mjs` and `test/alps-seasons.mjs` the picture and `test/place.mjs`
 the menu's choice, in a browser.
 
 ## Project goal
@@ -981,6 +986,10 @@ The visual assets are bundled locally and need no map service, account or API ke
   wider, and the vertex shader lets a tree grow as the eye comes near, so that none appears at once. The ground between and
   beyond them looks like the roof of a wood, not like the photograph's shade; meadows and rock have a grain of their own; and
   the light falls on the shapes of the survey in 12 m steps (`relief.webp`), not on those of the coarser grid that is drawn.
+  Winter is one uniform (`season.js`): each material asks for snow on what faces up. The morning's mist is a density that
+  halves every thirty metres; its depth along a ray is a difference of two exponentials (`js/world/cloud-layer.js`), the same
+  for land, sky and lamps, so it costs next to nothing. Banks of cloud hang before the mountainsides in fair weather, more of
+  them in the morning (`banks.js`). `test/alps-seasons.mjs` looks at all three.
   Maps that only say what is where are read once for a pixel (anisotropy 1), the photographs four times on a phone: that saved
   more than the woods cost.
   `landmarks.js` puts up what one knows the city by: 117 church towers up and down the valley, each where the survey found it
