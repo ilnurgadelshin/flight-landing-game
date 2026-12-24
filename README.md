@@ -1037,6 +1037,11 @@ The visual assets are bundled locally and need no map service, account or API ke
 - **The opening** (`js/opening.js`): behind the menu, and while a flight's scenery loads, the camera flies round the
   airport in the light chosen in the menu (24 frames a second on a phone for the first minute, then 15; a still picture
   for someone who asks the system for less motion). It leaves the world as it found it.
+- **Westhaven's houses** (`js/world/house-light.js`): the Alps' scans on their boards, tiles and sheet metal, and the shadows of
+  the trees about them from the same kind of map (`js/alps/shade.js`, half as fine; trees let half of the sun through). Fields
+  and lawns read the grass in two larger sizes laid across each other from a hundred metres on: the small one alone showed as
+  a weave. `test/house-light.mjs` checks both tiers. (Pictures of the trees must be taken from the page or read from the
+  graphics memory: through a 2D canvas their half-clear rims turn white, which no player sees.)
 - **The country**: the ridges are forest from the foot up (`js/world/landscape.js`; the photographs were taken without
   leaves), distant fields keep trees and patches where the photographs blur, each size fading before it is smaller than
   a pixel; the villages' houses stand among garden trees (`js/world/west-woods.js`); cars drive the roads with their

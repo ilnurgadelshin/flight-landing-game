@@ -120,7 +120,7 @@ export const TOD = {
   // adapts). cabin: the flight deck's own exposure (it is drawn separately): darker than the
   // world by day so the windows read as the bright part of the picture, and a little darker at night (the panel stays readable).
   // bloom: the glow's strength (high tier); less at night, when the runway's lights would merge.
-  day: { sun: [-0.12, 0.42, -0.90], turbidity: 2.0, rayleigh: 2.5, scale: 0.1, sunIrr: 7.0, sunWhite: 0.2, cockpitEnv: 0.7, fill: 1.2, lights: 0.8, stars: 0, sky: 0.8, grade: [0.28, 1.08], exposure: 1.6, cabin: 0.72, bloom: 0.45 },
+  day: { sun: [-0.12, 0.42, -0.90], turbidity: 2.0, rayleigh: 2.5, scale: 0.1, sunIrr: 7.0, sunWhite: 0.2, cockpitEnv: 0.7, fill: 1.2, lights: 0.8, stars: 0, sky: 0.8, grade: [0.28, 1.18], exposure: 1.6, cabin: 0.72, bloom: 0.45 },
   dusk: { sun: [-0.85, 0.12, 0.5], turbidity: 4, rayleigh: 2.5, scale: 0.1, sunIrr: 5.0, sunWhite: 0.2, cockpitEnv: 0.3, fill: 0.5, lights: 2.5, stars: 0.3, grade: [0.06, 1.12], exposure: 1.0, cabin: 0.85, bloom: 0.4 },
   // sunset: 6° up in the west, a little right of the runway: ahead on runway 27, behind on 09
   sunset: { sun: [-0.85, 0.125, -0.51], turbidity: 3, rayleigh: 2.3, scale: 0.1, sunIrr: 5.5, sunWhite: 0.26, cockpitEnv: 0.45, fill: 0.7, lights: 1.3, stars: 0, sky: 2.1, grade: [0.06, 1.16], exposure: 1.3, cabin: 0.8, bloom: 0.5 },
@@ -213,7 +213,7 @@ export class World {
       if(this.sun.castShadow)this.sun.shadow.needsUpdate=true;
       const tod=this.tod;
       for(const m of this.approachBuildings?.materials||[])m.emissiveIntensity=tod==='night'?.55:tod==='dusk'?.2:0;
-      this.approachBuildings?.updateShadows();
+      this.approachBuildings?.updateShadows();this.houseLight?.cast();
     })();
   }
 
@@ -687,7 +687,7 @@ export class World {
     this.lightningEnabled = !!scenario.lightning;
     // building windows glow at night
     for(const m of this.approachBuildings?.materials||[])m.emissiveIntensity=tod==='night'?.55:tod==='dusk'?.2:0;
-    this.approachBuildings?.updateShadows();
+    this.approachBuildings?.updateShadows();this.houseLight?.cast();
     this.woodlandShadows?.update();
     this.airportArchitecture.setTimeOfDay(tod);
     // Day and night share surface albedo; illumination supplies the time of day.

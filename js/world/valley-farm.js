@@ -8,6 +8,7 @@ import {largeTriangles} from './static-batch.js';
 import {sceneryGroundHeight} from './scenery-ground.js';
 import {buildValleySite,siteMaterials} from './valley-site.js';
 import {farmFoundation} from './farm-foundation.js';
+import {dress} from './house-light.js';
 
 const FARM_NEAR=900,FARM_FACE=.35;   // m from a site to its full buildings; m² of the smallest face seen from further away
 
@@ -83,6 +84,7 @@ export async function loadValleyFarm(world,buildings){
   if(maps.some(r=>r.status==='rejected'))throw new Error('Valley farm yard material unavailable');
   const ground=(x,z)=>sceneryGroundHeight(x,z,world.groundLowDetail),replaces=new Set(),batches=new Map(),glass=[];
   model.updateMatrixWorld(true);
+  {const seen=new Set();model.traverse(o=>{if(o.isMesh&&!seen.has(o.material)){seen.add(o.material);const n=o.material.name;dress(o.material,/roof/.test(n)?'roof':/seam|silo/.test(n)?'metal':/siding|clapboard|paint|concrete|door/.test(n)&&!/ironwork/.test(n)?'wall':'bare');}});}
   for(const placement of manifest.placements){
    const cluster=placement.cluster||'valley';
    if(cluster!=='valley'&&!extension.sites.some(site=>site.id===cluster))continue;

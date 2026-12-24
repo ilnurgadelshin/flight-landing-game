@@ -7,6 +7,7 @@ import { createFacadeAtlas } from './facade-atlas.js';
 import { buildShadowMeshes } from './building-shadows.js';
 import { loadFacadeKit } from './authored-facades.js';
 import { loadValleyFarm } from './valley-farm.js';
+import { dress } from './house-light.js';
 
 function roofMaterial(aniso,metal=false) {
   const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d'),rng=makeRng(592);
@@ -70,6 +71,8 @@ export async function addApproachBuildings(world) {
   const wallFill=new THREE.MeshStandardMaterial({roughness:.93,vertexColors:true});
   const trim=new THREE.MeshStandardMaterial({color:0xaca99e,roughness:.87,vertexColors:true});
   const foundation=new THREE.MeshStandardMaterial({color:0x77766e,roughness:1,vertexColors:true});
+  dress(atlas.material,'wall');dress(wallFill,'wall');dress(roof,'roof');dress(metalRoof,'metal');dress(glass,'bare');dress(trim,'bare');dress(foundation,'bare');
+  for(const m of authored?.materials||[])dress(m,'wall');
   const group=new THREE.Group();group.name='Georegistered approach buildings';
   if(valleyFarm){group.add(valleyFarm.group);world.approachSiteExcludes=valleyFarm.site.excludes;world.approachSiteTrees=valleyFarm.site.trees;world.approachSiteRoadExcludes=valleyFarm.site.roadExcludes;world.valleyRoadMaterial=valleyFarm.site.roadMaterial;}
   const tiles=new Map(),details=new Map(),index=new Map(),profileCounts=Array(12).fill(0),rng=makeRng(9482),white=new THREE.Color(0xffffff);

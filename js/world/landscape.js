@@ -98,9 +98,18 @@ export function buildLandscape(world) {
       float coverTotal=dot(cover,vec3(1.0)),grain=1.;
       if(closeSurface>.001&&airfield*uReady<1.){       // (the turf goes over it on the airfield)
         const mat2 turned=mat2(.8,-.6,.6,.8);
-        vec3 fineGrass=textureGrad(uGrass,vGroundXZ/6.0,groundDx/6.,groundDy/6.).rgb;
-        vec3 rotatedGrass=textureGrad(uGrass,turned*vGroundXZ/10.7+vec2(.37,.61),turned*groundDx/10.7,turned*groundDy/10.7).rgb;
-        grain=clamp(dot(mix(fineGrass,rotatedGrass,.38),vec3(.25,.5,.25))*7.5,.45,1.75);
+        // (6 m repeat in rows from the air: farther than a hundred metres two larger sizes take over, across each other)
+        float weave=smoothstep(70.,190.,length(vViewPosition));vec3 scanned=vec3(0.);
+        if(weave<.999){
+          vec3 fineGrass=textureGrad(uGrass,vGroundXZ/6.0,groundDx/6.,groundDy/6.).rgb;
+          vec3 rotatedGrass=textureGrad(uGrass,turned*vGroundXZ/10.7+vec2(.37,.61),turned*groundDx/10.7,turned*groundDy/10.7).rgb;
+          scanned=mix(fineGrass,rotatedGrass,.38);
+        }
+        if(weave>.001){
+          const mat2 across=mat2(.545,-.839,.839,.545);
+          scanned=mix(scanned,.5*(textureGrad(uGrass,vGroundXZ/23.,groundDx/23.,groundDy/23.).rgb+textureGrad(uGrass,across*vGroundXZ/37.+.31,across*groundDx/37.,across*groundDy/37.).rgb),weave);
+        }
+        grain=clamp(dot(scanned,vec3(.25,.5,.25))*7.5,.45,1.75);
       }
       land*=mix(1.0,grain,surfaceMask*closeSurface*.82);
       // Replace photographed forest crowns with a floor beneath the planted trees.
@@ -173,7 +182,8 @@ export function buildLandscape(world) {
       float materialReach=(1.0-smoothstep(35.0,260.0,length(vViewPosition)))*groundWeight*uGroundMaterialsReady*uGroundMaterialsInfluence*uSurfaceDetail;
       vec3 groundSurface=vec3(0.,0.,1.);
       vec3 legacySurface=vec3(.5,.5,1.);
-      if(closeSurface>.001)legacySurface=textureGrad(uGroundSurface,vec3(vGroundXZ/6.,3.),groundDx/6.,groundDy/6.).rgb;
+      float legacyFar=smoothstep(70.,190.,length(vViewPosition));
+      if(closeSurface>.001&&legacyFar<.999)legacySurface=mix(textureGrad(uGroundSurface,vec3(vGroundXZ/6.,3.),groundDx/6.,groundDy/6.).rgb,vec3(.5,.5,.85),legacyFar);else legacySurface.b=.85;
       if(materialReach>.001){
         vec3 scan;
         groundMaterial(vGroundXZ,groundDx,groundDy,groundLayer,scan,groundSurface);
@@ -243,7 +253,7 @@ export function buildLandscape(world) {
   }
   for(const patches of lots.values()){
     const geometry=patches.length>1?mergeGeometries(patches):patches[0];if(patches.length>1)patches.forEach(g=>g.dispose());
-    const mesh=new THREE.Mesh(geometry,material);mesh.receiveShadow=true;terrain.add(mesh);
+    const mesh=new THREE.Mesh(geometry,material);mesh.receiveShadow=true;mesh.renderOrder=9;terrain.add(mesh);       // (last: what woods and houses hide of it is not drawn)
   }
   world.scene.add(terrain);
   const loader = new THREE.TextureLoader();

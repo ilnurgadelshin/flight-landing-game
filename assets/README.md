@@ -894,7 +894,7 @@ To refresh the imagery, surfaces and parked aircraft (Python 3, Pillow, and curl
 python3 tools/fetch-scenery.py
 ```
 
-### Houses and streets of the Alpine valley — CC0
+### Houses of both places, streets of the Alpine valley — CC0
 
 `alps/surfaces.webp` (0.4 MB) holds seven squares of 512 pixels, one under the other, made by `tools/alps/surfaces.py`. Each is
 a scan reduced to what it adds to a colour (128: nothing), its broad patches evened out:
