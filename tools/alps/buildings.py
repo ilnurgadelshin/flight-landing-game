@@ -22,6 +22,8 @@ if __name__=='__main__':
         if p.area<38: continue
         x,z=p.centroid.x,p.centroid.y
         if not(-10000<x<17900 and abs(z)<6400): continue
+        # (what landmarks.py builds: the City Tower, the ski jump and its judges' stand)
+        if (math.hypot(x-3397,z+292)<5 and p.area<110) or (3480<x<3525 and 2010<z<2175) or (math.hypot(x-3492,z-1902)<30 and p.area>5000): continue
         if (-1720<x<1800 and -330<z<680) or (abs(z)<75 and -2520<x<2520): continue
         polys.append((p,h,k,name,x,z))
     print(len(rows),'->',len(polys)); from scipy.spatial import cKDTree; xz=np.array([[q[4],q[5]] for q in polys]); tree=cKDTree(xz); lone=np.array([len(t)<14 for t in tree.query_ball_point(xz,130)]); print('lone',int(lone.sum())); T=collections.defaultdict(list); st=collections.Counter(); hs=[]

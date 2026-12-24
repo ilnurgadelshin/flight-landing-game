@@ -10,6 +10,7 @@ import { addCity } from './city.js';
 import { SHADED, Shade } from './shade.js';
 import { closePhotos, CLOSE_GLSL } from './close.js';
 import { addForest } from './forest.js';
+import { addLandmarks } from './landmarks.js';
 import { addStreets } from './streets.js';
 
 const file = (name) => new URL(`../../assets/alps/${name}`, import.meta.url).href, scenery = (name) => new URL(`../../assets/scenery/${name}.jpg`, import.meta.url).href;
@@ -117,7 +118,7 @@ export function buildAlps(world) {
     const small = world.lowDetail || world.quality === 'low', reader = compressedPhotos(world);
     const full = reader ? Promise.all(names.map((n) => reader.load(file(`${n}.ktx2`)))).then(use).catch((error) => { console.warn('Compressed ground photographs unavailable:', error); return photos('-low'); }) : photos(small ? '-low' : '');
     const cover = load(file(`cover${world.lowDetail ? '-low' : ''}.webp`), false).then((t) => { uniforms.uCover.value = t; world.alpsCover = t; });
-    const city = addCity(world), woods = addForest(world), jobs = [full, cover, closePhotos(world).then((t) => { uniforms.uClose.value = t; uniforms.uCloseOn.value = 1; }), load(scenery('grass-color'), true, true).then((t) => { uniforms.uGrass.value = t; }), city, woods, city.catch(() => {}).then(() => addStreets(world)), Promise.allSettled([city, woods]).then(() => castShadows(world))];
+    const city = addCity(world), woods = addForest(world), marks = addLandmarks(world), jobs = [full, cover, closePhotos(world).then((t) => { uniforms.uClose.value = t; uniforms.uCloseOn.value = 1; }), load(scenery('grass-color'), true, true).then((t) => { uniforms.uGrass.value = t; }), city, woods, marks, city.catch(() => {}).then(() => addStreets(world)), Promise.allSettled([city, woods, marks]).then(() => castShadows(world))];
     jobs.push(Promise.all([load(scenery('asphalt-color'), true, true), load(scenery('asphalt-normal'), false, true), load(scenery('asphalt-rough'), false, true)]).then(([color, normal, rough]) => {
       world.pavementTextures = { color, normal, rough, wear: wearTexture(world.maxAniso) }; world.runwayShoulders.setTextures(world.pavementTextures);
       for (const m of [world.runwayMat, ...world.pavementMats].filter(Boolean)) detailPavement(m, world.pavementTextures, { painted: !!m.map, wet: uniforms.uWet });

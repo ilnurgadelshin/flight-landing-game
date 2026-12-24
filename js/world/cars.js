@@ -51,7 +51,7 @@ export function addCars(world) {
     const on = daylight < 0.6; lamps.visible = on; let near = false;
     if (!on && !seen && ++idle % 20) return;       // (by day with none of them near: only look again a few times a second)
     cars.forEach((c, i) => {
-      const [x, z, h] = carAt(c, ways[c.road], roads[c.road].width, time), y = sceneryGroundHeight(x, z, world.groundLowDetail) + 0.14;
+      const [x, z, h] = carAt(c, ways[c.road], roads[c.road].width, time), y = (world.alps?.deckAt?.(x, z) ?? sceneryGroundHeight(x, z, world.groundLowDetail)) + 0.14;
       if (meshes[c.kind]) meshes[c.kind].setMatrixAt(c.slot, m4.compose(p.set(x, y, z), q.setFromAxisAngle(up, -h), one));
       if (Math.abs(x - eye.x) < 2500 && Math.abs(z - eye.z) < 2500) near = true;
       if (on) { const fx = Math.sin(h), fz = -Math.cos(h), rx = -fz, rz = fx, facing = ((eye.x - x) * fx + (eye.z - z) * fz) / Math.max(1, Math.hypot(eye.x - x, eye.z - z));

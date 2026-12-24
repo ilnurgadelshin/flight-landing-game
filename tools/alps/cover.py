@@ -25,4 +25,4 @@ if __name__=='__main__':
     for (g,) in c.execute(f"SELECT g FROM '{D}ov_cover.parquet' WHERE subtype='forest'").fetchall(): draw(wood,poly(g),255)
     f=np.where(have,(can>4)&~b,np.asarray(wood)>127); f=np.asarray(Image.fromarray((f*255).astype(np.uint8)).filter(ImageFilter.MedianFilter(3)))
     town=np.asarray(Image.fromarray((b*255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(14))).astype(float); town=np.clip(town*3.2,0,255)
-    np.save(D+'canopy.npy',np.nan_to_num(can)); Image.fromarray(np.stack([wat,f,town.astype(np.uint8)],2)).save('cover.png'); print('wood',(f>127).mean(),'town',(town>90).mean())
+    np.save(D+'canopy.npy',np.nan_to_num(can)); Image.fromarray(np.stack([wat,f,town.astype(np.uint8)],2)).save(D+'cover.png'); print('wood',(f>127).mean(),'town',(town>90).mean())

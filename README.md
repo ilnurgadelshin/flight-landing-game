@@ -976,6 +976,10 @@ The visual assets are bundled locally and need no map service, account or API ke
   Under the approach the ground is photographed at 0.4 m a pixel, seven pictures in the layers of one texture (`close.js`), and
   every garden's, avenue's and river bank's tree is its own, 42,000 of them, found in the survey with its height and the width
   of its crown; within 330 m of the eye (560 m on a computer) it has a leafy crown (`forest.js`). Cars drive on 55 city streets.
+  `landmarks.js` puts up what one knows the city by: 117 church towers up and down the valley, each where the survey found it
+  and as high (the cathedral's two and its dome, Wilten, St. Nikolaus), the City Tower and the Golden Roof 340 m beside the
+  approach, the triumphal arch, twelve bridges over the Inn, which carry their cars, and the ski jump of Bergisel after its
+  own profile. They are floodlit at night. The towers' helmets are the real ones' kind in the city, elsewhere a likely one.
 - **The opening** (`js/opening.js`): behind the menu, and while a flight's scenery loads, the camera flies round the
   airport in the light chosen in the menu (24 frames a second on a phone for the first minute, then 15; a still picture
   for someone who asks the system for less motion). It leaves the world as it found it.

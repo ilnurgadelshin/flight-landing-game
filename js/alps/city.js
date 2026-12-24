@@ -142,7 +142,7 @@ export async function addCity(world) {
   const update = (eye) => { for (const p of squares) { const away = Math.max(0, Math.hypot(p.x - eye.x, p.z - eye.z, eye.y * 0.7) - 1300), least = (away * (low ? 0.0029 : 0.0013)) ** 2; let a = 0, b = p.sizes.length; if (least > p.sizes[b - 1]) while (a < b) { const m = (a + b) >> 1; if (p.sizes[m] >= least) a = m + 1; else b = m; } else a = b; p.mesh.geometry.setDrawRange(0, a ? p.ends[a - 1] : 0); p.mesh.visible = a > 0; } trims.update(eye); };
   world.alps.city = { group, parts: squares, trims, count: drawn, update, night };
   // (what the lamps, the gardens and the scene's own bookkeeping ask of the houses: js/world/approach-buildings.js)
-  const glow = { set emissiveIntensity(v) { night.value = v * 2.2; }, get emissiveIntensity() { return night.value / 2.2; } };
+  const glow = { set emissiveIntensity(v) { night.value = v * 2.2; world.alps.landmarks?.setNight(v); }, get emissiveIntensity() { return night.value / 2.2; } };
   world.approachBuildings = { group, materials: [glow], footprints, updateShadows() {} };                 // (its shadows: land.js)
   glow.emissiveIntensity = world.tod === 'night' ? 0.55 : world.tod === 'dusk' ? 0.2 : 0;
 }
