@@ -38,6 +38,12 @@ try {
   check('the logbook says so', r.tags.includes('winter') && r.tags.includes('morning fog'), r.tags.join(', '));
   check('and summer is as it was', r.back < 0.02 && r.after.every((v) => !v), `${(r.back * 100).toFixed(1)} % differs`);
   check('without an error, for no more work', errors.length === 0 && r.tris < 1.6, [`${r.tris.toFixed(2)} M triangles`, ...errors.slice(0, 2)].join('; '));
+  // a device that proves too slow gives up its bodies of cloud, before a flight or in one: every flight still begins, and the banks hang there as sprites
+  const slower = await page.evaluate(() => { const s = window.__sim, w = s.world, out = [w.alps.banks.solid]; w.reduceQuality(); out.push(w.quality, w.alps.banks.solid, w.alps.banks.shown); for (const o of [{}, { winter: true }, { morning: true }, { winter: true, scenarioId: 'storm' }, { night: true }]) { s.start({ scenarioId: 'clear', startId: 'short', seed: 5, runway: '27', ...o }); w.render(); out.push(w.alps.banks.shown); } return out; }).catch((e) => [String(e.message).slice(0, 200)]);
+  check('graphics made simpler on the way: every flight begins, the banks stay', slower[0] === true && slower[1] === 'low' && slower[2] === false && slower[3] > 5 && slower[4] > 5 && slower[6] > slower[4] && slower[7] === 0 && errors.length === 0, slower.join(', '));
+  const plain = await context.newPage(), wrong = []; plain.on('pageerror', (e) => wrong.push(e.message)); await plain.goto(url + '/?place=alps'); await plain.waitForFunction(() => window.__sim && document.getElementById('loading').classList.contains('hidden'), null, { timeout: scaledTimeout(120000) });
+  const began = await plain.evaluate(() => { const s = window.__sim, out = [s.world.quality]; s.setDrawing(false); for (const o of [{}, { winter: true }, { morning: true }]) { s.start({ scenarioId: 'clear', startId: 'short', seed: 5, runway: '27', ...o }); out.push(s.game.state); } return out; }).catch((e) => [String(e.message).slice(0, 200)]);
+  check('and with the graphics a phone chooses for itself', began.length === 4 && began.slice(1).every((q) => q === 'flying') && wrong.length === 0, [...began, ...wrong].join(', '));
   await context.close();
 } finally { await browser.close(); server.close(); }
 console.log(failed ? `${failed} failed` : 'Winter, fog and summer again'); process.exit(failed ? 1 : 0);

@@ -304,7 +304,7 @@ export class World {
     this.cockpitSunScale=.12;this.cabinShadow=null;
     if(this.composer){for(const pass of this.composer.passes)pass.dispose?.();this.composer.dispose();this.composer=null;this.bloom=null;}
     if(this.cumulus){
-      this.cumulus.dispose();this.cumulus=null;
+      this.cumulus.dispose();this.cumulus=null;if(this.scenario)this.alps?.banks?.configure(this);
     }
     this.cloudGroup.visible=this.scenario?.id!=='storm';
     this.requestNearTrees=null;

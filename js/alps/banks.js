@@ -21,13 +21,20 @@ export function layBanks() {
   return out;
 }
 
+/** Hangs them up: as bodies of cloud while the world has those, as sprites when it has none or gives them up for a slower device. */
 export function addBanks(world) {
-  const list = layBanks(), bodies = [];
-  if (world.cumulus) for (const b of list) { const m = world.cumulus.hang(b); bodies.push(m); }
-  else { const maps = [0, 1, 2].map((k) => world.cloudGroup.children[k].material.map); for (const b of list) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: maps[Math.floor(b.seed) % 3], transparent: true, depthWrite: false, fog: true })); m.scale.set(b.w * 1.15, b.h * 0.8, 1); m.position.set(b.x, b.y, b.z); m.userData.bank = b; world.scene.add(m); bodies.push(m); } }
-  const banks = world.alps.banks = { list, bodies, shown: 0, configure(w) {
-    const fair = w.scenario.id === 'clear', color = w.tod === 'night' ? 0x1c2230 : w.tod === 'dusk' ? 0xc79a80 : 0xf2f4f7; banks.shown = 0;
-    bodies.forEach((m, i) => { const b = world.cumulus ? list[i] : m.userData.bank; m.visible = fair && (w.morning || !b.morning); if (m.visible) banks.shown++; if (m.isSprite) { m.material.color.set(color); m.material.opacity = 0.3 + b.thin * 2.5; } });
+  const list = layBanks(), group = new THREE.Group(); group.name = 'Banks of cloud'; world.scene.add(group); let bodies = [], solid = null;
+  const make = () => {
+    group.clear(); for (const { m } of bodies) if (m.isSprite) m.material.dispose(); else m.removeFromParent(); solid = !!world.cumulus;
+    const maps = solid ? null : [0, 1, 2].map((k) => world.cloudGroup.children[k].material.map);
+    bodies = list.map((b) => {
+      if (solid) return { b, m: world.cumulus.hang(b) };
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: maps[Math.floor(b.seed) % 3], transparent: true, depthWrite: false, fog: true })); m.scale.set(b.w * 1.15, b.h * 0.8, 1); m.position.set(b.x, b.y, b.z); group.add(m); return { b, m };
+    });
+  };
+  const banks = world.alps.banks = { list, shown: 0, get solid() { return solid; }, configure(w) {
+    if (solid !== !!w.cumulus) make(); const fair = w.scenario.id === 'clear', color = w.tod === 'night' ? 0x1c2230 : w.tod === 'dusk' ? 0xc79a80 : 0xf2f4f7; banks.shown = 0;
+    for (const { b, m } of bodies) { m.visible = fair && (w.morning || !b.morning); if (m.visible) banks.shown++; if (m.isSprite) { m.material.color.set(color); m.material.opacity = 0.3 + b.thin * 2.5; } }
   } };
-  if (world.scenario) banks.configure(world); return banks;
+  make(); if (world.scenario) banks.configure(world); return banks;
 }
