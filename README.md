@@ -986,6 +986,10 @@ The visual assets are bundled locally and need no map service, account or API ke
   patches, moss and what the rain has left. Where a pixel covers more than they could show they are not read. They matter
   from about 150 m on; from higher up the shadows and the colours make the picture. An iPhone and a Mac allow a material
   sixteen textures: `test/alps.mjs` counts them (now 14).
+  The roofs under the approach (7,000 houses) are the real ones, from the photographs the ground has already (`ROOF_PHOTO` in
+  `close.js`). `tools/alps/roofs.py` finds where the sun stood that day from the two slopes of 4,700 gabled roofs, and each
+  roof's own colour without that light; the material takes only what differs from it, as the photograph itself is pale.
+  The ground is drawn last: it is the dearest, and a quarter of a frame went into what houses hide of it.
   Walls are painted as after some winters, each house by its own years: fresh white sends back so much sun that a whole hillside
   of it was a pale patch. The airfield's grass has lush and thin patches and the mower's swaths, seen from the last mile on.
   Under the approach the ground is photographed at 0.4 m a pixel, seven pictures in the layers of one texture (`close.js`), and

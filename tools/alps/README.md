@@ -12,6 +12,7 @@ Python 3 with `numpy pillow pyproj tifffile duckdb shapely scipy`, Node with `sh
 | `cover.py` | water and land cover, tree heights from the survey | water, wood, town |
 | `rails.py` (before `buildings.py`) | railways, tram lines, the funicular, ropeways; pylon heights from the survey | `rails.json` |
 | `buildings.py` | outlines, heights and roofs from the survey, roof colours from the photograph | `buildings.bin.gz` |
+| `roofs.py` (after `buildings.py`, `photos.py close-1 .. close-7`) | the sun of the photographs (`roofs.py sun`) and each roof's own colour under the approach | into `buildings.bin.gz` |
 | `lines.py`, `slopes.py`, `forest.py` | streets; the woods on the mountainsides, a tree for each 14 m, and the relief (`slopes.py trees`, `slopes.py relief` for one of them; `relief-75.webp` from `$ALPS_WORK` is `relief.webp`); beside the approach each tree with its crown | `streets.json`, `woods.bin.gz`, `relief.webp`, `gardens.bin.gz` |
 | `surfaces.py` | plaster, roof tiles, slate, bitumen, boards, asphalt and grass for the city's materials, from Poly Haven (CC0) | `surfaces.webp`, `surfaces.json` |
 | `landmarks.py` | church towers found in the survey, the bridges, the ski jump's profile and its hill | `landmarks.json` |

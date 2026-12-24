@@ -8,7 +8,7 @@ import { compressedPhotos } from '../world/compressed-photos.js';
 import { NEAR, VALLEY, FAR, SLOPES, alpsHeight } from './heights.js';
 import { addCity } from './city.js';
 import { SHADED, Shade } from './shade.js';
-import { closePhotos, CLOSE_GLSL } from './close.js';
+import { closePhotos, CLOSE_FN, CLOSE_GLSL } from './close.js';
 import { addFarValley } from './far.js';
 import { addForest } from './forest.js';
 import { addLandmarks } from './landmarks.js';
@@ -70,7 +70,7 @@ export function buildAlps(world) {
       #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
         gl_FragDepth += 2.7e-4;
       #endif`).replace('#include <common>', `#include <common>
-      varying vec2 vGroundXZ; varying float vGroundY; varying vec3 vLie; uniform sampler2D uPhoto[5], uCover, uShade, uRelief, uLay; uniform mediump sampler2DArray uClose; uniform float uCloseOn, uShades, uLayOn; ${SURFACE_GLSL} uniform float uSnow, uReady, uReliefOn, uWet, uAlbedo, uTime; vec2 groundDx, groundDy, tilt = vec2(0.); vec3 lie; float water = 0., rock = 0., wood = 0., crown_ = .37, cast_ = 1., white_ = 0., deep_ = 0., paved_ = 0.;
+      varying vec2 vGroundXZ; varying float vGroundY; varying vec3 vLie; uniform sampler2D uPhoto[5], uCover, uShade, uRelief, uLay; ${CLOSE_FN} uniform float uShades, uLayOn; ${SURFACE_GLSL} uniform float uSnow, uReady, uReliefOn, uWet, uAlbedo, uTime; vec2 groundDx, groundDy, tilt = vec2(0.); vec3 lie; float water = 0., rock = 0., wood = 0., crown_ = .37, cast_ = 1., white_ = 0., deep_ = 0., paved_ = 0.;
       ${AIRPORT_GROUND_GLSL}
       // One photograph under the sharper ones already laid: read only where some of it still shows.
       void under(inout vec3 land, inout float open, sampler2D photo, vec2 uv, float edged, vec2 span) {
@@ -126,7 +126,8 @@ export function buildAlps(world) {
   };
   material.customProgramCacheKey = () => 'alps-ground';
 
-  const terrain = world.ground = new THREE.Group(); terrain.name = 'Inn valley'; const add = (geometry) => { if (!geometry) return; const mesh = new THREE.Mesh(geometry, material); mesh.receiveShadow = true; terrain.add(mesh); }, onSlopes = (x, z) => SLOPES.some((g) => x > g.x && x < g.x + (g.nx - 1) * g.step && z > g.z && z < g.z + (g.nz - 1) * g.step);
+  const terrain = world.ground = new THREE.Group(); terrain.name = 'Inn valley'; const add = (geometry) => { if (!geometry) return; const mesh = new THREE.Mesh(geometry, material); mesh.renderOrder = 9;       // (the dearest to draw, so last: what houses and trees hide of it is not drawn)
+    mesh.receiveShadow = true; terrain.add(mesh); }, onSlopes = (x, z) => SLOPES.some((g) => x > g.x && x < g.x + (g.nx - 1) * g.step && z > g.z && z < g.z + (g.nz - 1) * g.step);
   // 25 m on the lower slopes beside the approach, 50 m on the valley floor and round it, 100 m on the mountains beside it and down the valley, 200 m beyond
   for (let i = 0; i < NEAR.nx - 1; i += 80) for (let j = 0; j < NEAR.nz - 1; j += 80) { const middle = j >= 160 && j < 320, beside = i >= 80 && i < 560; add(patch(NEAR, i, i + 80, j, j + 80, middle ? 1 : low ? (beside ? 2 : 4) : beside ? 1 : 2, middle ? onSlopes : null)); }
   for (const g of SLOPES) for (let i = 0; i < g.nx - 1; i += 60) for (let j = 0; j < g.nz - 1; j += 48) add(patch(g, i, i + 60, j, j + 48, 1));
