@@ -3,6 +3,8 @@
 // house in its own measure. city.js gives every wall and roof its own coordinates in metres.
 import * as THREE from 'three';
 import { lieSnow } from './season.js';
+import { lightCity } from './shade.js';
+import { surface, SURFACE, SURFACE_GLSL } from './surfaces.js';
 
 export const STYLE = { ALPINE: 0, TOWN: 1, MODERN: 2, OFFICE: 3, WORKS: 4, CHURCH: 5, OLD: 6, SHED: 7 };
 export const FACE = { WALL: 0, ROOF: 1, FLAT: 2 };
@@ -34,7 +36,11 @@ const WALLS = [
   [[206, 150, 126], [214, 180, 122], [168, 184, 160], [164, 178, 190], [224, 208, 174], [212, 168, 138], [192, 136, 120], [220, 196, 150], [186, 194, 172], [228, 218, 200], [208, 190, 178], [216, 206, 188], [204, 190, 164]],   // old town
   [[142, 116, 90], [176, 158, 134], [198, 192, 182], [120, 98, 78]],                                                                              // sheds
 ];
-export const wallColour = (style, h, area) => { const list = WALLS[style]; if (style === STYLE.OLD && area > 900) return [[222, 204, 164], [230, 218, 190], [214, 198, 172]][Math.floor(h * 3)]; return list[Math.floor(h * 7919) % list.length]; };
+/** Plaster in the weather: fuller than its paint, and darker, each house by its own years. White paint loses most: fresh, it sends back
+ *  0.8 of the light, after some winters 0.45 to 0.65, and a sunlit wall that stays above that is a white patch in the picture. */
+const rich = (c, h) => { const l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2], years = (h * 104729) % 1, white = Math.max(0, Math.min(1, (l - 150) / 80)), f = 0.93 - white * (0.05 + 0.13 * years); return c.map((q, k) => Math.max(0, Math.min(255, (l + (q - l) * (1.22 - 0.12 * white)) * f - white * years * [0, 1, 4][k]))); };
+const plaster = (style, h, area) => { const list = WALLS[style]; if (style === STYLE.OLD && area > 900) return [[222, 204, 164], [230, 218, 190], [214, 198, 172]][Math.floor(h * 3)]; return list[Math.floor(h * 7919) % list.length]; };
+export const wallColour = (style, h, area) => rich(plaster(style, h, area), h);
 
 /**
  * The photograph's colour of a roof, sorted into what it is made of: fired tiles, or slate and sheet metal; a flat one is
@@ -48,6 +54,7 @@ export function roofColour(r, g, b, h, flat) {
 }
 
 const COMMON = `
+${SURFACE_GLSL}
 varying vec4 vFace; varying vec3 vSort; varying float vSeed; uniform float uNightWindows; vec3 pane = vec3(0.); float shine = 0.;
 // (the same for every pixel of a face: what is handed down wavers in its last digits, and chance would make noise of it)
 float steady(float v, float steps) { return floor(v * steps + .5) / steps; }
@@ -57,6 +64,10 @@ float panel(vec2 p, vec2 b, float s) { vec2 q = smoothstep(b + s, b - s, abs(p))
 const WALL = `
   float px = max(fwidth(vFace.x), fwidth(vFace.y)), u = vFace.x, v = vFace.y - 4., L = steady(vFace.z, 10.), H = max(2.2, steady(vFace.w, 10.)), style = floor(vSort.y + .5), seed = steady(vSeed, 255.);
   vec3 wall = diffuseColor.rgb; float gable = steady(vSort.z, 10.), s = max(.012, px * .6), fine = 1. - smoothstep(.10, .34, px), seen = 1. - smoothstep(.5, 1.35, px);
+  // plaster: its grain close to, its patches from farther, and what years of rain have left under the eaves and at the foot
+  float years = (style == 6. ? 1. : style == 1. ? .85 : style == 0. ? .7 : style == 4. ? .9 : .5) * (.55 + .9 * fract(seed * 5.3)); vec2 own = vec2(seed * 7.3, seed * 3.1);
+  { vec3 patches = surfaceOf(${SURFACE.PLASTER}., vec2(u, v) / 15. + own, px / 15.); float run = surfaceOf(${SURFACE.PLASTER}., vec2(u / 3.1, v / 46.) + own.yx, px / 3.1).g, stain = clamp((1.02 - run) * 7., 0., 1.);
+    wall *= mix(vec3(1.), patches * patches * patches, .9 * years); wall *= 1. - years * stain * (.13 * smoothstep(H * .45, H, v) + .16 * smoothstep(3.2, .2, v) + .04); if (fine > .02) wall *= mix(vec3(1.), surfaceOf(${SURFACE.PLASTER}., vec2(u, v) / 2.3 + own, px / 2.3), fine); }
   if (style < 6.5) {
     // storeys and columns that fit the wall: no window is cut by a corner
     float tall = style == 3. ? 3.5 : style == 5. ? H : style == 4. ? max(4.2, H) : style == 1. ? 3.3 : 2.85, floors = max(1., floor(H / tall + .35)), storey = H / floors, f = floor(v / storey), y = v - f * storey;
@@ -73,7 +84,7 @@ const WALL = `
     // wood: the top storey and the gable of many an alpine house, in upright boards
     float wood = style == 0. && seed < .52 && H < 9.5 && L < 19. ? smoothstep(H - storey - .02, H - storey + .02, seed < .24 ? v : v - storey) : 0.;
     vec3 board = mix(vec3(.20, .115, .06), vec3(.34, .22, .13), fract(seed * 7.)) * (1. - .28 * fine * step(.86, fract(u / .24))) * (.86 + .26 * chance(vec2(floor(u / .24), seed)));
-    wall = mix(wall, board, wood);
+    if (wood > .5) board *= surfaceOf(${SURFACE.BOARDS}., vec2(u, v) / 2.4 + own, px / 2.4); wall = mix(wall, board, wood);
     // the socle, a line under the first floor in town, the eaves' shadow, and the street's dimness at the foot
     wall *= mix(1., .70, smoothstep(.62, .56, v) * (1. - wood)); if (style == 1. || style == 6.) { wall = mix(wall, wall * 1.22, panel(vec2(0., v - storey), vec2(1., .13), s) * step(1.5, floors)); wall = mix(wall, wall * 1.18, smoothstep(H - .42, H - .36, v) * step(v, H)); }
     wall *= mix(.70, 1., smoothstep(-.5, 4.5, v)); if (gable < .01) wall *= mix(1., .62, smoothstep(H - .75, H - .1, v) * step(style, 2.5));
@@ -90,12 +101,15 @@ const WALL = `
   } else {
     // sheds and garages: boards or plaster, a door in the longer sides
     float door = panel(vec2(u - .5 * L, v - 1.05), vec2(min(1.25, L * .3), 1.05), s) * step(3., L) * step(chance(vec2(seed, L)), .55);
-    wall *= (1. - .2 * fine * step(.88, fract(u / .3))) * mix(.72, 1., smoothstep(-.3, 2.5, v)); diffuseColor.rgb = mix(wall, wall * .45, door * seen);
+    if (seed < .6) wall *= surfaceOf(${SURFACE.BOARDS}., vec2(u, v) / 2.2 + own, px / 2.2); wall *= (1. - .2 * fine * step(.88, fract(u / .3))) * mix(.72, 1., smoothstep(-.3, 2.5, v)); diffuseColor.rgb = mix(wall, wall * .45, door * seen);
   }`;
 const ROOF = `
   float px = max(fwidth(vFace.x), fwidth(vFace.y)), u = vFace.x, v = vFace.y - 4., L = steady(vFace.z, 10.), H = steady(vFace.w, 10.), seed = steady(vSeed, 255.), style = floor(vSort.y + .5), s = max(.012, px * .6); vec3 tile = diffuseColor.rgb;
   if (!gl_FrontFacing) diffuseColor.rgb = style == 0. ? vec3(.19, .115, .065) : vec3(.42, .40, .37);      // the boards under the eaves
   else if (vSort.x < 1.5) {
+    // the tiles themselves, fired or slate, and over them moss, soot and newer patches, washed down the slope
+    float fired = step(1.22, tile.r / max(tile.b, .001)); vec2 own = vec2(seed * 5.7, seed * 9.1); vec3 laid = surfaceOf(mix(${SURFACE.SLATE}., ${SURFACE.CLAY}., fired), vec2(u, v) / 2.9 + own, px / 2.9), old = surfaceOf(${SURFACE.PLASTER}., vec2(u / 5.5, v / 17.) + own.yx, px / 5.5), wide = surfaceOf(${SURFACE.PLASTER}., vec2(u, v) / 31. + own, px / 31.);
+    tile *= mix(vec3(1.), laid, .9) * mix(1., old.g * old.g * old.g, .85) * mix(1., wide.g * wide.g, .8);
     float rows = 1. - smoothstep(.07, .22, px), patchy = chance(floor(vec2(u / 1.3 + seed * 9., v / .72)));
     tile *= .955 + .09 * patchy * (1. - smoothstep(.3, .9, px)); tile *= 1. + rows * (.20 * fract(v / .36) - .14 + .13 * (chance(floor(vec2(u / .3, v / .36)) + seed) - .5));
     tile = mix(tile, tile * 1.32, smoothstep(H - .30, H - .22, v) * .7); tile = mix(tile, vec3(.10, .10, .10), smoothstep(.22 + s, .14, v) * .75);          // the ridge's cap; the gutter
@@ -106,14 +120,14 @@ const ROOF = `
     diffuseColor.rgb = mix(mix(tile, vec3(.05, .065, .08), hatch * seen), vec3(.022, .032, .060) * wire, power);
   } else {
     float coarse = chance(floor(vec2(u, v) / 2.1 + seed * 40.)), grain = 1. - smoothstep(.15, .5, px); vec2 seam = abs(fract(vec2(u, v) / vec2(6.2, 11.)) - .5);
-    tile *= .94 + .07 * coarse + grain * .16 * (chance(floor(vec2(u, v) * 3.)) - .5); tile *= 1. - .16 * (1. - smoothstep(.12, .3, px)) * step(.488, max(seam.x, seam.y)); diffuseColor.rgb = tile;
+    { vec2 own = vec2(seed * 3.7, seed * 8.3); float pools = surfaceOf(${SURFACE.PLASTER}., vec2(u, v) / 26. + own, px / 26.).g; tile *= mix(vec3(1.), surfaceOf(${SURFACE.BITUMEN}., vec2(v, u) / 33. + own, px / 33.), .22) * mix(vec3(1.), surfaceOf(${SURFACE.ASPHALT}., vec2(u, v) / 21. + own.yx, px / 21.), .8) * pools * pools; } tile *= .94 + .07 * coarse + grain * .16 * (chance(floor(vec2(u, v) * 3.)) - .5); tile *= 1. - .16 * (1. - smoothstep(.12, .3, px)) * step(.488, max(seam.x, seam.y)); diffuseColor.rgb = tile;
   }`;
 
 /** The material of all houses. `night`: a uniform, how brightly the windows are lit. */
-export function houseMaterial(night) {
+export function houseMaterial(night, city) {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, envMapIntensity: 0.55, side: THREE.FrontSide });
   material.onBeforeCompile = (sh, renderer) => { THREE.Material.prototype.onBeforeCompile.call(material, sh, renderer);     // (the haze: js/world/sky.js)
-    sh.uniforms.uNightWindows = night;
+    sh.uniforms.uNightWindows = night; Object.assign(sh.uniforms, surface);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 face; attribute vec3 sort; varying vec4 vFace; varying vec3 vSort; varying float vSeed;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vFace = face * .02; vSort = vec3(sort.xy, sort.z * .1); vSeed = color.a;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${COMMON}`)
       .replace('#include <color_fragment>', `diffuseColor.rgb *= pow(vColor.rgb, vec3(2.2));       // (the colours are the photograph's, as light)
@@ -124,7 +138,7 @@ export function houseMaterial(night) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += pane * uNightWindows;')
       // (what the sun does not reach has the sky's blue alone, and other houses' warm light with it in a town)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n { float l = dot(reflectedLight.indirectDiffuse, vec3(.2126, .7152, .0722)), a = max(.001, dot(diffuseColor.rgb, vec3(.2126, .7152, .0722))); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb / a * l, .6); }');
-    lieSnow(sh, 0.45, 0.66);
+    lieSnow(sh, 0.45, 0.66); lightCity(sh, city);
   };
   material.customProgramCacheKey = () => 'alps-houses'; return material;
 }

@@ -28,7 +28,7 @@ import { makeRng } from '../physics/atmosphere.js';
 import { makeRunwayTexture, makeBlastPadTexture, makeTaxiwayTexture, makeDetailTexture, makeCloudTexture } from './textures.js';
 import { AirfieldLights } from './lights.js';
 import { LandingLightPool } from './night-lights.js';
-import { Atmosphere, SKY_GLSL, installHaze, sceneColor } from './sky.js';
+import { Atmosphere, GRADE_GLSL, SKY_GLSL, installHaze, sceneColor } from './sky.js';
 import { Cumulus } from './clouds.js';
 import { Rain } from './rain.js';
 import { buildOvercast } from './overcast.js';
@@ -102,19 +102,11 @@ const SKY_FRAG = /* glsl */`
   }
 `;
 
-// Display-space grade for the world's picture: an S-curve about mid-grey and more saturation.
+// Display-space grade for the world's picture (js/world/sky.js), as a pass over its frame.
 const GRADE_SHADER = {
-  uniforms: { tDiffuse: { value: null }, uContrast: { value: 0.2 }, uSaturation: { value: 1.16 } },
+  uniforms: { tDiffuse: { value: null }, uGrade: { value: null } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform float uContrast, uSaturation; varying vec2 vUv;
-    void main() {
-      vec4 c = texture2D(tDiffuse, vUv);
-      vec3 s = c.rgb * c.rgb * (3.0 - 2.0 * c.rgb);            // smoothstep: darker shadows, brighter lights
-      vec3 g = mix(c.rgb, s, uContrast);
-      float l = dot(g, vec3(0.2126, 0.7152, 0.0722));
-      gl_FragColor = vec4(clamp(mix(vec3(l), g, uSaturation), 0.0, 1.0), c.a);
-    }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uGrade; varying vec2 vUv; ${GRADE_GLSL} void main() { vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(gradeWorld(c.rgb, uGrade), c.a); }`,
 };
 
 // Sun positions and air for each time of day. Colours are given as they should look on screen.
@@ -122,17 +114,19 @@ export const TOD = {
   // day: an afternoon sun 25° up and square to the runway: hills, woods and buildings have a lit and a shaded
   // side on either approach, the terminal's runway-facing side is in the sun, and it shines in through the
   // flight deck's side windows. Behind the shoulder, where it was, it lit everything alike.
+  // sky: how much of the sky's light reaches the ground (all of it would fill every shadow). grade: the finished picture's
+  // contrast and colour, the most by day (the more in the Alps, whose photographs are paler); in the dark it would swallow what little is seen.
   // exposure: the camera's, for the outside world (a low sun lights the ground less; the eye
   // adapts). cabin: the flight deck's own exposure (it is drawn separately): darker than the
   // world by day so the windows read as the bright part of the picture, and a little darker at night (the panel stays readable).
   // bloom: the glow's strength (high tier); less at night, when the runway's lights would merge.
-  day: { sun: [-0.12, 0.42, -0.90], turbidity: 2.0, rayleigh: 2.5, scale: 0.1, sunIrr: 7.0, sunWhite: 0.2, cockpitEnv: 0.7, fill: 1.2, lights: 0.8, stars: 0, exposure: 1.6, cabin: 0.72, bloom: 0.45 },
-  dusk: { sun: [-0.85, 0.12, 0.5], turbidity: 4, rayleigh: 2.5, scale: 0.1, sunIrr: 5.0, sunWhite: 0.2, cockpitEnv: 0.3, fill: 0.5, lights: 2.5, stars: 0.3, exposure: 1.0, cabin: 0.85, bloom: 0.4 },
+  day: { sun: [-0.12, 0.42, -0.90], turbidity: 2.0, rayleigh: 2.5, scale: 0.1, sunIrr: 7.0, sunWhite: 0.2, cockpitEnv: 0.7, fill: 1.2, lights: 0.8, stars: 0, sky: 0.8, grade: [0.28, 1.08], exposure: 1.6, cabin: 0.72, bloom: 0.45 },
+  dusk: { sun: [-0.85, 0.12, 0.5], turbidity: 4, rayleigh: 2.5, scale: 0.1, sunIrr: 5.0, sunWhite: 0.2, cockpitEnv: 0.3, fill: 0.5, lights: 2.5, stars: 0.3, grade: [0.06, 1.12], exposure: 1.0, cabin: 0.85, bloom: 0.4 },
   // sunset: 6° up in the west, a little right of the runway: ahead on runway 27, behind on 09
-  sunset: { sun: [-0.85, 0.125, -0.51], turbidity: 3, rayleigh: 2.3, scale: 0.1, sunIrr: 5.5, sunWhite: 0.26, cockpitEnv: 0.45, fill: 0.7, lights: 1.3, stars: 0, sky: 1.9, exposure: 1.3, cabin: 0.8, bloom: 0.5 },
+  sunset: { sun: [-0.85, 0.125, -0.51], turbidity: 3, rayleigh: 2.3, scale: 0.1, sunIrr: 5.5, sunWhite: 0.26, cockpitEnv: 0.45, fill: 0.7, lights: 1.3, stars: 0, sky: 2.1, grade: [0.06, 1.16], exposure: 1.3, cabin: 0.8, bloom: 0.5 },
   // morning: the sun 12° up behind an approach to runway 27, mist on the valley's floor (the Alps)
-  morning: { sun: [0.80, 0.23, 0.52], turbidity: 4.2, rayleigh: 1.9, scale: 0.13, sunIrr: 6.0, sunWhite: 0.42, cockpitEnv: 0.55, fill: 0.9, lights: 1.7, stars: 0, sky: 1.45, exposure: 1.42, cabin: 0.76, bloom: 0.5 },
-  night: { sun: [0.3, -0.4, 0.5], moon: [0.35, 0.55, -0.45], turbidity: 3, rayleigh: 2.5, scale: 0.1, sunIrr: 0, sunWhite: 1, cockpitEnv: 1, fill: 0.02, lights: 3, stars: 1, nightZenith: 0x03060f, nightHorizon: 0x111a2a, exposure: 1.0, cabin: 0.85, bloom: 0.12 },
+  morning: { sun: [0.80, 0.23, 0.52], turbidity: 4.2, rayleigh: 1.9, scale: 0.13, sunIrr: 6.0, sunWhite: 0.42, cockpitEnv: 0.55, fill: 0.9, lights: 1.7, stars: 0, sky: 1.45, grade: [0.24, 1.20], exposure: 1.42, cabin: 0.76, bloom: 0.5 },
+  night: { sun: [0.3, -0.4, 0.5], moon: [0.35, 0.55, -0.45], turbidity: 3, rayleigh: 2.5, scale: 0.1, sunIrr: 0, sunWhite: 1, cockpitEnv: 1, fill: 0.02, lights: 3, stars: 1, nightZenith: 0x03060f, nightHorizon: 0x111a2a, grade: [0.05, 1.14], exposure: 1.0, cabin: 0.85, bloom: 0.12 },
 };
 
 export class World {
@@ -409,7 +403,7 @@ export class World {
       uHorizonFog: { value: 20 }, uGround: { value: new THREE.Color(0.05, 0.06, 0.04) }, uGroundMix: { value: 0 },
     });
     const skyMaterial = (uniforms) => new THREE.ShaderMaterial({
-      vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
+      vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false, defines: { WORLD_GRADE: 1 },
       uniforms: Object.assign(uniforms, this.atmo.uniforms),
     });
     this.skyMat = skyMaterial(own());
@@ -558,7 +552,7 @@ export class World {
     this.composer.addPass(new OutputPass());
     // a restrained grade on the finished picture of the world (the flight deck and its displays
     // are drawn afterwards and keep their exact colours): a little more contrast and colour
-    this.grade = new ShaderPass(GRADE_SHADER);
+    this.grade = new ShaderPass(GRADE_SHADER); this.grade.uniforms.uGrade.value = this.atmo.uniforms.worldGrade.value;
     this.composer.addPass(this.grade);
   }
 
@@ -572,10 +566,13 @@ export class World {
     const evening = dusk && !night && scenario.id !== 'storm', tod = night ? 'night' : evening ? 'dusk' : scenario.timeOfDay;
     this.tod = tod; this.evening = evening; this.morning = ALPS && morning && !night && !dusk && tod === 'day'; this.winter = ALPS && winter; snow.value = this.winter ? 1 : 0;
     // (a real valley has the sun where the photograph has it: in the south, and going down at its western end)
-    const P = { ...(evening ? TOD.sunset : this.morning ? TOD.morning : TOD[tod]), ...(!ALPS || this.morning ? {} : evening ? { sun: [-0.88, 0.14, 0.34] } : tod === 'day' ? { sun: this.winter ? [-0.36, 0.36, 0.86] : [-0.38, 0.56, 0.72], exposure: 1.32 } : {}) };
+    const P = { ...(evening ? TOD.sunset : this.morning ? TOD.morning : TOD[tod]), ...(!ALPS || this.morning ? {} : evening ? { sun: [-0.88, 0.14, 0.34], sky: 2.65 /* (there the houses stand in each other's shadow) */ } : tod === 'day' ? { sun: this.winter ? [-0.36, 0.36, 0.86] : [-0.38, 0.56, 0.72], exposure: 1.32, grade: [0.30, 1.24] } : {}) };
     if (this.winter && tod !== 'night') { P.exposure *= 0.80; P.sunWhite = Math.max(P.sunWhite, 0.45); }                   // (snow gives back most of the light)
     const storm = scenario.id === 'storm';
     this.visibility = scenario.visibility;
+    // clear air is clearer than its visibility to a pilot: what is a few miles off has its own colours; in the mountains the more
+    this.airRange = scenario.visibility >= 30000 ? (ALPS ? 80000 : 60000) : scenario.visibility >= 15000 ? scenario.visibility * 1.35 : scenario.visibility;
+    const g = P.grade || [0.16, 1.16]; this.atmo.uniforms.worldGrade.value.set(...(this.winter ? [g[0] * 0.8, 1 + (g[1] - 1) * 0.6] : g));
     this.cloudBase = scenario.cloudBase * 0.3048;
     this.cloudTop = this.cloudBase + (scenario.cloudThickness || 99999) * 0.3048;
     this.hasDeck = scenario.cloudBase < 5000;
@@ -640,7 +637,7 @@ export class World {
     this.cockpitScene.environmentRotation.set(0,0,0);
     // a low sun catches every bump of a normal map: pale gravel would shine like water
     if (this.gravel) { const bumps = lightDir.y < 0.2 ? 0.08 : 0.55; this.gravel.normalScale.set(bumps, bumps); this.gravel.color.set(lightDir.y < 0.2 ? 0x8d8880 : 0xc9c4ba); }
-    this.scene.environmentIntensity = P.sky || 1;      // (by the time the sun is low the eye sees by the sky)
+    this.skyShare = P.sky || 1; this.scene.environmentIntensity = this.skyShare;      // (by the time the sun is low the eye sees by the sky; under a cloud deck too: update())
     this.cockpitScene.environmentIntensity = P.cockpitEnv;
     this.cockpitFill.intensity = P.fill * (storm ? 0.6 : 1);
     // exposure: under an overcast the ground has a fraction of the light and the eye opens up
@@ -751,7 +748,7 @@ export class World {
       // how far down through the deck: 0 at its top (clear sky, sunshine), 1 at its base (overcast)
       under = Math.max(under, clamp((this.cloudTop - alt) / Math.max(this.cloudTop - this.cloudBase, 1), 0, 1));
     }
-    const density = 1.73 / Math.max(vis, 50);
+    const density = 1.73 / Math.max(this.airRange || vis, 50);
     this.scene.fog.density = density;
     // The cloud's own colour at the eye: its sunlit tops (the deck surface's unresolved interior,
     // 0.8 of its colour) greying to the overcast base on the way down through it.
@@ -774,7 +771,7 @@ export class World {
       // continuously to zero there so overcast/night skip the response reads.
       u.treeSunAmount.value=Math.max(0,(this.daylight*sunF-.08)/.92);
     }
-    this.sun.intensity = this.sunI * sunF;
+    this.sun.intensity = this.sunI * sunF; this.scene.environmentIntensity = this.skyShare + Math.max(0, 1.08 - this.skyShare) * under;
     this.bounce.intensity = this.sun.intensity * Math.max(0, this.lightDir.y);
     const exposure = this.exposureClear + (this.exposureOvercast - this.exposureClear) * under;
     this.exposure += (exposure - this.exposure) * Math.min(1, dt * 0.8);

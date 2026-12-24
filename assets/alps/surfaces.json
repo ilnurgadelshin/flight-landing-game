@@ -1,0 +1,80 @@
+[
+ {
+  "layer": 0,
+  "name": "painted_plaster_wall",
+  "page": "https://polyhaven.com/a/painted_plaster_wall",
+  "authors": [
+   "Amal Kumar"
+  ],
+  "licence": "CC0",
+  "metres": 2.0,
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+  "md5": "15ba8c1f63a5ab412b1eabe31728540a"
+ },
+ {
+  "layer": 1,
+  "name": "clay_roof_tiles_02",
+  "page": "https://polyhaven.com/a/clay_roof_tiles_02",
+  "authors": [
+   "Amal Kumar"
+  ],
+  "licence": "CC0",
+  "metres": 2.5,
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_roof_tiles_02/clay_roof_tiles_02_diff_1k.jpg",
+  "md5": "43c45fa3ac4c68ffb28aa813cec32608"
+ },
+ {
+  "layer": 2,
+  "name": "grey_roof_tiles_02",
+  "page": "https://polyhaven.com/a/grey_roof_tiles_02",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "licence": "CC0",
+  "metres": 1.5,
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_roof_tiles_02/grey_roof_tiles_02_diff_1k.jpg",
+  "md5": "1c0ba5a73f832ae3e47921f083a38163"
+ },
+ {
+  "layer": 3,
+  "name": "bitumen",
+  "page": "https://polyhaven.com/a/bitumen",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "licence": "CC0",
+  "metres": 20.0,
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bitumen/bitumen_diff_1k.jpg",
+  "md5": "1a906cd5bcba943454d6f01065e0b1d9"
+ },
+ {
+  "layer": 4,
+  "name": "weathered_brown_planks",
+  "page": "https://polyhaven.com/a/weathered_brown_planks",
+  "authors": [
+   "Dimitrios Savva",
+   "Rico Cilliers"
+  ],
+  "licence": "CC0",
+  "metres": 1.8,
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/weathered_brown_planks/weathered_brown_planks_diff_1k.jpg",
+  "md5": "e2fbdf7ed402e272e33e3f7ba707cf69"
+ },
+ {
+  "layer": 5,
+  "name": "aerial_asphalt_01",
+  "page": "https://polyhaven.com/a/aerial_asphalt_01",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "licence": "CC0",
+  "metres": 30.0,
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_asphalt_01/aerial_asphalt_01_diff_1k.jpg",
+  "md5": "b41fc0114556f15fe59b260cf0978b89"
+ },
+ {
+  "layer": 6,
+  "name": "grass",
+  "file": "assets/scenery/grass-color.jpg"
+ }
+]
