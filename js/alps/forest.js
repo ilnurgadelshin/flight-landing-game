@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { alpsHeight, gunzip } from './heights.js';
 import { makeRng } from '../physics/atmosphere.js';
 import { snow } from './season.js';
+import { CITY_GLSL } from './shade.js';
 import { createWorkSlices } from '../world/work-slices.js';
 
 const CELL = 1000, ROUGH = 900, KIND = { SPRUCE: 0, CROWN: 1 };
@@ -37,12 +38,14 @@ const PLACED = `vec2 span = vec2(tree.x, tree.y) * 25.5 * vec2(1., 2.); float c 
   float grown = uNear > .5 ? mix(.80, 1.06, smoothstep(uReach, uReach * .72, distance((modelMatrix * vec4(place.xyz, 1.)).xz, cameraPosition.xz))) : .93;
   vec3 q = vec3(position.x * span.x * grown, position.y * span.y, position.z * span.x * grown); vLeaf = q + place.xyz;
   vec3 transformed = place.xyz + vec3(c * q.x + s * q.z, q.y, c * q.z - s * q.x);
-  float light = tree.z * 2., green = tree.w; vec3 broad = mix(vec3(.050, .056, .022), vec3(.030, .054, .017), green), needle = mix(vec3(.026, .036, .022), vec3(.019, .036, .017), green); vTint = (uSpruce > .5 ? needle : broad) * light * shade; vTint = mix(vTint, uSpruce > .5 ? mix(vTint, vec3(.60, .65, .72), .22 + .45 * position.y * fract(place.w * 7.)) : vec3(.235, .215, .205) * (.62 + .5 * shade) * mix(1., light, .5), uSnow); if (uSnow > .5 && uSpruce < .5) { transformed.xz = place.xz + (transformed.xz - place.xz) * .84; };`;
-function material(kind, near, reach) {
+  float light = tree.z * 2., green = tree.w; vec3 broad = mix(vec3(.050, .056, .022), vec3(.030, .054, .017), green), needle = mix(vec3(.026, .036, .022), vec3(.019, .036, .017), green); vTint = (uSpruce > .5 ? needle : broad) * light * shade; vTint = mix(vTint, uSpruce > .5 ? mix(vTint, vec3(.60, .65, .72), .22 + .45 * position.y * fract(place.w * 7.)) : vec3(.235, .215, .205) * (.62 + .5 * shade) * mix(1., light, .5), uSnow); if (uSnow > .5 && uSpruce < .5) { transformed.xz = place.xz + (transformed.xz - place.xz) * .84; }
+  // (in the shadow of a house, tree by tree)
+  vTint *= mix(.42, 1., cityLight((modelMatrix * vec4(place.x, place.y + span.y * (.35 + .5 * position.y), place.z, 1.)).xyz, vec3(0., 1., 0.)).x);;`;
+function material(kind, near, reach, city) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.7 });
   m.onBeforeCompile = (sh, renderer) => { THREE.Material.prototype.onBeforeCompile.call(m, sh, renderer);     // (the haze: js/world/sky.js)
-    Object.assign(sh.uniforms, { uSnow: snow, uNear: { value: near ? 1 : 0 }, uReach: { value: reach }, uSpruce: { value: kind === KIND.SPRUCE ? 1 : 0 } });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX} uniform float uSpruce, uSnow;`).replace('#include <beginnormal_vertex>', `float turnC = cos(place.w), turnS = sin(place.w); vec3 objectNormal = vec3(turnC * normal.x + turnS * normal.z, normal.y, turnC * normal.z - turnS * normal.x);`).replace('#include <begin_vertex>', PLACED);
+    Object.assign(sh.uniforms, { uShade: city.uShade, uShades: city.uShades, uLay: city.uLay, uLayOn: city.uLayOn, uSnow: snow, uNear: { value: near ? 1 : 0 }, uReach: { value: reach }, uSpruce: { value: kind === KIND.SPRUCE ? 1 : 0 } });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX} uniform float uSpruce, uSnow; ${CITY_GLSL}`).replace('#include <beginnormal_vertex>', `float turnC = cos(place.w), turnS = sin(place.w); vec3 objectNormal = vec3(turnC * normal.x + turnS * normal.z, normal.y, turnC * normal.z - turnS * normal.x);`).replace('#include <begin_vertex>', PLACED);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vTint, vLeaf; uniform float uSnow;
       float leafAt(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
@@ -67,7 +70,7 @@ export async function addForest(world) {
   const list = [], { shade } = world.alps, nG = gardens.length / 6, G = Math.min(nG, whole ? nG : 16000), byte = (v) => Math.max(0, Math.min(255, Math.round(v)));
   // [x, y, z, turn, kind, width, height, light, green]
   for (let i = 0; i < G; i++) { const x = gardens[i] / 2, z = gardens[nG + i] / 2, h = gardens[2 * nG + i] / 8, w = gardens[3 * nG + i] / 8, y = alpsHeight(x, z), conifer = (h > 9 && w < h * 0.42 && rng() < 0.75) || (y > 45 && h > 13 && rng() < 0.8), wide = conifer ? Math.max(h * 0.30, Math.min(h * 0.42, w)) : Math.max(h * 0.62, Math.min(h * 1.15, w * 1.12)); list.push([x, y, z, conifer ? KIND.SPRUCE : KIND.CROWN, wide, h, gardens[4 * nG + i] / 105, 0.3 + gardens[5 * nG + i] / 90]); shade.tree(x, z, wide * (conifer ? 0.7 : 1), h); }
-  const group = new THREE.Group(), near = new Map(), NEAR = 100, plain = [spruce(2, 6), crown(0, 0)], shapes = low ? plain : [spruce(3, 8), crown(1, 0)], far = [0, 1].map((k) => material(k, false, 1)), parts = []; let done = 0; group.name = 'Trees of the valley';
+  const group = new THREE.Group(), near = new Map(), NEAR = 100, plain = [spruce(2, 6), crown(0, 0)], shapes = low ? plain : [spruce(3, 8), crown(1, 0)], far = [0, 1].map((k) => material(k, false, 1, world.groundUniforms)), parts = []; let done = 0; group.name = 'Trees of the valley';
   /** Plant these: a mesh for each kind and square kilometre; returns where they stand and what they are. `near`: the squares they are found by when the eye is close. */
   const plant = async (list, near, beyond = 0) => {
     const cell = beyond ? 2 * CELL : CELL;
@@ -85,7 +88,7 @@ export async function addForest(world) {
   };
   const { place, tree } = await plant(list, near);
   // the trees about the eye, leafy: chosen anew as it moves; on a computer the nearest of them in the finest shape
-  const reach = phone ? 330 : 560, most = phone ? 1500 : 4500, closest = low ? 0 : 260, leafy = [0, 1].map((kind) => material(kind, true, reach)), fine = [spruce(4, 8), crown(0, 5), ...(low ? [] : [spruce(6, 11), crown(1, 6)])].map((shape, k) => {
+  const reach = phone ? 330 : 560, most = phone ? 1500 : 4500, closest = low ? 0 : 260, leafy = [0, 1].map((kind) => material(kind, true, reach, world.groundUniforms)), fine = [spruce(4, 8), crown(0, 5), ...(low ? [] : [spruce(6, 11), crown(1, 6)])].map((shape, k) => {
     const kind = k % 2;
     const p = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage), t = new THREE.InstancedBufferAttribute(new Uint8Array(most * 4), 4, true).setUsage(THREE.DynamicDrawUsage), g = geometry(shape, p, t); g.instanceCount = 0;
     const mesh = new THREE.Mesh(g, leafy[kind]); mesh.frustumCulled = false; mesh.name = `Trees near ${k}`; mesh.visible = false; mesh.receiveShadow = !low; group.add(mesh); return { mesh, p, t };

@@ -92,7 +92,7 @@ export function build(lot, d, i, trims, shade) {
   } else {
     lot.kind = FACE.FLAT; const c = Math.cos(h * 3), s = Math.sin(h * 3), first = lot.v; ring.forEach(([x, z]) => lot.put(x, top, z, tile, 200 + (x - X) * c + (z - Z) * s, 200 + (z - Z) * c - (x - X) * s, 0, 0)); fill = filled(ring); for (const t of fill) lot.index.push(first + t[0], first + t[1], first + t[2]);
   }
-  shade.add(ring, top - low + rise * 0.6, fill || filled(ring));
+  shade.add(ring, top - low + rise * 0.35, fill || filled(ring));
   if (near) parts(trims, { ring, L, n, top, rise, ridge, hip, deep, low, style, h, plaster, tile, area });
   return { x: X, z: Z, w: Math.sqrt(area), d: Math.sqrt(area), angle: Math.atan2(d.dz[f + 1] - d.dz[f], d.dx[f + 1] - d.dx[f]), height: top - low + rise };
 }
@@ -125,7 +125,7 @@ function parts(trims, { ring, L, n, top, rise, ridge, hip, deep, low, style, h, 
 }
 
 export async function addCity(world) {
-  const work = createWorkSlices(), low = world.lowDetail || world.quality === 'low', night = { value: 0 }, material = houseMaterial(night), group = new THREE.Group(), trims = new Trims(low), { shade } = world.alps; group.name = 'Innsbruck';
+  const work = createWorkSlices(), low = world.lowDetail || world.quality === 'low', night = { value: 0 }, material = houseMaterial(night, world.groundUniforms), group = new THREE.Group(), trims = new Trims(low), { shade } = world.alps; group.name = 'Innsbruck';
   const footprints = [], squares = [];
   /** Put up these houses, a mesh for each square of two kilometres; returns how many. */
   const settle = async (d, name, footprints) => {
@@ -142,7 +142,7 @@ export async function addCity(world) {
     return drawn;
   };
   const drawn = await settle(await readBuildings(), 'Houses', footprints);
-  trims.finish(night); group.add(trims.group); world.scene.add(group);
+  trims.finish(night, world.groundUniforms); group.add(trims.group); world.scene.add(group);
   // Houses of a pixel or two are the photograph's: each square draws its largest, as many as are seen from there.
   const update = (eye) => { for (const p of squares) { const away = Math.max(0, Math.hypot(p.x - eye.x, p.z - eye.z, eye.y * 0.7) - 1300), least = (away * (low ? 0.0029 : 0.0013)) ** 2; let a = 0, b = p.sizes.length; if (least > p.sizes[b - 1]) while (a < b) { const m = (a + b) >> 1; if (p.sizes[m] >= least) a = m + 1; else b = m; } else a = b; p.mesh.geometry.setDrawRange(0, a ? p.ends[a - 1] : 0); p.mesh.visible = a > 0; } trims.update(eye); };
   world.alps.city = { group, parts: squares, trims, count: drawn, update, night, async extend(d, name) { const n = await settle(d, name, null); world.alps.city.beyond = n; } };

@@ -827,9 +827,9 @@ By day the sun is 25° up and square to the runway: hills, woods and buildings h
 a shaded side on either approach. The outside world and the flight deck have
 separate exposures per time of day (the world's opens up by a quarter under a cloud
 deck, eased on the way down through it): the flight deck is darker than the windows by
-day and a little darker at night, and its displays keep their exact colours. The high tier
-finishes the outside picture with a restrained contrast and saturation grade, and uses
-less bloom at night. These are set values, not a metered auto-exposure.
+day and a little darker at night, and its displays keep their exact colours. The outside
+picture is finished with a contrast and saturation grade on both tiers (see Colours), and the
+high tier uses less bloom at night. These are set values, not a metered auto-exposure.
 The compact low-detail view adds a lightweight display-space edge filter to soften
 stair-step silhouettes. Live screens and MCP readouts preserve their existing pixels;
 focused PANEL/MAP views bypass it. It uses one reusable framebuffer copy and one
@@ -977,7 +977,15 @@ The visual assets are bundled locally and need no map service, account or API ke
   gables and wide eaves, blocks of the 1900s with shop fronts and hipped roofs, the coloured old town, flats, offices, works.
   Windows, shutters and tiles are drawn by the material, laid out from the middle of each wall. Beside the approach 100,000
   chimneys, dormers, balconies and bay windows (`trims.js`) appear as the eye comes near. The shadows of the city lie in one
-  map drawn from above when the sun has moved (`shade.js`), so that a phone has them too.
+  map drawn from above when the sun has moved (`shade.js`), so that a phone has them too. It holds where a shadow falls and
+  how high it reaches, so houses shade the walls and roofs of other houses, small parts, towers and garden trees as well as
+  the streets. A second, coarse map holds how much is built around a place: the foot of a wall and a narrow street see less
+  of the sky. What the sun does not reach is lit by the sky's blue.
+  Plaster, tiles, slate, bitumen, boards and asphalt have scanned surfaces (`surfaces.js`): layers of one texture that bring no
+  colour of their own but only what they add to one, read at two or three sizes: the grain close to, and from farther off
+  patches, moss and what the rain has left. Where a pixel covers more than they could show they are not read. They matter
+  from about 150 m on; from higher up the shadows and the colours make the picture. An iPhone and a Mac allow a material
+  sixteen textures: `test/alps.mjs` counts them (now 14).
   Under the approach the ground is photographed at 0.4 m a pixel, seven pictures in the layers of one texture (`close.js`), and
   every garden's, avenue's and river bank's tree is its own, 38,000 of them, found in the survey with its height and the width
   of its crown; within 330 m of the eye (560 m on a computer) it has a leafy crown (`forest.js`). Cars drive on 55 city streets.

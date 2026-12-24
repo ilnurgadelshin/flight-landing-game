@@ -894,6 +894,19 @@ To refresh the imagery, surfaces and parked aircraft (Python 3, Pillow, and curl
 python3 tools/fetch-scenery.py
 ```
 
+### Houses and streets of the Alpine valley — CC0
+
+`alps/surfaces.webp` (0.4 MB) holds seven squares of 512 pixels, one under the other, made by `tools/alps/surfaces.py`. Each is
+a scan reduced to what it adds to a colour (128: nothing), its broad patches evened out:
+
+- [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall) and [Clay Roof Tiles 02](https://polyhaven.com/a/clay_roof_tiles_02), Amal Kumar.
+- [Grey Roof Tiles 02](https://polyhaven.com/a/grey_roof_tiles_02), [Bitumen](https://polyhaven.com/a/bitumen) and [Aerial Asphalt 01](https://polyhaven.com/a/aerial_asphalt_01), Rob Tuytel.
+- [Weathered Brown Planks](https://polyhaven.com/a/weathered_brown_planks), Dimitrios Savva and Rico Cilliers.
+- the grass of `scenery/grass-color.jpg` (above).
+
+Source file URLs, checksums, authors and sizes are in `alps/surfaces.json`.
+License: https://polyhaven.com/license (CC0)
+
 ## Libraries
 
 The vendored Three.js glTF loader and geometry utilities are MIT licensed (`vendor/addons/LICENSE`).
