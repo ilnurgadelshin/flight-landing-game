@@ -10,7 +10,12 @@ export const CLUMP = { LEAVES: 0, BOUGH: 4, TWIGS: 6, TREE: 8, SPRUCE: 12, BARE:
 
 function drawn(paint) { const c = document.createElement('canvas'); c.width = TILE * ACROSS; c.height = TILE * DOWN; const g = c.getContext('2d', { willReadFrequently: true }); paint(g); return g.getImageData(0, 0, c.width, c.height).data; }
 /** Red: how light; alpha: where there is a leaf. */
-export function leafTexture() {
+/** In a material's shader: what of a picture is not drawn. `within`: above nought inside its outline. `smooth`: where a pixel has four samples (the high setting) the outline covers as many of them as it should (the material: alphaToCoverage), or it would be the one hard edge in the picture. */
+export const cut = (within, smooth) => (smooth ? `float in_ = ${within}; diffuseColor.a = clamp(in_ / max(fwidth(in_), 1e-4) + .5, 0., 1.); if (diffuseColor.a < .12) discard;` : `if (${within} < 0.) discard;`);
+let kept = null;
+/** (drawn once, for the valley's trees and the mountainsides') */
+export const leafTexture = () => (kept ??= drawLeaves());
+function drawLeaves() {
   const strokes = [], rng = makeRng(9041);
   for (let k = 0; k < CLUMP.TREE; k++) {
     const ox = (k % ACROSS) * TILE, oy = Math.floor(k / ACROSS) * TILE, put = (x, y, a, long, wide, light) => { const r = Math.hypot(x - 64, y - 64); if (r + long < 63) strokes.push([ox + x, oy + y, a, long, wide, Math.max(0, Math.min(255, light))]); };
