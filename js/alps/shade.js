@@ -35,7 +35,7 @@ export class Shade {
   }
   /** Draw them for a sun in this direction (towards it). */
   render(renderer, sun) {
-    const make = (mip) => new THREE.WebGLRenderTarget(...PIXELS, { format: THREE.RedFormat, depthBuffer: false, generateMipmaps: mip, minFilter: mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter, anisotropy: mip ? 4 : 1 });
+    const make = (mip) => new THREE.WebGLRenderTarget(...PIXELS, { format: THREE.RedFormat, depthBuffer: false, generateMipmaps: mip, minFilter: mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter, anisotropy: 1 });
     const raw = make(false), was = renderer.getRenderTarget(), auto = renderer.autoClear, tone = renderer.toneMapping, colour = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha(), shadows = renderer.shadowMap.autoUpdate; this.map ??= make(true);
     renderer.autoClear = true; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.autoUpdate = false; renderer.setClearColor(0, 0);
     const steep = Math.max(0.2, sun.y); this.draw.uniforms.uLean.value.set(-sun.x / steep, -sun.z / steep);

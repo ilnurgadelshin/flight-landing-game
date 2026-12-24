@@ -16,7 +16,7 @@ export async function closePhotos(world) {
       if (each.some((t) => t.format !== first.format || t.mipmaps.length !== first.mipmaps.length)) throw new Error('Ground photographs of different kinds');
       const mipmaps = first.mipmaps.map((m, i) => { const size = m.data.byteLength, data = new Uint8Array(size * LAYERS); each.forEach((t, k) => data.set(new Uint8Array(t.mipmaps[i].data.buffer, t.mipmaps[i].data.byteOffset, size), size * k)); return { data, width: m.width, height: m.height }; });
       const texture = new THREE.CompressedArrayTexture(mipmaps, width, height, LAYERS, first.format, first.type); each.forEach((t) => t.dispose());
-      texture.colorSpace = THREE.SRGBColorSpace; texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter; texture.anisotropy = world.maxAniso; texture.needsUpdate = true;
+      texture.colorSpace = THREE.SRGBColorSpace; texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter; texture.anisotropy = Math.min(world.maxAniso, world.lowDetail ? 4 : 8); texture.needsUpdate = true;
       texture.onUpdate = () => { texture.mipmaps = []; };          // (on the chip now; the copy here is let go)
       return texture;
     } catch (error) { console.warn('Compressed photographs of the city unavailable:', error); }
@@ -24,7 +24,7 @@ export async function closePhotos(world) {
   const pictures = await Promise.all(names.map(async (n) => createImageBitmap(await (await fetch(file(`${n}-low.webp`))).blob()))), { width, height } = pictures[0], canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
   const g = canvas.getContext('2d', { willReadFrequently: true }), data = new Uint8Array(width * height * 4 * LAYERS); g.translate(0, height); g.scale(1, -1);
   pictures.forEach((p, k) => { g.drawImage(p, 0, 0); data.set(g.getImageData(0, 0, width, height).data, width * height * 4 * k); p.close(); });
-  const texture = new THREE.DataArrayTexture(data, width, height, LAYERS); texture.colorSpace = THREE.SRGBColorSpace; texture.generateMipmaps = true; texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter; texture.anisotropy = world.maxAniso; texture.needsUpdate = true; return texture;
+  const texture = new THREE.DataArrayTexture(data, width, height, LAYERS); texture.colorSpace = THREE.SRGBColorSpace; texture.generateMipmaps = true; texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter; texture.anisotropy = Math.min(world.maxAniso, world.lowDetail ? 4 : 8); texture.needsUpdate = true; return texture;
 }
 
 /** What the ground's material does with them (land.js): the colour here, over what is still `open`. */

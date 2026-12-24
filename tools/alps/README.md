@@ -11,7 +11,7 @@ Python 3 with `numpy pillow pyproj tifffile duckdb shapely scipy`, Node with `sh
 | `photos.py`, `photos.py strip-1 strip-2`, `photos.py close-1 .. close-7` | basemap.at orthophoto; Sentinel-2 cloudless 2016 beyond Austria | pictures (the strips only for the colours of roofs and trees; close: 0.4 m a pixel under the approach) |
 | `cover.py` | water and land cover, tree heights from the survey | water, wood, town |
 | `buildings.py` | outlines, heights and roofs from the survey, roof colours from the photograph | `buildings.bin.gz` |
-| `lines.py`, `forest.py` | streets; tall points of the survey that are not houses, and beside the approach each tree with its crown (`forest.py gardens` for those alone) | `streets.json`, `trees.bin.gz`, `gardens.bin.gz` |
+| `lines.py`, `slopes.py`, `forest.py` | streets; the woods on the mountainsides, a tree for each 14 m, and the relief (`slopes.py trees`, `slopes.py relief` for one of them; `relief-75.webp` from `$ALPS_WORK` is `relief.webp`); beside the approach each tree with its crown | `streets.json`, `woods.bin.gz`, `relief.webp`, `gardens.bin.gz` |
 | `landmarks.py` | church towers found in the survey, the bridges, the ski jump's profile and its hill | `landmarks.json` |
 | `far.py` (after `heights.py`, `photos.py`) | the valley 18 to 45 km out: OpenStreetMap's houses, streets and woods; heights by kind and size | `far-buildings.bin.gz`, `far-trees.bin.gz`, `far.json` |
 | `compress.mjs <name> <quality> [width]` | the pictures | `.ktx2` for phones; `.webp` with sharp (quality 78, `-low`, `-preview`); `close-n 80 4096` with a `-low` of 1024 |

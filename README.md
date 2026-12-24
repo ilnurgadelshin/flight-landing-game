@@ -964,9 +964,9 @@ The visual assets are bundled locally and need no map service, account or API ke
   Two imagery-checked valley roads use public-domain Census centerlines, terrain-following
   pavement and roadside markers. Woodland crowns leave clearance around buildings and roads.
 - **The Alps** (`js/alps/`; chosen in the menu, see "Two places to fly"): the Inn valley at Innsbruck, over real land.
-  Heights from Tyrol's laser survey (50 m grid; 100 m down the valley where the long approach begins, 200 m beyond),
+  Heights from Tyrol's laser survey (50 m grid, 25 m on the lower slopes beside the approach; 100 m down the valley where the long approach begins, 200 m beyond),
   basemap.at's photograph from the air, 44,000 houses with OpenStreetMap's outlines, their heights and roof ridges from the
-  survey and their roof colours from the photograph, 46,000 trees where the survey found them (22,000 on a phone), the Inn,
+  survey and their roof colours from the photograph, 780,000 trees where the survey found them, the Inn,
   28,000 street lamps along the real streets. The data's tools are in `tools/alps/`. Nothing of it is loaded at Westhaven.
   Each house has a style (`houses.js`) from its kind in OpenStreetMap, its size and where it stands: alpine houses with wooden
   gables and wide eaves, blocks of the 1900s with shop fronts and hipped roofs, the coloured old town, flats, offices, works.
@@ -974,8 +974,15 @@ The visual assets are bundled locally and need no map service, account or API ke
   chimneys, dormers, balconies and bay windows (`trims.js`) appear as the eye comes near. The shadows of the city lie in one
   map drawn from above when the sun has moved (`shade.js`), so that a phone has them too.
   Under the approach the ground is photographed at 0.4 m a pixel, seven pictures in the layers of one texture (`close.js`), and
-  every garden's, avenue's and river bank's tree is its own, 42,000 of them, found in the survey with its height and the width
+  every garden's, avenue's and river bank's tree is its own, 38,000 of them, found in the survey with its height and the width
   of its crown; within 330 m of the eye (560 m on a computer) it has a leafy crown (`forest.js`). Cars drive on 55 city streets.
+  The mountainsides (`woods.js`, `wild.js`) have a tree for every 14 m of wood, 740,000, each where the survey found a crown.
+  Every square of them is one draw, its trees in the order of a lottery: with the distance fewer are drawn, each a little
+  wider, and the vertex shader lets a tree grow as the eye comes near, so that none appears at once. The ground between and
+  beyond them looks like the roof of a wood, not like the photograph's shade; meadows and rock have a grain of their own; and
+  the light falls on the shapes of the survey in 12 m steps (`relief.webp`), not on those of the coarser grid that is drawn.
+  Maps that only say what is where are read once for a pixel (anisotropy 1), the photographs four times on a phone: that saved
+  more than the woods cost.
   `landmarks.js` puts up what one knows the city by: 117 church towers up and down the valley, each where the survey found it
   and as high (the cathedral's two and its dome, Wilten, St. Nikolaus), the City Tower and the Golden Roof 340 m beside the
   approach, the triumphal arch, twelve bridges over the Inn, which carry their cars, and the ski jump of Bergisel after its

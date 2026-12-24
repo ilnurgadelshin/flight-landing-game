@@ -1,19 +1,6 @@
-# Trees where the laser found them: a tall point in each cell, thinner the farther it is from where we fly.
+# Trees where the laser found them, beside the approach; the woods on the slopes: slopes.py.
 from dem import *
 import gzip
-if 'gardens' not in sys.argv:
-    G,S=mosaic(1),mosaic(2); im=np.asarray(Image.open(D+'cover.png')); rng=np.random.default_rng(7); px=5.0; X,Z=np.meshgrid(np.arange(-8500,17500,px),np.arange(-5200,5200,px)); h=sample(S,X,Z)-sample(G,X,Z); h=np.nan_to_num(h)
-    ci=np.clip(((X-6000)/24000+.5)*4096,0,4095).astype(int); cj=np.clip((Z/24000+.5)*4096,0,4095).astype(int); town=im[cj,ci,2]>0; ph={n:(np.asarray(Image.open(f'{D}{n}.png').convert('RGB')),c) for n,c in (('airport',(0,0,8000)),('final',(6000,0,8000)),('approach',(6000,0,24000)))}
-    T=[]
-    for cell,near,far in ((3,0,2600),(5,2600,3600),(8,3600,5200)):          # cells of 15, 25 and 40 m; the gardens' own (below) are left to them
-        n0,n1=h.shape[0]//cell*cell,h.shape[1]//cell*cell; b=h[:n0,:n1].reshape(n0//cell,cell,n1//cell,cell).transpose(0,2,1,3).reshape(n0//cell,n1//cell,-1); k=b.argmax(2); H=b.max(2); j,i=np.meshgrid(np.arange(b.shape[0]),np.arange(b.shape[1]),indexing='ij'); zz=j*cell+k//cell; xx=i*cell+k%cell; x,z=X[0][xx],Z[:,0][zz]; d=np.abs(z); ok=(H>7)&(H<48)&(d>=near)&(d<far)&~((x>-2500)&(x<9600)&(d<1700))&~((x>-1850)&(x<1950)&(z>-420)&(z<760))&~((d<90)&(np.abs(x)<2600)); 
-        # not a house: a wood's point, or a tree among houses that the photograph shows green
-        a,c=ph['approach']; col=a[np.clip((z/24000+.5)*4096,0,4095).astype(int),np.clip(((x-6000)/24000+.5)*4096,0,4095).astype(int)].astype(int); green=(col[...,1]>col[...,0]+2)&(col[...,1]>col[...,2]-4); ok&=np.where(town[zz,xx],green&(H<22),True)
-        T+=[(x_,z_,h_,d_,c_) for x_,z_,h_,d_,c_ in zip(x[ok]+rng.uniform(-2,2,ok.sum()),z[ok]+rng.uniform(-2,2,ok.sum()),H[ok],d[ok],col[ok].sum(1))]
-    T=np.array(T); print('candidates',len(T)); 
-    # first what stands beside the approach and the airport: the order they are planted in, so that a phone takes the first of them
-    w=np.maximum(0,np.abs(T[:,1])-1700)/1500+np.maximum(0,T[:,0]-7000)/6000+np.maximum(0,-2500-T[:,0])/3500; T=T[np.argsort(w+rng.uniform(0,.9,len(T)))][:46000]; q=np.round(np.stack([T[:,0]*2,T[:,1]*2,T[:,2]*4,T[:,4]/3],1)).astype('<i2'); open(OUT+'trees.bin.gz','wb').write(gzip.compress(q.T.tobytes(),9)); print(len(q),'trees, heights',np.percentile(T[:,2],[5,50,95]).round(1),os.path.getsize(OUT+'trees.bin.gz'),'first 14000 within',np.abs(T[:14000,1]).mean().round())
-
 # ---- the gardens, avenues and river banks beside the approach, tree by tree: the survey at 2 m, without what stands on
 # or against a house, where the photograph is green -> gardens.bin.gz (x, z, height, width of the crown, light, green)
 import duckdb,shapely
@@ -26,7 +13,9 @@ for (g,) in duckdb.connect().execute(f"SELECT g FROM '{D}ov_buildings.parquet'")
     p=shapely.transform(shapely.from_wkb(bytes(g)),lambda a:np.stack(game(a[:,0],a[:,1]),1)); u=p.bounds
     if u[2]<x0 or u[0]>x1 or u[3]<z0 or u[1]>z1: continue
     for q in (p.geoms if p.geom_type=='MultiPolygon' else [p]): draw.polygon([((a-x0)/px,(c-z0)/px) for a,c in q.buffer(1.6).exterior.coords],fill=1)
-house=np.asarray(b)>0; h=np.where(house,0,h); s=gaussian_filter(h,.6); small=(maximum_filter(s,3)==s)&(h>2.4)&(h<8.5); big=(maximum_filter(s,5)==s)&(h>=8.5)&(h<42); ok=(small|big)&~((X>-1850)&(X<1950)&(Z>-420)&(Z<760))&~((np.abs(Z)<95)&(h>np.maximum(0,(np.abs(X)-1600)*.02)))       # (none into the way of the approach)
+house=np.asarray(b)>0; h=np.where(house,0,h); s=gaussian_filter(h,.6); small=(maximum_filter(s,3)==s)&(h>2.4)&(h<8.5); big=(maximum_filter(s,5)==s)&(h>=8.5)&(h<42); from slopes import forests,spot
+wood=spot(forests(),X,Z)&(np.abs(Z)>1000)       # (the woods beyond a kilometre are planted by slopes.py)
+ok=(small|big)&~wood&~((X>-1850)&(X<1950)&(Z>-420)&(Z<760))&~((np.abs(Z)<95)&(h>np.maximum(0,(np.abs(X)-1600)*.02)))       # (none into the way of the approach)
 j,i=np.nonzero(ok); x,z,t=X[j,i],Z[j,i],h[j,i]
 # how wide the crown is: the ring round the top where the height has fallen to half
 wide=np.full(len(t),2.0)

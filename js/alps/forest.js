@@ -1,5 +1,5 @@
 // The valley's trees. Beside the approach every garden's and avenue's own, found one by one in the laser survey with their
-// height and the width of their crown (tools/alps/forest.py: gardens.bin.gz); beyond, the woods' tallest (trees.bin.gz).
+// height and the width of their crown (tools/alps/forest.py: gardens.bin.gz); the mountainsides' woods: woods.js.
 // From far a tree is a solid little shape; near the eye a leafy crown grows round it, ragged at its rim.
 import * as THREE from 'three';
 import { alpsHeight, gunzip } from './heights.js';
@@ -7,8 +7,6 @@ import { makeRng } from '../physics/atmosphere.js';
 import { createWorkSlices } from '../world/work-slices.js';
 
 const CELL = 1000, ROUGH = 900, KIND = { SPRUCE: 0, CROWN: 1 };
-/** Here the gardens' trees are the whole of them: x from, to; z either side (m). */
-const GARDENS = { from: -2500, to: 9600, side: 1700 };
 
 /** A spruce one metre high and wide: skirts of drooping branches, one over the other, ragged round the rim. */
 function spruce(tiers, sides) {
@@ -64,12 +62,11 @@ function geometry(shape, place, tree) {
 }
 
 export async function addForest(world) {
-  const low = world.lowDetail || world.quality === 'low', phone = world.lowDetail, whole = !low || world.quality === 'high', work = createWorkSlices(), rng = makeRng(5521), [woods, gardens] = await Promise.all(['trees.bin.gz', 'gardens.bin.gz'].map(async (n) => { const b = await gunzip(n); return new Int16Array(b.buffer, b.byteOffset, b.length / 2); }));
-  const list = [], { shade } = world.alps, nG = gardens.length / 6, G = Math.min(nG, whole ? nG : 16000), nW = woods.length / 4, W = low ? (whole ? 22000 : 9000) : nW, byte = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  const low = world.lowDetail || world.quality === 'low', phone = world.lowDetail, whole = !low || world.quality === 'high', work = createWorkSlices(), rng = makeRng(5521), bytes = await gunzip('gardens.bin.gz'), gardens = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2);
+  const list = [], { shade } = world.alps, nG = gardens.length / 6, G = Math.min(nG, whole ? nG : 16000), byte = (v) => Math.max(0, Math.min(255, Math.round(v)));
   // [x, y, z, turn, kind, width, height, light, green]
   for (let i = 0; i < G; i++) { const x = gardens[i] / 2, z = gardens[nG + i] / 2, h = gardens[2 * nG + i] / 8, w = gardens[3 * nG + i] / 8, y = alpsHeight(x, z), conifer = (h > 9 && w < h * 0.42 && rng() < 0.75) || (y > 45 && h > 13 && rng() < 0.8), wide = conifer ? Math.max(h * 0.30, Math.min(h * 0.42, w)) : Math.max(h * 0.62, Math.min(h * 1.15, w * 1.12)); list.push([x, y, z, conifer ? KIND.SPRUCE : KIND.CROWN, wide, h, gardens[4 * nG + i] / 105, 0.3 + gardens[5 * nG + i] / 90]); shade.tree(x, z, wide * (conifer ? 0.7 : 1), h); }
-  for (let i = 0; i < W; i++) { const x = woods[i] / 2, z = woods[nW + i] / 2; if (x > GARDENS.from && x < GARDENS.to && Math.abs(z) < GARDENS.side) continue; const h = woods[2 * nW + i] / 4, y = alpsHeight(x, z), conifer = (h > 13 && (y > 45 || rng() < 0.35)) || y > 260; list.push([x, y, z, conifer ? KIND.SPRUCE : KIND.CROWN, conifer ? Math.max(h, 13) * (0.38 + rng() * 0.14) : h * (0.72 + rng() * 0.34), h, woods[3 * nW + i] * 3 / 210, 0.5]); }
-  const group = new THREE.Group(), near = new Map(), NEAR = 100, plain = [spruce(2, 6), crown(0, 0)], shapes = low ? plain : [spruce(3, 8), crown(1, 0)], far = [0, 1].map((k) => material(k, false, 1)), parts = []; let done = 0; group.name = 'Inn valley woods';
+  const group = new THREE.Group(), near = new Map(), NEAR = 100, plain = [spruce(2, 6), crown(0, 0)], shapes = low ? plain : [spruce(3, 8), crown(1, 0)], far = [0, 1].map((k) => material(k, false, 1)), parts = []; let done = 0; group.name = 'Trees of the valley';
   /** Plant these: a mesh for each kind and square kilometre; returns where they stand and what they are. `near`: the squares they are found by when the eye is close. */
   const plant = async (list, near, beyond = 0) => {
     const lots = new Map(); list.forEach((t, i) => { for (const [map, key] of [[lots, `${Math.floor(t[0] / CELL)}:${Math.floor(t[2] / CELL)}:${t[3]}`], [near, `${Math.floor(t[0] / NEAR)}:${Math.floor(t[2] / NEAR)}`]]) { if (!map) continue; if (!map.has(key)) map.set(key, []); map.get(key).push(i); } });
