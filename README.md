@@ -1000,8 +1000,9 @@ The visual assets are bundled locally and need no map service, account or API ke
   the kerbs of the small streets, drawn within 700 m, none in a wall. What the photograph has between them is calmed: it was
   blurred and as light as at noon. Where the houses under the approach lights were left out (they would stand in the lights'
   way) there is now grass instead of the photograph of their roofs.
-  What is less than some two pixels only blinks as the view moves: chimneys, dormers and balconies sink into their houses before
-  that and grow out of them again, and far off the light (not the colour) of a house's wall and roof draws together.
+  What is less than some two pixels only blinks as the view moves: chimneys and dormers sink into their houses before
+  that and grow out of them again (balconies last to some 1,000 m: they give the houses their colour), the edges of the trees'
+  pictures are smoothed like all others where a pixel has four samples (`cut` in `leaves.js`), and far off the light (not the colour) of a house's wall and roof draws together.
   Walls are painted as after some winters, each house by its own years: fresh white sends back so much sun that a whole hillside
   of it was a pale patch. The airfield's grass has lush and thin patches and the mower's swaths, seen from the last mile on.
   Under the approach the ground is photographed at 0.4 m a pixel, seven pictures in the layers of one texture (`close.js`), and
@@ -1011,6 +1012,8 @@ The visual assets are bundled locally and need no map service, account or API ke
   some 26 clumps of leaves, which grow over the picture before it goes: a tree never shrinks or falls apart on the way. All from one small picture that the game draws itself (`leaves.js`: leaves, a spruce's boughs, bare
   twigs for the winter, whole trees). Cars drive on 55 city streets.
   The mountainsides (`woods.js`, `wild.js`) have a tree for every 14 m of wood, 740,000, each where the survey found a crown.
+  Each is one of the pictures of whole trees (two triangles, turned to the eye); from some 15 pixels down such a picture is a
+  blur, so its outline is drawn instead, narrow for a spruce and round for a broad crown, with the light of the slope.
   Every square of them is one draw, its trees in the order of a lottery: with the distance fewer are drawn, each a little
   wider, and the vertex shader lets a tree grow as the eye comes near, so that none appears at once. The ground between and
   beyond them looks like the roof of a wood, not like the photograph's shade; meadows and rock have a grain of their own; and

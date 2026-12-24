@@ -106,7 +106,7 @@ const SKY_FRAG = /* glsl */`
 const GRADE_SHADER = {
   uniforms: { tDiffuse: { value: null }, uGrade: { value: null } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uGrade; varying vec2 vUv; ${GRADE_GLSL} void main() { vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(gradeWorld(c.rgb, uGrade), c.a); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uGrade; varying vec2 vUv; ${GRADE_GLSL} void main() { vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(gradeWorld(c.rgb, uGrade), 1.); }       // (opaque: smoothed edges of leaves leave less in the picture before it)`,
 };
 
 // Sun positions and air for each time of day. Colours are given as they should look on screen.

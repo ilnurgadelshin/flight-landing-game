@@ -18,14 +18,14 @@ function shape() {
   return { at: new Float32Array(at), lift: new Float32Array(lift), index };
 }
 
-function trimMaterial(night, city) {
+function trimMaterial(night, city, smooth) {
   const material = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9, envMapIntensity: 0.55 });
   material.onBeforeCompile = (sh, renderer) => { THREE.Material.prototype.onBeforeCompile.call(material, sh, renderer);     // (the haze: js/world/sky.js)
     sh.uniforms.uNightWindows = night; Object.assign(sh.uniforms, surface);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float lift; attribute vec4 place, size; attribute vec4 paint; varying vec3 vPart, vPaint; varying vec4 vSize;')
       .replace('#include <begin_vertex>', `vec3 span = size.xyz * .01; float peak = mod(size.w, 1000.) * .01; vPart = position; vSize = vec4(span, floor(size.w / 1000. + .001) + paint.a * .5); vPaint = pow(paint.rgb, vec3(2.2));
-        // (what is less than some two pixels high or wide would only blink: it sinks into its roof or wall, and grows out of it as the eye comes)
-        float broad = min(max(span.x, span.z), span.y + peak), grown = smoothstep(.0021, .0046, broad / distance(cameraPosition, (modelMatrix * vec4(place.xyz, 1.)).xyz));
+        // (what is less than some two pixels high or wide would only blink: it sinks into its roof or wall, and grows out of it as the eye comes; the balconies, that give a house its colour, last, and later still where edges are smoothed)
+        float broad = min(max(span.x, span.z), span.y + peak), balcony = 1. - step(.5, abs(floor(size.w / 1000. + .001) - ${TRIM.BALCONY}.)), grown = smoothstep(mix(.0021, ${smooth ? '.0007' : '.0012'}, balcony), mix(.0046, ${smooth ? '.0014' : '.0024'}, balcony), broad / distance(cameraPosition, (modelMatrix * vec4(place.xyz, 1.)).xyz));
         vec3 q = position * span; q.y += lift * peak; q *= grown; float c = cos(place.w), s = sin(place.w); vec3 transformed = place.xyz + vec3(c * q.x + s * q.z, q.y, c * q.z - s * q.x);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vPart, vPaint; varying vec4 vSize; uniform float uNightWindows; vec3 pane = vec3(0.); ${SURFACE_GLSL}`)
@@ -42,19 +42,19 @@ function trimMaterial(night, city) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += pane * uNightWindows;');
     lieSnow(sh, 0.45, 0.66); lightCity(sh, city);
   };
-  material.customProgramCacheKey = () => 'alps-trims'; return material;
+  material.customProgramCacheKey = () => `alps-trims-${smooth}`; return material;
 }
 
 /** Collects the parts as the houses are built, then makes the squares. */
 export class Trims {
-  constructor(low) { this.low = low; this.cells = new Map(); this.count = 0; }
+  constructor(low, smooth) { this.low = low; this.smooth = smooth; this.cells = new Map(); this.count = 0; }
   /** A box: the middle of its foot (m), its size (across, up, along), the turn of its own z from the world's, a colour, and the rise of its gable. */
   add(kind, x, y, z, w, h, d, turn, colour, seed = 0, peak = 0) {
     const key = `${Math.floor(x / CELL)}:${Math.floor(z / CELL)}`; if (!this.cells.has(key)) this.cells.set(key, []);
     this.cells.get(key).push([Math.max(w, d) * h + (kind === TRIM.BALCONY ? 6 : 0), x, y, z, turn, w, h, d, kind * 1000 + Math.min(999, Math.round(peak * 100)), colour, seed]); this.count++;
   }
   finish(night, city) {
-    const box = shape(), material = trimMaterial(night, city), group = new THREE.Group(), parts = []; group.name = 'Parts of houses';
+    const box = shape(), material = trimMaterial(night, city, this.smooth), group = new THREE.Group(), parts = []; group.name = 'Parts of houses';
     const at = new THREE.BufferAttribute(box.at, 3), lift = new THREE.BufferAttribute(box.lift, 1), index = new THREE.Uint16BufferAttribute(box.index, 1);
     for (const [key, list] of this.cells) {
       list.sort((a, b) => b[0] - a[0]); const n = list.length, place = new Float32Array(n * 4), size = new Uint16Array(n * 4), paint = new Uint8Array(n * 4), [cx, cz] = key.split(':').map((q) => (+q + 0.5) * CELL), low = Math.min(...list.map((l) => l[2])), high = Math.max(...list.map((l) => l[2] + l[6]));

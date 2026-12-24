@@ -125,7 +125,7 @@ function parts(trims, { ring, L, n, top, rise, ridge, hip, deep, low, style, h, 
 }
 
 export async function addCity(world) {
-  const work = createWorkSlices(), low = world.lowDetail || world.quality === 'low', night = { value: 0 }, material = houseMaterial(night, world.groundUniforms), group = new THREE.Group(), trims = new Trims(low), { shade } = world.alps; group.name = 'Innsbruck';
+  const work = createWorkSlices(), low = world.lowDetail || world.quality === 'low', night = { value: 0 }, material = houseMaterial(night, world.groundUniforms), group = new THREE.Group(), trims = new Trims(low, world.quality === 'high'), { shade } = world.alps; group.name = 'Innsbruck';
   const footprints = [], squares = [];
   /** Put up these houses, a mesh for each square of two kilometres; returns how many. */
   const settle = async (d, name, footprints) => {

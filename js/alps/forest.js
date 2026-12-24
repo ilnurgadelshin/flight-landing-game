@@ -6,7 +6,7 @@ import { alpsHeight, gunzip } from './heights.js';
 import { makeRng } from '../physics/atmosphere.js';
 import { snow } from './season.js';
 import { CITY_GLSL } from './shade.js';
-import { broadClumps, CLUMP, leafTexture, spruceClumps, wholeTree } from './leaves.js';
+import { broadClumps, CLUMP, cut, leafTexture, spruceClumps, wholeTree } from './leaves.js';
 import { createWorkSlices } from '../world/work-slices.js';
 
 const CELL = 1000, KIND = { SPRUCE: 0, CROWN: 1 };
@@ -61,8 +61,8 @@ function coreMaterial(kind, reach, city) {
 }
 
 /** The clumps of leaves about the cores: squares that face the eye, each with its part of one picture. */
-function leafMaterial(kind, reach, city, picture) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.7, side: THREE.DoubleSide });
+function leafMaterial(kind, reach, city, picture, smooth) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.7, side: THREE.DoubleSide, alphaToCoverage: smooth });
   m.onBeforeCompile = (sh, renderer) => { THREE.Material.prototype.onBeforeCompile.call(m, sh, renderer);
     Object.assign(sh.uniforms, { uShade: city.uShade, uShades: city.uShades, uLay: city.uLay, uLayOn: city.uLayOn, uSnow: snow, uLeaves: { value: picture }, uReach: { value: reach }, uSpruce: { value: kind === KIND.SPRUCE ? 1 : 0 } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
@@ -77,16 +77,16 @@ function leafMaterial(kind, reach, city, picture) {
       vTint *= mix(.42, 1., cityLight((modelMatrix * vec4(place.x, place.y + span.y * (.35 + .5 * unit.y), place.z, 1.)).xyz, vec3(0., 1., 0.)).x);
       float tile = uSnow > .5 && uSpruce < .5 ? ${CLUMP.TWIGS}. + mod(look.x, 2.) : look.x; vTile = (vec2(mod(tile, 4.), floor(tile / 4.)) + vec2(.5 + (chance < .5 ? .49 : -.49) * position.x, .5 - .49 * position.y)) / 4.;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n varying vec3 vTint; varying vec2 vTile; uniform sampler2D uLeaves;')
-      .replace('#include <color_fragment>', 'vec4 leaf = texture2D(uLeaves, vTile); if (leaf.a < .42) discard; diffuseColor.rgb = vTint * (.10 + 2.15 * leaf.r);')
+      .replace('#include <color_fragment>', `vec4 leaf = texture2D(uLeaves, vTile); ${cut('leaf.a - .42', smooth)} diffuseColor.rgb = vTint * (.10 + 2.15 * leaf.r);`)
       // (both sides of a leaf are lit as the clump is; and the light goes through)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= 1.45;');
   };
-  m.customProgramCacheKey = () => `alps-leaves-${kind}`; return m;
+  m.customProgramCacheKey = () => `alps-leaves-${kind}-${smooth}`; return m;
 }
 
 /** Farther off: one picture of the whole tree, standing up and turned to the eye, lit as if it were round. Within `reach` the core and its clumps grow over it (`leafy`: while those are drawn), and only when they hide it does it go. */
-function wholeMaterial(kind, reach, city, picture, leafy) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.7, side: THREE.DoubleSide });
+function wholeMaterial(kind, reach, city, picture, leafy, smooth) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.7, side: THREE.DoubleSide, alphaToCoverage: smooth });
   m.onBeforeCompile = (sh, renderer) => { THREE.Material.prototype.onBeforeCompile.call(m, sh, renderer);
     Object.assign(sh.uniforms, { uShade: city.uShade, uShades: city.uShades, uLay: city.uLay, uLayOn: city.uLayOn, uSnow: snow, uLeaves: { value: picture }, uReach: { value: reach }, uLeafy: leafy, uSpruce: { value: kind === KIND.SPRUCE ? 1 : 0 } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
@@ -100,10 +100,10 @@ function wholeMaterial(kind, reach, city, picture, leafy) {
       float pick = floor(fract(place.w * 2.13) * 3.99), tile = uSpruce > .5 ? ${CLUMP.SPRUCE}. + mod(pick, 2.) : uSnow > .5 ? ${CLUMP.BARE}. + mod(pick, 2.) : ${CLUMP.TREE}. + pick; vTile = (vec2(mod(tile, 4.), floor(tile / 4.)) + vec2(.5 + (fract(place.w * 7.7) < .5 ? .49 : -.49) * position.x, .5 - .49 * position.y)) / 4.;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n varying vec3 vTint; varying vec2 vTile, vRound; uniform sampler2D uLeaves;')
       // (small, a crown's picture is thin all over: what is left of it is drawn)
-      .replace('#include <color_fragment>', 'float small = smoothstep(2., 9., length(dFdx(vTile)) * 512.); vec4 leaf = texture2D(uLeaves, vTile, .7 * small - .7); if (leaf.a < mix(.42, .24, small)) discard; diffuseColor.rgb = vTint * max(.12, 3.1 * leaf.r - .24);')
+      .replace('#include <color_fragment>', `float small = smoothstep(2., 9., length(dFdx(vTile)) * 512.); vec4 leaf = texture2D(uLeaves, vTile, .7 * small - .7); ${cut('leaf.a - mix(.42, .24, small)', smooth)} diffuseColor.rgb = vTint * max(.12, 3.1 * leaf.r - .24);`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vec3(vRound.x * .85, vRound.y * .60 + .56, .72 * sqrt(max(.08, 1. - .8 * dot(vRound, vRound)))) );').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= 1.45;');
   };
-  m.customProgramCacheKey = () => `alps-whole-${kind}`; return m;
+  m.customProgramCacheKey = () => `alps-whole-${kind}-${smooth}`; return m;
 }
 
 /** A shape's geometry for many trees: where each stands and its turn; its width, height, light and green (bytes). */
@@ -113,11 +113,11 @@ function geometry(shape, place, tree) {
 }
 
 export async function addForest(world) {
-  const low = world.lowDetail || world.quality === 'low', phone = world.lowDetail, whole = !low || world.quality === 'high', work = createWorkSlices(), rng = makeRng(5521), bytes = await gunzip('gardens.bin.gz'), gardens = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2);
+  const low = world.lowDetail || world.quality === 'low', phone = world.lowDetail, smooth = world.quality === 'high', whole = !low || world.quality === 'high', work = createWorkSlices(), rng = makeRng(5521), bytes = await gunzip('gardens.bin.gz'), gardens = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2);
   const list = [], { shade } = world.alps, nG = gardens.length / 6, G = Math.min(nG, whole ? nG : 16000), byte = (v) => Math.max(0, Math.min(255, Math.round(v)));
   // [x, y, z, turn, kind, width, height, light, green]
   for (let i = 0; i < G; i++) { const x = gardens[i] / 2, z = gardens[nG + i] / 2, h = gardens[2 * nG + i] / 8, w = gardens[3 * nG + i] / 8, y = alpsHeight(x, z), conifer = (h > 9 && w < h * 0.42 && rng() < 0.75) || (y > 45 && h > 13 && rng() < 0.8), wide = conifer ? Math.max(h * 0.30, Math.min(h * 0.42, w)) : Math.max(h * 0.62, Math.min(h * 1.15, w * 1.12)); list.push([x, y, z, conifer ? KIND.SPRUCE : KIND.CROWN, wide, h, gardens[4 * nG + i] / 105, 0.3 + gardens[5 * nG + i] / 90]); shade.tree(x, z, wide * (conifer ? 0.7 : 1), h); }
-  const group = new THREE.Group(), near = new Map(), NEAR = 100, picture = leafTexture(), leafyNow = { value: 0 }, reach = phone ? 400 : 560, far = [0, 1].map((k) => wholeMaterial(k, reach, world.groundUniforms, picture, leafyNow)), beyondFar = [0, 1].map((k) => wholeMaterial(k, 0, world.groundUniforms, picture, leafyNow)), square = wholeTree(), parts = []; let done = 0; group.name = 'Trees of the valley';
+  const group = new THREE.Group(), near = new Map(), NEAR = 100, picture = leafTexture(), leafyNow = { value: 0 }, reach = phone ? 400 : 560, far = [0, 1].map((k) => wholeMaterial(k, reach, world.groundUniforms, picture, leafyNow, smooth)), beyondFar = [0, 1].map((k) => wholeMaterial(k, 0, world.groundUniforms, picture, leafyNow, smooth)), square = wholeTree(), parts = []; let done = 0; group.name = 'Trees of the valley';
   /** Plant these: a mesh for each kind and square kilometre; returns where they stand and what they are. `near`: the squares they are found by when the eye is close. */
   const plant = async (list, near, beyond = 0) => {
     const cell = beyond ? 2 * CELL : CELL;
@@ -134,7 +134,7 @@ export async function addForest(world) {
   };
   const { place, tree } = await plant(list, near);
   // the trees about the eye, leafy: chosen anew as it moves; on a computer the nearest of them in the finest shape
-  const most = phone ? 1500 : 4500, closest = low ? 0 : 260, cores = [0, 1].map((kind) => coreMaterial(kind, reach, world.groundUniforms)), leafy = [0, 1].map((kind) => leafMaterial(kind, reach, world.groundUniforms, picture)), fine = [[stemmed(spruce(3, 7), 0.035, 0.3), spruceClumps(8)], [stemmed(crown(0, 3), 0.03, 0.4), broadClumps(26)], ...(low ? [] : [[stemmed(spruce(5, 9), 0.035, 0.3), spruceClumps(12)], [stemmed(crown(1, 4), 0.03, 0.4), broadClumps(48)]])].map(([shape, clumps], k) => {
+  const most = phone ? 1500 : 4500, closest = low ? 0 : 260, cores = [0, 1].map((kind) => coreMaterial(kind, reach, world.groundUniforms)), leafy = [0, 1].map((kind) => leafMaterial(kind, reach, world.groundUniforms, picture, smooth)), fine = [[stemmed(spruce(3, 7), 0.035, 0.3), spruceClumps(8)], [stemmed(crown(0, 3), 0.03, 0.4), broadClumps(26)], ...(low ? [] : [[stemmed(spruce(5, 9), 0.035, 0.3), spruceClumps(12)], [stemmed(crown(1, 4), 0.03, 0.4), broadClumps(48)]])].map(([shape, clumps], k) => {
     const kind = k % 2;
     const p = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage), t = new THREE.InstancedBufferAttribute(new Uint8Array(most * 4), 4, true).setUsage(THREE.DynamicDrawUsage), g = geometry(shape, p, t); g.instanceCount = 0;
     clumps.setAttribute('place', p); clumps.setAttribute('tree', t); clumps.instanceCount = 0;
