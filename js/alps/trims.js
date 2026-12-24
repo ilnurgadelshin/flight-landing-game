@@ -24,7 +24,9 @@ function trimMaterial(night, city) {
     sh.uniforms.uNightWindows = night; Object.assign(sh.uniforms, surface);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float lift; attribute vec4 place, size; attribute vec4 paint; varying vec3 vPart, vPaint; varying vec4 vSize;')
       .replace('#include <begin_vertex>', `vec3 span = size.xyz * .01; float peak = mod(size.w, 1000.) * .01; vPart = position; vSize = vec4(span, floor(size.w / 1000. + .001) + paint.a * .5); vPaint = pow(paint.rgb, vec3(2.2));
-        vec3 q = position * span; q.y += lift * peak; float c = cos(place.w), s = sin(place.w); vec3 transformed = place.xyz + vec3(c * q.x + s * q.z, q.y, c * q.z - s * q.x);`);
+        // (what is less than some two pixels high or wide would only blink: it sinks into its roof or wall, and grows out of it as the eye comes)
+        float broad = min(max(span.x, span.z), span.y + peak), grown = smoothstep(.0021, .0046, broad / distance(cameraPosition, (modelMatrix * vec4(place.xyz, 1.)).xyz));
+        vec3 q = position * span; q.y += lift * peak; q *= grown; float c = cos(place.w), s = sin(place.w); vec3 transformed = place.xyz + vec3(c * q.x + s * q.z, q.y, c * q.z - s * q.x);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vPart, vPaint; varying vec4 vSize; uniform float uNightWindows; vec3 pane = vec3(0.); ${SURFACE_GLSL}`)
       .replace('#include <color_fragment>', `diffuseColor.rgb = vPaint; float kind = floor(vSize.w + .01), seed = floor(fract(vSize.w + .01) * 510.) / 255.;

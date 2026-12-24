@@ -139,7 +139,9 @@ export function houseMaterial(night, city) {
       .replace('#include <color_fragment>', `diffuseColor.rgb *= pow(vColor.rgb, vec3(2.2));       // (the colours are the photograph's, as light)
         if (vSort.x < .5) {${WALL}
         } else {${ROOF}
-        }`)
+        }
+        // far off a house is a few pixels, white wall beside dark roof: their light, not their colour, draws together, as it does in the eye
+        { float l = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722)); diffuseColor.rgb *= mix(1., clamp(.19 / max(l, .01), .45, 2.2), .55 * smoothstep(800., 3000., length(vViewPosition))); }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .22, shine);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += pane * uNightWindows;')
       // (what the sun does not reach has the sky's blue alone, and other houses' warm light with it in a town)
