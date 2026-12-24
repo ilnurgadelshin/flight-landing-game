@@ -63,7 +63,8 @@ p=box_(900000); p=p[shapely.contains_xy(near,p[:,0],p[:,1])]; a,b=H.query(shapel
 p=box_(200000); some.append((*seen(p[shapely.contains_xy(W,p[:,0],p[:,1])],300,-4),0))
 xy=[];col=[];h=[]; share={1:14000,2:4500,3:11000,0:4500}
 for p,q,k in some:
-    ok=~shapely.contains_xy(R,p[:,0],p[:,1]); p,q=p[ok],q[ok]; d=shapely.distance(shapely.points(p),path); o=np.argsort(d+rng.uniform(0,1500,len(p)))[:share[k]]; print({0:'in the woods',1:'edges',2:'banks',3:'gardens'}[k],len(p),'->',len(o)); xy.append(p[o]); col.append(q[o]); h.append(rng.uniform(*{0:(18,30),1:(14,27),2:(9,20),3:(7,16)}[k],len(o)))
+    ok=~shapely.contains_xy(R,p[:,0],p[:,1])&(p[:,0]>17900); p,q=p[ok],q[ok];          # (west of there the near valley has its own: forest.py)
+    d=shapely.distance(shapely.points(p),path); o=np.argsort(d+rng.uniform(0,1500,len(p)))[:share[k]]; print({0:'in the woods',1:'edges',2:'banks',3:'gardens'}[k],len(p),'->',len(o)); xy.append(p[o]); col.append(q[o]); h.append(rng.uniform(*{0:(18,30),1:(14,27),2:(9,20),3:(7,16)}[k],len(o)))
 xy,col,h=np.concatenate(xy),np.concatenate(col),np.concatenate(h); k=np.argsort(shapely.distance(shapely.points(xy),path)+rng.uniform(0,3000,len(xy))); xy,col,h=xy[k],col[k],h[k]
 open(OUT+'far-trees.bin.gz','wb').write(gzip.compress(np.round(np.stack([xy[:,0]/2,xy[:,1]/2,h*4,col.sum(1)/3],1)).astype('<i2').T.tobytes(),9)); print(len(xy),'trees',os.path.getsize(OUT+'far-trees.bin.gz'))
 # the roads: their lamps, and cars on the longest
