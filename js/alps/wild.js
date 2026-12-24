@@ -34,7 +34,11 @@ export async function reliefTexture() {
 export const WILD_GLSL = `
       vec2 mapUV = vec2(vGroundXZ.x - 6000., vGroundXZ.y) / 24000. + .5; float mapped = uReliefOn * (1. - smoothstep(.47, .5, max(abs(mapUV.x - .5), abs(mapUV.y - .5)))) * (1. - airfield) * smoothstep(.9995, .996, lie.y);       // (level ground has no relief)
       if (mapped > .001) { vec2 v = textureGrad(uRelief, mapUV, groundDx / 24000., groundDy / 24000.).rg * 2.0079 - 1.0079; v = sign(v) * pow(abs(v), vec2(1.42857)) * 3.; lie = normalize(mix(lie, normalize(vec3(-v.x, 1., -v.y)), mapped)); }
-      float light_ = dot(land, vec3(.2126, .7152, .0722)), leafy = max(smoothstep(.42, .66, cover.g), uReady * smoothstep(.050, .026, light_) * smoothstep(1350., 1150., vGroundY) * (1. - smoothstep(.05, .3, cover.b)));   // (as dark as that is only a wood)
+      float light_ = dot(land, vec3(.2126, .7152, .0722)), leafy = max(smoothstep(.42, .66, cover.g), uReady * smoothstep(.050, .026, light_) * smoothstep(1350., 1150., vGroundY) * (1. - smoothstep(.05, .3, cover.b)));
+      // (down the valley, where no map says so: what is dark and greener than the meadows)
+      if (max(abs(mapUV.x - .5), abs(mapUV.y - .5)) > .5) leafy = max(leafy, uReady * smoothstep(.100, .060, light_) * smoothstep(.06, .20, (land.g - land.r) / max(light_, .01)) * smoothstep(1450., 1200., vGroundY));   // (as dark as that is only a wood)
+      // asphalt and paving are grey in the sun, not white
+      { float most = max(land.r, max(land.g, land.b)), dull = 1. - smoothstep(.10, .26, (most - min(land.r, min(land.g, land.b))) / max(most, .01)); land *= 1. - .40 * dull * smoothstep(.07, .24, light_) * max(near_, smoothstep(.04, .35, cover.b)) * uReady; }
       wood = leafy * (1. - cover.r) * (1. - airfield) * (1. - near_); float bare = (1. - wood) * (1. - cover.r) * (1. - smoothstep(.0, .5, cover.b)) * (1. - airfield) * (1. - near_) * uReady;
       if (max(wood, bare) > .02) {
         const mat2 askew = mat2(.819, -.574, .574, .819);

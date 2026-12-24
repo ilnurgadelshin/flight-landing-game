@@ -36,6 +36,7 @@ export const SKY_GLSL = /* glsl */`
   uniform float skyOvercast;
   uniform vec3 skyOvercastColor;
   uniform vec3 skyFlash;
+  uniform vec2 worldGrade;     // the finished picture's contrast and colour (gradeWorld)
   float skyRPhase(float c) { return 0.05968310365946075 * (1.0 + c * c); }
   float skyHG(float c, float g) { float g2 = g * g; return 0.07957747154594767 * (1.0 - g2) / pow(max(1.0 - 2.0 * g * c + g2, 1e-4), 1.5); }
   // light scattered towards the eye along a ray leaving in direction dir (unit), from below the
@@ -97,6 +98,17 @@ const FOG_APPLY = /* glsl */`
 ${ALPS ? '  if (mist.x > 0.) gl_FragColor.rgb = mistOver(gl_FragColor.rgb, normalize(vFogDir), length(vFogDir), mistBanks(cloudEye.xz + vFogDir.xz));\n' : ''}#endif
 `;
 
+// The last step, on the finished picture (display space): an S-curve about mid-grey and more colour. With a frame of its
+// own (the high tier) the world has it as a pass (js/world/scene.js); drawn straight to the screen, as on a phone, every
+// material of the world does it itself: those with the haze, and the sky and its clouds (WORLD_GRADE). The flight deck has
+// no haze and keeps its exact colours.
+export const GRADE_GLSL = 'vec3 gradeWorld(vec3 c, vec2 g) { vec3 s = mix(c, c * c * (3.0 - 2.0 * c), g.x); return clamp(mix(vec3(dot(s, vec3(0.2126, 0.7152, 0.0722))), s, g.y), 0.0, 1.0); }';
+const GRADE_APPLY = `
+#if defined( TONE_MAPPING ) && ( defined( USE_FOG ) || defined( WORLD_GRADE ) )
+  { vec3 s = clamp(gl_FragColor.rgb, 0.0, 1.0); s = mix(s, s * s * (3.0 - 2.0 * s), worldGrade.x); gl_FragColor.rgb = clamp(mix(vec3(dot(s, vec3(0.2126, 0.7152, 0.0722))), s, worldGrade.y), 0.0, 1.0); }
+#endif
+`;
+
 let installed = null;
 /**
  * Re-plumb three.js' fog for the atmosphere (once per page): linear, before tone mapping, coloured
@@ -111,6 +123,7 @@ export function installHaze(atmo) {
   C.fog_pars_fragment = '#ifdef USE_FOG\n  uniform vec3 fogColor;\n  varying float vFogDepth;\n  varying vec3 vFogDir;\n  #ifdef FOG_EXP2\n    uniform float fogDensity;\n  #else\n    uniform float fogNear;\n    uniform float fogFar;\n  #endif\n' + SKY_GLSL + '\n#endif\n';
   C.fog_fragment = '';
   C.tonemapping_fragment = FOG_APPLY + C.tonemapping_fragment;
+  C.colorspace_fragment += GRADE_APPLY;
   const shared = atmo.uniforms;
   THREE.Material.prototype.onBeforeCompile = function (shader) {
     if (shader.uniforms) for (const k in shared) shader.uniforms[k] = shared[k];
@@ -165,6 +178,7 @@ export class Atmosphere {
       skyOvercast: { value: 0 },
       skyOvercastColor: { value: new THREE.Color(0.5, 0.5, 0.5) },
       skyFlash: { value: new THREE.Color(0, 0, 0) },
+      worldGrade: { value: new THREE.Vector2(0.2, 1.16) },
     };
     this.set({});
   }

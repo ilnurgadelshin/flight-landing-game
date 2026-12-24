@@ -119,7 +119,7 @@ export class Cumulus {
   constructor(scene, atmosphere) {
     this.group = new THREE.Group(); scene.add(this.group);
     this.material = new THREE.ShaderMaterial({
-      vertexShader, fragmentShader, side: THREE.BackSide, transparent: true, depthWrite: false,
+      vertexShader, fragmentShader, defines: { WORLD_GRADE: 1 }, side: THREE.BackSide, transparent: true, depthWrite: false,
       uniforms: { ...atmosphere.uniforms, uEye: { value: new THREE.Vector3() }, uScale: { value: new THREE.Vector3() },
         uRotation: {value:new THREE.Matrix3()},
         uSun: { value: new THREE.Vector3() }, uLit: { value: new THREE.Color() }, uShade: { value: new THREE.Color() }, uSeed: { value: 0 }, uFog: { value: 0 },uThin:{value:1},uDensity:{value:null},uSpace:{value:null},uVariant:{value:0} },

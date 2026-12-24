@@ -109,10 +109,11 @@ export function buildOvercast(world){
   // Put the proxy inside the opaque core, so close foreground terrain is not covered
   // by an image of cloud farther down the ray. Nearer cloud uses shared ray extinction.
   const material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,transparent:true,depthWrite:true,fog:false});
+  material.defines={WORLD_GRADE:1};       // (the finished picture's colour step, as the sky and the land have it: sky.js)
   material.onBeforeCompile=shader=>{
    THREE.Material.prototype.onBeforeCompile.call(material,shader);
    shader.uniforms.deckImage={value:target.texture};shader.uniforms.deckScreen=screen;
-   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D deckImage;uniform vec2 deckScreen;')
+   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D deckImage;uniform vec2 deckScreen,worldGrade;')
     .replace('#include <map_fragment>',`vec4 deck=texture2D(deckImage,gl_FragCoord.xy/deckScreen);
      if(deck.a<.001)discard;
      // Normalize the filtered horizon edge so transparent clear pixels cannot darken it.

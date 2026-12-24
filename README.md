@@ -1008,6 +1008,12 @@ The visual assets are bundled locally and need no map service, account or API ke
   river has its water's colour in the photograph itself. From 3 km on a street lamp is as much weaker as its light spreads,
   and of the cars only those within 1,800 m are drawn. Every material of the valley must call the haze's own set-up
   (`THREE.Material.prototype.onBeforeCompile`), or it fades to black instead of into the haze; `test/alps.mjs` checks it.
+- **Colours** (`js/world/sky.js`, `TOD` in `js/world/scene.js`): the last step on the finished picture is an S-curve and more
+  colour (`worldGrade`, by the time of day). With the better graphics it is a pass; drawn straight to the screen, as on most
+  phones, every material of the world does it itself, so both show the same picture. The flight deck keeps its exact
+  colours. In clear air the haze reaches farther out than the reported visibility, and by day a fifth of the sky's light is
+  held back, or it would fill every shadow; under a cloud deck it is the only light, and all of it is there.
+  `test/colours.mjs` measures the picture through the window: how dark, how light, how colourful.
 - **The opening** (`js/opening.js`): behind the menu, and while a flight's scenery loads, the camera flies round the
   airport in the light chosen in the menu (24 frames a second on a phone for the first minute, then 15; a still picture
   for someone who asks the system for less motion). It leaves the world as it found it.
