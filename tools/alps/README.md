@@ -13,6 +13,7 @@ Python 3 with `numpy pillow pyproj tifffile duckdb shapely scipy`, Node with `sh
 | `buildings.py` | outlines, heights and roofs from the survey, roof colours from the photograph | `buildings.bin.gz` |
 | `lines.py`, `forest.py` | streets; tall points of the survey that are not houses, and beside the approach each tree with its crown (`forest.py gardens` for those alone) | `streets.json`, `trees.bin.gz`, `gardens.bin.gz` |
 | `landmarks.py` | church towers found in the survey, the bridges, the ski jump's profile and its hill | `landmarks.json` |
+| `far.py` (after `heights.py`, `photos.py`) | the valley 18 to 45 km out: OpenStreetMap's houses, streets and woods; heights by kind and size | `far-buildings.bin.gz`, `far-trees.bin.gz`, `far.json` |
 | `compress.mjs <name> <quality> [width]` | the pictures | `.ktx2` for phones; `.webp` with sharp (quality 78, `-low`, `-preview`); `close-n 80 4096` with a `-low` of 1024 |
 
 `geo.py` holds the frame: the runway's middle is 440 m east of Innsbruck's, so that a runway of 3,000 m clears the river,

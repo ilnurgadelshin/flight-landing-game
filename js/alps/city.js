@@ -10,8 +10,8 @@ import { TRIM, Trims } from './trims.js';
 
 const TILE = 1000;
 /** The file's tables: tiles [tx, tz, houses], and for each house x, z, ground, eaves (m), roof (m, 0: flat), corners, kind and colour. */
-export async function readBuildings() {
-  const b = await gunzip('buildings.bin.gz'), v = new DataView(b.buffer, b.byteOffset); if (String.fromCharCode(...b.subarray(0, 4)) !== 'ALP2') throw new Error('Not a buildings file');
+export async function readBuildings(file = 'buildings.bin.gz') {
+  const b = await gunzip(file), v = new DataView(b.buffer, b.byteOffset); if (String.fromCharCode(...b.subarray(0, 4)) !== 'ALP2') throw new Error('Not a buildings file');
   const tiles = v.getUint32(4, true), n = v.getUint32(8, true), corners = v.getUint32(12, true); let at = 16;
   const take = (Type, count) => { const bytes = count * Type.BYTES_PER_ELEMENT, a = new Type(b.slice(at, at + bytes).buffer); at += bytes; return a; };
   const tab = take(Int32Array, tiles * 3), x = take(Uint16Array, n), z = take(Uint16Array, n), ground = take(Int16Array, n), eaves = take(Uint16Array, n), roof = take(Uint8Array, n), sides = take(Uint8Array, n), kind = take(Uint8Array, n), r = take(Uint8Array, n), g = take(Uint8Array, n), bl = take(Uint8Array, n), dx = take(Int16Array, corners), dz = take(Int16Array, corners);
@@ -125,22 +125,27 @@ function parts(trims, { ring, L, n, top, rise, ridge, hip, deep, low, style, h, 
 }
 
 export async function addCity(world) {
-  const d = await readBuildings(), work = createWorkSlices(), low = world.lowDetail || world.quality === 'low', night = { value: 0 }, material = houseMaterial(night), group = new THREE.Group(), trims = new Trims(low), { shade } = world.alps; group.name = 'Innsbruck';
-  const lots = new Map(); for (let i = 0; i < d.n; i++) { const k = `${Math.floor(d.x[i] / 2000)}:${Math.floor(d.z[i] / 2000)}`; if (!lots.has(k)) lots.set(k, []); lots.get(k).push(i); }
-  const footprints = [], squares = []; let drawn = 0;
-  for (const [key, list] of lots) {
-    const size = (i) => Math.sqrt(area2(d, d.first[i], d.sides[i])) * (d.eaves[i] + d.roof[i]) / 10, sizes = new Map(list.map((i) => [i, size(i)]));
-    // (a phone leaves out the sheds: the photograph shows them)
-    const keep = (low ? list.filter((i) => sizes.get(i) > 52) : list).sort((a, b) => sizes.get(b) - sizes.get(a)); if (!keep.length) continue;
-    let vertices = 0; for (const i of keep) vertices += d.sides[i] * 9 + 14;
-    const [tx, tz] = key.split(':').map(Number), ox = tx * 2000 + 1000, oz = tz * 2000 + 1000, oy = Math.round(alpsHeight(ox, oz)), lot = new Lot(vertices, ox, oy, oz), ends = [];
-    for (const i of keep) { footprints.push(build(lot, d, i, trims, shade)); ends.push(lot.index.length); drawn++; if ((drawn & 63) === 0) { const pause = work.checkpoint(); if (pause) await pause; } }
-    const mesh = new THREE.Mesh(lot.geometry(), material); mesh.position.set(ox, oy, oz); mesh.scale.setScalar(UNIT); mesh.name = `Houses ${key}`; mesh.castShadow = mesh.receiveShadow = !low; group.add(mesh); squares.push({ mesh, ends, sizes: keep.map((i) => sizes.get(i)), x: ox, z: oz });
-  }
+  const work = createWorkSlices(), low = world.lowDetail || world.quality === 'low', night = { value: 0 }, material = houseMaterial(night), group = new THREE.Group(), trims = new Trims(low), { shade } = world.alps; group.name = 'Innsbruck';
+  const footprints = [], squares = [];
+  /** Put up these houses, a mesh for each square of two kilometres; returns how many. */
+  const settle = async (d, name, footprints) => {
+    const lots = new Map(); let drawn = 0; for (let i = 0; i < d.n; i++) { const k = `${Math.floor(d.x[i] / 2000)}:${Math.floor(d.z[i] / 2000)}`; if (!lots.has(k)) lots.set(k, []); lots.get(k).push(i); }
+    for (const [key, list] of lots) {
+      const size = (i) => Math.sqrt(area2(d, d.first[i], d.sides[i])) * (d.eaves[i] + d.roof[i]) / 10, sizes = new Map(list.map((i) => [i, size(i)]));
+      // (a phone leaves out the sheds: the photograph shows them)
+      const keep = (low ? list.filter((i) => sizes.get(i) > 52) : list).sort((a, b) => sizes.get(b) - sizes.get(a)); if (!keep.length) continue;
+      let vertices = 0; for (const i of keep) vertices += d.sides[i] * 9 + 14;
+      const [tx, tz] = key.split(':').map(Number), ox = tx * 2000 + 1000, oz = tz * 2000 + 1000, oy = Math.round(alpsHeight(ox, oz)), lot = new Lot(vertices, ox, oy, oz), ends = [];
+      for (const i of keep) { const foot = build(lot, d, i, trims, shade); footprints?.push(foot); ends.push(lot.index.length); drawn++; if ((drawn & 63) === 0) { const pause = work.checkpoint(); if (pause) await pause; } }
+      const mesh = new THREE.Mesh(lot.geometry(), material); mesh.position.set(ox, oy, oz); mesh.scale.setScalar(UNIT); mesh.name = `${name} ${key}`; mesh.castShadow = mesh.receiveShadow = !low; group.add(mesh); squares.push({ mesh, ends, sizes: keep.map((i) => sizes.get(i)), x: ox, z: oz });
+    }
+    return drawn;
+  };
+  const drawn = await settle(await readBuildings(), 'Houses', footprints);
   trims.finish(night); group.add(trims.group); world.scene.add(group);
   // Houses of a pixel or two are the photograph's: each square draws its largest, as many as are seen from there.
   const update = (eye) => { for (const p of squares) { const away = Math.max(0, Math.hypot(p.x - eye.x, p.z - eye.z, eye.y * 0.7) - 1300), least = (away * (low ? 0.0029 : 0.0013)) ** 2; let a = 0, b = p.sizes.length; if (least > p.sizes[b - 1]) while (a < b) { const m = (a + b) >> 1; if (p.sizes[m] >= least) a = m + 1; else b = m; } else a = b; p.mesh.geometry.setDrawRange(0, a ? p.ends[a - 1] : 0); p.mesh.visible = a > 0; } trims.update(eye); };
-  world.alps.city = { group, parts: squares, trims, count: drawn, update, night };
+  world.alps.city = { group, parts: squares, trims, count: drawn, update, night, async extend(d, name) { const n = await settle(d, name, null); world.alps.city.beyond = n; } };
   // (what the lamps, the gardens and the scene's own bookkeeping ask of the houses: js/world/approach-buildings.js)
   const glow = { set emissiveIntensity(v) { night.value = v * 2.2; world.alps.landmarks?.setNight(v); }, get emissiveIntensity() { return night.value / 2.2; } };
   world.approachBuildings = { group, materials: [glow], footprints, updateShadows() {} };                 // (its shadows: land.js)

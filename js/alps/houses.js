@@ -111,7 +111,7 @@ const ROOF = `
 /** The material of all houses. `night`: a uniform, how brightly the windows are lit. */
 export function houseMaterial(night) {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, envMapIntensity: 0.55, side: THREE.FrontSide });
-  material.onBeforeCompile = (sh) => {
+  material.onBeforeCompile = (sh, renderer) => { THREE.Material.prototype.onBeforeCompile.call(material, sh, renderer);     // (the haze: js/world/sky.js)
     sh.uniforms.uNightWindows = night;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 face; attribute vec3 sort; varying vec4 vFace; varying vec3 vSort; varying float vSeed;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vFace = face * .02; vSort = vec3(sort.xy, sort.z * .1); vSeed = color.a;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${COMMON}`)

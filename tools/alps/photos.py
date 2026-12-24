@@ -12,6 +12,20 @@ def rows(cx,cz,size,px,z,src,step=512):
     return o,m
 def grade(a):
     l=(a@np.array([.2126,.7152,.0722]))[...,None]; a=l+(a-l)*1.16; return np.clip((a-128)*1.06+126,0,255)
+def river(im,cx,cz,size,west):
+    """The Inn and the lakes in the colour of the game's own water (js/alps/land.js: beyond `west` its map of the water has ended)."""
+    import duckdb,shapely
+    from PIL import ImageDraw,ImageFilter
+    px=im.size[0]; k=px/size; m=Image.new('L',(px*2,px*2)); d=ImageDraw.Draw(m); at=lambda q:[((a-cx+size/2)*k*2,(b-cz+size/2)*k*2) for a,b in q.coords]
+    for g,s in duckdb.connect().execute(f"SELECT g,subtype FROM '{D}ov_water.parquet' WHERE subtype IN ('river','lake','reservoir')").fetchall():
+        p=shapely.from_wkb(bytes(g))
+        if 'Polygon' not in p.geom_type: continue
+        p=shapely.transform(p,lambda a:np.stack(game(a[:,0],a[:,1]),1))
+        for q in getattr(p,'geoms',[p]):
+            d.polygon(at(q.exterior),fill=255)
+            for h in q.interiors: d.polygon(at(h),fill=0)
+    w=np.asarray(m.resize((px,px),Image.BOX).filter(ImageFilter.GaussianBlur(.6))).astype(np.float32)/255; x=(np.arange(px)+.5)/k+cx-size/2; w=(w*np.clip((x-west)/100,0,1)[None])[...,None]*.6
+    a=(np.asarray(im)/255.).astype(np.float32); a=np.where(a<=.04045,a/12.92,((a+.055)/1.055)**2.4); a=a*(1-w)+np.array([.085,.17,.165],np.float32)*w; a=np.where(a<=.0031308,a*12.92,1.055*a**(1/2.4)-.055); return Image.fromarray(np.round(np.clip(a,0,1)*255).astype(np.uint8))
 if __name__=='__main__':
     for n in [a for a in sys.argv[1:] if a in CLOSE]:
         t=time.time(); cx,cz,w,d,z=CLOSE[n]; X,Z=grid(cx,cz,w,d,4096,2048); o=np.zeros((2048,4096,3),np.float32)
@@ -31,4 +45,4 @@ if __name__=='__main__':
             for c,(ma,sa,ms,ss) in enumerate(k): s[...,c]=(s[...,c]-ms)/ss*sa*.92+ma
             from PIL import ImageFilter
             w=np.asarray(Image.fromarray((blank*255).astype(np.uint8)).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(6))).astype(np.float32)[...,None]/255; a=a*(1-w)+s*w
-        im=Image.fromarray(grade(a).astype(np.uint8)); im.save(f'{D}{n}.png'); print(n,im.size,'blank',round(float(blank.mean()),3),round(time.time()-t),'s',flush=True)
+        im=Image.fromarray(grade(a).astype(np.uint8)); im=river(im,cx,cz,size,17900) if n=='valley' else im; im.save(f'{D}{n}.png'); print(n,im.size,'blank',round(float(blank.mean()),3),round(time.time()-t),'s',flush=True)

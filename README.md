@@ -966,8 +966,8 @@ The visual assets are bundled locally and need no map service, account or API ke
 - **The Alps** (`js/alps/`; chosen in the menu, see "Two places to fly"): the Inn valley at Innsbruck, over real land.
   Heights from Tyrol's laser survey (50 m grid; 100 m down the valley where the long approach begins, 200 m beyond),
   basemap.at's photograph from the air, 44,000 houses with OpenStreetMap's outlines, their heights and roof ridges from the
-  survey and their roof colours from the photograph, 46,000 trees where the survey found them (24,000 on a phone), the Inn,
-  18,000 street lamps along the real streets. The data's tools are in `tools/alps/`. Nothing of it is loaded at Westhaven.
+  survey and their roof colours from the photograph, 46,000 trees where the survey found them (22,000 on a phone), the Inn,
+  28,000 street lamps along the real streets. The data's tools are in `tools/alps/`. Nothing of it is loaded at Westhaven.
   Each house has a style (`houses.js`) from its kind in OpenStreetMap, its size and where it stands: alpine houses with wooden
   gables and wide eaves, blocks of the 1900s with shop fronts and hipped roofs, the coloured old town, flats, offices, works.
   Windows, shutters and tiles are drawn by the material, laid out from the middle of each wall. Beside the approach 100,000
@@ -980,6 +980,13 @@ The visual assets are bundled locally and need no map service, account or API ke
   and as high (the cathedral's two and its dome, Wilten, St. Nikolaus), the City Tower and the Golden Roof 340 m beside the
   approach, the triumphal arch, twelve bridges over the Inn, which carry their cars, and the ski jump of Bergisel after its
   own profile. They are floodlit at night. The towers' helmets are the real ones' kind in the city, elsewhere a likely one.
+  Down the valley, 18 to 45 km out, where the long approach begins, `far.js` adds 22,000 more houses, 41 church towers, 34,000
+  trees (20,000 on a phone), the street lamps and the motorway's cars. The survey used here does not reach there, so the
+  heights of these houses and towers are likely ones by their kind and size, their roofs run along their long side, and the
+  trees stand where the photograph is dark and green: along the woods' edges, on the river's banks, between the houses. The
+  river has its water's colour in the photograph itself. From 3 km on a street lamp is as much weaker as its light spreads,
+  and of the cars only those within 1,800 m are drawn. Every material of the valley must call the haze's own set-up
+  (`THREE.Material.prototype.onBeforeCompile`), or it fades to black instead of into the haze; `test/alps.mjs` checks it.
 - **The opening** (`js/opening.js`): behind the menu, and while a flight's scenery loads, the camera flies round the
   airport in the light chosen in the menu (24 frames a second on a phone for the first minute, then 15; a still picture
   for someone who asks the system for less motion). It leaves the world as it found it.

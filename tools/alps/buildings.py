@@ -13,6 +13,16 @@ class Photo:
     def __init__(s,n,cx,cz,size,deep=None): s.a=np.asarray(Image.open(f'{D}{n}.png').convert('RGB')); s.c=(cx,cz,size,deep or size)
     def at(s,x,z):
         cx,cz,size,deep=s.c; m,n=s.a.shape[:2]; i=((x-cx)/size+.5)*n; j=((z-cz)/deep+.5)*m; ok=(i>=1)&(j>=1)&(i<n-1)&(j<m-1); return s.a[np.clip(j,0,m-1).astype(int),np.clip(i,0,n-1).astype(int)] if ok.all() else None
+def pack(T,name):
+    """The houses of each square kilometre, the largest first, as js/alps/city.js reads them."""
+    hx,hz,hb,hh,hr,hn,hc,hp,hk,tab=[],[],[],[],[],[],[],[],[],[]
+    for t in sorted(T):
+        L=sorted(T[t],key=lambda b:b[0]); tab.append((t[0],t[1],len(L)))
+        for _,x,z,base,real,top,roof,col,pts,kind in L:
+            hx.append(round((x-t[0]*1000)*32));hz.append(round((z-t[1]*1000)*32)); hb.append(round(min(base,real)*10)); hh.append(round(top*10)); hr.append(min(255,round(roof*10))); hn.append(len(pts)); hk.append(kind); hc.append(col); hp.append(np.round((pts-[x,z])*16).astype(np.int16))
+    n=len(hx); cols=np.array(hc).clip(0,255).astype(np.uint8); pp=np.concatenate(hp)
+    b=struct.pack('<4sIII',b'ALP2',len(tab),n,len(pp))+np.array(tab,'<i4').tobytes()+b''.join(np.array(v,t).tobytes() for v,t in ((hx,'<u2'),(hz,'<u2'),(hb,'<i2'),(hh,'<u2'),(hr,'u1'),(hn,'u1'),(hk,'u1')))+cols.T.tobytes()+pp[:,0].astype('<i2').tobytes()+pp[:,1].astype('<i2').tobytes()
+    open(OUT+name,'wb').write(gzip.compress(b,9)); print(name,n,'buildings',len(tab),'tiles',len(pp),'corners raw',len(b),'gz',os.path.getsize(OUT+name),'kinds',np.bincount(hk),'blocks with roofs',sum(1 for a,b in zip(hn,hr) if a!=4 and b))
 if __name__=='__main__':
     c=duckdb.connect(); G5,S5=mosaic(1),mosaic(2); G2,S2m=mosaic2(7),mosaic2(8); P=[Photo('strip-1',2500,0,3000,1500),Photo('strip-2',5500,0,3000,1500),Photo('airport',0,0,8000),Photo('final',6000,0,8000),Photo('approach',6000,0,24000)]; near=np.load(D+'near.npy')
     rows=c.execute(f"SELECT g,height,class,name FROM '{D}ov_buildings.parquet'").fetchall(); polys=[]
@@ -69,11 +79,4 @@ if __name__=='__main__':
         gx=np.clip((pts[:,0]+12000)/50,0,719.99); gz=np.clip((pts[:,1]+12000)/50,0,479.99); base=float(near[gz.astype(int),gx.astype(int)].min()); base=min(base,float(near[np.minimum(480,gz.astype(int)+1),np.minimum(720,gx.astype(int)+1)].min()))
         real=sample(G5,np.array([x]),np.array([z]))[0]-DATUM; st[src]+=1; st['pitched' if roof else 'flat']+=1; hs.append(top+roof)
         T[(int(x//1000),int(z//1000))].append((-(p.area**.5)*(top+roof),x,z,base,real,(max(2.4,hi-slope) if slope else top),roof or slope,col,pts,KIND.get(k,0)))
-    tiles=sorted(T); A=lambda t:[]; hx,hz,hb,hh,hr,hn,hc,hp,hk=[],[],[],[],[],[],[],[],[]; tab=[]
-    for t in tiles:
-        L=sorted(T[t],key=lambda b:b[0]); tab.append((t[0],t[1],len(L)))
-        for _,x,z,base,real,top,roof,col,pts,kind in L:
-            hx.append(round((x-t[0]*1000)*32));hz.append(round((z-t[1]*1000)*32)); hb.append(round(min(base,real)*10)); hh.append(round(top*10)); hr.append(min(255,round(roof*10))); hn.append(len(pts)); hk.append(kind); hc.append(col); hp.append(np.round((pts-[x,z])*16).astype(np.int16))
-    n=len(hx); cols=np.array(hc).clip(0,255).astype(np.uint8); pp=np.concatenate(hp)
-    b=struct.pack('<4sIII',b'ALP2',len(tab),n,len(pp))+np.array(tab,'<i4').tobytes()+b''.join(np.array(v,t).tobytes() for v,t in ((hx,'<u2'),(hz,'<u2'),(hb,'<i2'),(hh,'<u2'),(hr,'u1'),(hn,'u1'),(hk,'u1')))+cols.T.tobytes()+pp[:,0].astype('<i2').tobytes()+pp[:,1].astype('<i2').tobytes()
-    open(OUT+'buildings.bin.gz','wb').write(gzip.compress(b,9)); print(n,'buildings',len(tab),'tiles',len(pp),'corners raw',len(b),'gz',os.path.getsize(OUT+'buildings.bin.gz'),dict(st),'kinds',np.bincount(hk),'blocks with roofs',sum(1 for a,b in zip(hn,hr) if a!=4 and b)); print('height 5/50/95/max',np.percentile(hs,[5,50,95,100]).round(1))
+    pack(T,'buildings.bin.gz'); print(dict(st),'height 5/50/95/max',np.percentile(hs,[5,50,95,100]).round(1))

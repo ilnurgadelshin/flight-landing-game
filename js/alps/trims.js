@@ -17,7 +17,7 @@ function shape() {
 
 function trimMaterial(night) {
   const material = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9, envMapIntensity: 0.55 });
-  material.onBeforeCompile = (sh) => {
+  material.onBeforeCompile = (sh, renderer) => { THREE.Material.prototype.onBeforeCompile.call(material, sh, renderer);     // (the haze: js/world/sky.js)
     sh.uniforms.uNightWindows = night;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float lift; attribute vec4 place, size; attribute vec4 paint; varying vec3 vPart, vPaint; varying vec4 vSize;')
       .replace('#include <begin_vertex>', `vec3 span = size.xyz * .01; float peak = mod(size.w, 1000.) * .01; vPart = position; vSize = vec4(span, floor(size.w / 1000. + .001) + paint.a * .5); vPaint = pow(paint.rgb, vec3(2.2));
