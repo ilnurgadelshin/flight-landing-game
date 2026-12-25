@@ -1062,7 +1062,7 @@ The visual assets are bundled locally and need no map service, account or API ke
   graphics memory: through a 2D canvas their half-clear rims turn white, which no player sees.)
 - **The country**: the ridges are forest from the foot up (`js/world/west-hills.js`; the photographs were taken without
   leaves), with clearings on the level tops. One rule says where a wood stands, for the ground's colour (an attribute of the
-  land's corners) and for its trees: a tree for every 17 m, 1.25 million on a computer, those about the ways in and out on a
+  land's corners) and for its trees: a tree for every 17 m, 1.3 million on a computer, those about the ways in and out on a
   phone, drawn as the Alps' are (`js/alps/woods.js`), all 30 m and more below a glide path. The ground between and beyond them
   is the roof of a wood; its picture shares one with the grass, as the ground reads sixteen already. Distant fields keep trees and patches where the photographs blur, each size fading before it is smaller than
   a pixel; the villages' houses stand among garden trees (`js/world/west-woods.js`); cars drive the roads with their

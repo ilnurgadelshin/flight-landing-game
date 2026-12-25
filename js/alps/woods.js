@@ -64,8 +64,8 @@ function material(full, end, smooth, tone) {
 }
 
 /** These squares of trees (`side` m wide) in the scene; the farther off, the fewer: { group, count, parts, update(eye) } */
-export function woodsOf(world, blocks, side, name, tone = [1, 1, 1]) {
-  const phone = world.lowDetail, low = phone || world.quality === 'low', plain = low && world.quality !== 'high', full = plain ? 650 : low ? 850 : 1450, end = plain ? 4200 : low ? 5600 : 9000;
+export function woodsOf(world, blocks, side, name, tone = [1, 1, 1], most = 9000) {
+  const phone = world.lowDetail, low = phone || world.quality === 'low', plain = low && world.quality !== 'high', full = plain ? 650 : low ? 850 : 1450, end = plain ? 4200 : low ? 5600 : most;
   const group = new THREE.Group(), leaves = material(full, end, world.quality === 'high', tone), square = wholeTree(), parts = []; group.name = name; let count = 0;
   for (const b of blocks) {
     const place = new THREE.InstancedBufferAttribute(b.place, 4), tree = new THREE.InstancedBufferAttribute(b.tree, 4, true), r = side / 2, sphere = new THREE.Sphere(new THREE.Vector3(0, (b.lo + b.hi) / 2 - b.y, 0), Math.hypot(r * 1.4143, (b.hi - b.lo) / 2 + 10));

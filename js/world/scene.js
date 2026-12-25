@@ -813,6 +813,7 @@ export class World {
     }
     this.precipitation.update(dt,state,eye,this.renderer);
     // the wheels of the parked airliners are not seen from further away
+    if (this.hangarAircraft) this.hangarAircraft.visible = this.hangarAircraft.position.distanceToSquared(eye) < 1500 * 1500 && eye.z < 300;       // (and only from before its doors)
     this.parkedAircraft.children.forEach((stand) => { const gear = stand.userData.gear; if (gear) gear.visible = stand.position.distanceToSquared(eye) < 1500 * 1500; });
     // wind sock points downwind
     if (this.sock) {

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { displayMaterial, MCP_WINDOWS } from './instruments.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { applyCockpitSurfaces } from './surfaces.js';
 import { headlinerData } from './headliner.js';
@@ -83,12 +84,11 @@ export async function loadFlightDeck(cockpit) {
   // instead of painting a second control panel over the authored switches and lettering.
   // (measured on the model from in front, in cabin metres: under COURSE, IAS/MACH, HEADING, ALTITUDE, VERT SPEED, COURSE)
   const numbers=new THREE.MeshBasicMaterial({map:c.mcpTex.userData.windows,toneMapped:false});
-  MCP_WINDOWS.forEach(([,left,right],k)=>{
-    const geo=new THREE.PlaneGeometry(right-left,.0150),uv=geo.attributes.uv;
+  const windows=new THREE.Mesh(mergeGeometries(MCP_WINDOWS.map(([,left,right],k)=>{
+    const geo=new THREE.PlaneGeometry(right-left,.0150).translate((left+right)/2,-.1273,-.8972),uv=geo.attributes.uv;
     for(let i=0;i<uv.count;i++)uv.setXY(i,(k*170+uv.getX(i)*170)/1024,uv.getY(i));
-    const display=new THREE.Mesh(geo,numbers);display.name='MCP window';
-    display.position.set((left+right)/2,-.1273,-.8972);live.add(display);
-  });
+    return geo;
+  })),numbers);windows.name='MCP windows';live.add(windows);
   // Animate the authored quadrant itself, including the separate reverse handles.
   const bindControl=name=>{
     let source;model.traverse(o=>{if(o.userData.flightControl===name)source=o;});
