@@ -1084,6 +1084,12 @@ The visual assets are bundled locally and need no map service, account or API ke
   detail while retaining the aerial imagery's boundaries. Five glazed gate halls with curved
   metal roofs and recessed structural bays replace the long terminal slab, joined by a low
   concourse. Jet bridges and vehicles remain, with authored **B737 and A320** models on the stands.
+  What the airport's walls are made of is drawn in their own material, by where they stand (`js/world/airport-surfaces.js`, no
+  pictures to load): cladding with its joints, ribbed sheet, door leaves, concrete with the marks of its formwork, slats, and
+  what rain does to them. The hangars have doors of ten leaves on rails, numbers and lettering; the middle one stands open, with
+  an airliner, docking and its own lamps, which shine out on to the apron at night. The terminal has sun blades, the baggage
+  hall's roller doors, coated glass and boards at its stands. The shade of a clear sky is calmed for the whole airport: as walls
+  and hills send light back too, it is not as blue as the sky (it was navy on the apron of Innsbruck).
 - **Near-ground grass** adds photographed blades to runway margins and mapped pasture on
   the high tier. Short turf and taller field patches blend into the ground within 40 m,
   leaving pavement, roads, buildings and complete-site grounds clear. The CC0 grass atlas

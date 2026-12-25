@@ -45,9 +45,13 @@ try{
      if(mesh.name.startsWith('hall-')&&mesh.name.endsWith(':roof'))stats.roofHeights.push(geo.boundingBox.max.y);
     }
     for(const texture of a.textures)stats.textureBytes+=texture.image.width*texture.image.height*4*4/3;
+    const skins=new Set();for(const mesh of a.root.children)for(const v of mesh.geometry.attributes.skin?.array||[])skins.add(v);stats.skins=[...skins].sort((p,q)=>p-q);
+    stats.lettering=!!a.root.getObjectByName('Hangar lettering');stats.feet=a.root.getObjectByName('Shade at the walls')?.geometry.index.count/3;
+    const plane=window.__sim.world.hangarAircraft;stats.hangar=plane?[plane.position.x,plane.position.z]:null;
     stats.continuousHallRooms=[...hallRooms.values()].every(count=>count===4);stats.hallRooms=hallRooms.size;
     return stats;
    });
+   assert.deepEqual(geometry.skins,[0,1,2,3,4,5,6,7,8,9],'Every wall skin is in use');assert.ok(geometry.lettering&&geometry.feet>60,'Hangar lettering, and shade at the foot of the walls');assert.deepEqual(geometry.hangar,[810,296],'An airliner stands in the open hangar');
    assert.equal(geometry.finite,true);assert.equal(geometry.degenerate,0);assert.equal(geometry.frontFacing,true);assert.equal(geometry.roomFrames,true);
    assert.ok(geometry.roomAttributeBytes<200000,'Bounded static room attributes');
    assert.ok(geometry.continuousHallRooms&&geometry.hallRooms===120,'Four neighboring panes share each front/rear hall room');
