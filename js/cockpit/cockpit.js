@@ -498,8 +498,8 @@ export class Cockpit {
     // MCP windows: what the autoland has selected; flown by hand, the speed for the flap setting,
     // the runway heading and the missed-approach altitude
     const mcp = extra.mcp || { spd: commandSpeed(input, st), hdg: RUNWAY.headingDeg, alt: 3000 };
-    const mcpKey = `${mcp.spd}|${mcp.hdg}|${mcp.alt}|${RUNWAY.headingDeg}`;
-    if (mcpKey !== this._mcpKey) { this._mcpKey = mcpKey; this.mcp = mcp; this.mcpTex.userData.draw({ ias: String(mcp.spd), hdg: String(mcp.hdg % 360).padStart(3, '0'), alt: String(mcp.alt), vs: '', crs: String(RUNWAY.headingDeg % 360).padStart(3, '0') }); }
+    const mcpKey = `${mcp.spd}|${mcp.hdg}|${mcp.alt}`, course = RUNWAY.headingDeg % 360;
+    if (mcpKey !== this._mcpKey || course !== this._course) { this._mcpKey = mcpKey; this._course = course; this.mcp = mcp; this.mcpTex.userData.draw({ ias: String(mcp.spd), hdg: String(mcp.hdg % 360).padStart(3, '0'), alt: String(mcp.alt), vs: '', crs: String(course).padStart(3, '0') }); }
     // the EFIS panels' mode selector and range knob turn to what is selected
     if (this.efisKnobs && extra.efis) {
       const e = extra.efis, range = e.auto ? this.nd.last && this.nd.last.range : e.range;
