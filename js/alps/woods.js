@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { alpsHeight, gunzip } from './heights.js';
 import { makeRng } from '../physics/atmosphere.js';
 import { snow } from './season.js';
-import { CLUMP, cut, leafTexture, wholeTree } from './leaves.js';
+import { CLUMP, cut, leafTexture, through, wholeTree } from './leaves.js';
 import { createWorkSlices } from '../world/work-slices.js';
 
 export const CELL = 14, GRID = { x: -6000, z: -6500, nx: 1715, nz: 929 };
@@ -35,13 +35,13 @@ export async function readWoods(share = 1, pause = null) {
 }
 
 /** Each tree is a picture of a whole one (leaves.js), standing up and turned to the eye, lit as if it were round: forest.js has the same for the valley. */
-function material(full, end, smooth, tone) {
+function material(full, end, smooth, tone, close) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.7, side: THREE.DoubleSide, alphaToCoverage: smooth }), picture = leafTexture();
   m.onBeforeCompile = (sh, renderer) => {
-    THREE.Material.prototype.onBeforeCompile.call(m, sh, renderer); sh.uniforms.uSnow = snow; sh.uniforms.uLeaves = { value: picture };              // (the haze: js/world/sky.js)
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 place, tree; varying vec3 vTint, vFar; varying vec2 vTile; varying vec3 vRound; uniform float uSnow;')
+    THREE.Material.prototype.onBeforeCompile.call(m, sh, renderer); sh.uniforms.uSnow = snow; sh.uniforms.uLeaves = { value: picture }; if (close) Object.assign(sh.uniforms, close.uniforms);              // (the haze: js/world/sky.js)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 place, tree; varying vec3 vTint, vFar; varying vec2 vTile; varying vec3 vRound; uniform float uSnow;' + (close ? '\n' + close.glsl : ''))
       .replace('#include <beginnormal_vertex>', `float needles = step(0., place.w); vec3 foot = place.xyz * ${UNIT.toFixed(3)}, eye_ = cameraPosition - (modelMatrix * vec4(foot, 1.)).xyz; float away = length(eye_), level = max(length(eye_.xz), .01);
-        float share = min(1., pow(${full}. / max(away, 1.), 1.35)) * (1. - clamp((away - ${(end * 0.8).toFixed(1)}) / ${(end * 0.2).toFixed(1)}, 0., 1.)), grown = clamp((share - tree.w * .99) / ${GROW}, 0., 1.);
+        float share = min(1., pow(${full}. / max(away, 1.), 1.35)) * (1. - clamp((away - ${(end * 0.8).toFixed(1)}) / ${(end * 0.2).toFixed(1)}, 0., 1.)), grown = clamp((share - tree.w * .99) / ${GROW}, 0., 1.)${close ? ' * pictured(cameraPosition - eye_)' : ''};
         // (seen from above it leans back towards the eye, and is as wide as high)
         vec2 span = vec2(tree.x * 21.25 * (1.7 - .7 * share), tree.y * 51.), to = eye_.xz / level; float dive = clamp(eye_.y / away, 0., 1.), flat_ = sqrt(1. - dive * dive); vec3 right = vec3(to.y, 0., -to.x), above = vec3(-to.x * dive, flat_, -to.y * dive);
         vec3 objectNormal = vec3(to.x, 0., to.y); vRound = vec3(position.xy, needles);`)
@@ -58,15 +58,15 @@ function material(full, end, smooth, tone) {
       // (small, a tree's picture is a blur: from some 15 pixels down its outline is drawn instead, a spruce's narrow, a broad crown's round, and its light is the slope's)
       .replace('#include <color_fragment>', `float texels = length(dFdx(vTile)) * 512., small = smoothstep(2., 9., texels), tiny = smoothstep(6., 12., texels); vec4 leaf = texture2D(uLeaves, vTile, .7 * small - .7); vec2 egg = vec2(vRound.x * 1.12, (vRound.y - .12) * 1.14);
         float within = mix(leaf.a - mix(.42, .24, small), mix(1. - dot(egg, egg), .50 - .44 * vRound.y - abs(vRound.x), step(.5, vRound.z)), tiny); ${cut('within', smooth)} diffuseColor.rgb = vTint * mix(vec3(max(.12, 3.1 * leaf.r - .24)), vFar + .36 * vRound.y, tiny);`)
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vec3(vRound.x * .85, mix(vRound.y * .60 + .56, .62, vRound.z), .72 * sqrt(max(.08, 1. - .8 * dot(vRound.xy, vRound.xy))))); normal = normalize(mix(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz, .42 * tiny));').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= 1.9; reflectedLight.directSpecular *= 1. - tiny; reflectedLight.indirectSpecular *= 1. - tiny;       // (against the sun a wood has no sheen)');
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vec3(vRound.x * .85, mix(vRound.y * .60 + .56, .62, vRound.z), .72 * sqrt(max(.08, 1. - .8 * dot(vRound.xy, vRound.xy))))); normal = normalize(mix(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz, .42 * tiny));').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= 1.9; ${through('clamp(dot(vRound.xy, vRound.xy), 0., 1.) * (1. - .6 * tiny)')}`);
   };
-  m.customProgramCacheKey = () => `alps-woods-${full}-${end}-${smooth}-${tone}`; return m;
+  m.customProgramCacheKey = () => `alps-woods-${full}-${end}-${smooth}-${tone}-${!!close}`; return m;
 }
 
-/** These squares of trees (`side` m wide) in the scene; the farther off, the fewer: { group, count, parts, update(eye) } */
-export function woodsOf(world, blocks, side, name, tone = [1, 1, 1], most = 9000) {
+/** These squares of trees (`side` m wide) in the scene; the farther off, the fewer: { group, count, parts, update(eye) }. `close`: { glsl, uniforms } with `pictured(place)`: how much of a tree's picture there is where others stand for it near the eye */
+export function woodsOf(world, blocks, side, name, tone = [1, 1, 1], most = 9000, close = null) {
   const phone = world.lowDetail, low = phone || world.quality === 'low', plain = low && world.quality !== 'high', full = plain ? 650 : low ? 850 : 1450, end = plain ? 4200 : low ? 5600 : most;
-  const group = new THREE.Group(), leaves = material(full, end, world.quality === 'high', tone), square = wholeTree(), parts = []; group.name = name; let count = 0;
+  const group = new THREE.Group(), leaves = material(full, end, world.quality === 'high', tone, close), square = wholeTree(), parts = []; group.name = name; let count = 0;
   for (const b of blocks) {
     const place = new THREE.InstancedBufferAttribute(b.place, 4), tree = new THREE.InstancedBufferAttribute(b.tree, 4, true), r = side / 2, sphere = new THREE.Sphere(new THREE.Vector3(0, (b.lo + b.hi) / 2 - b.y, 0), Math.hypot(r * 1.4143, (b.hi - b.lo) / 2 + 10));
     const g = new THREE.InstancedBufferGeometry(); for (const name of ['position', 'normal']) g.setAttribute(name, square.attributes[name]); g.setIndex(square.index); g.setAttribute('place', place); g.setAttribute('tree', tree); g.boundingSphere = sphere; g.instanceCount = b.n;

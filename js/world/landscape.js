@@ -19,6 +19,7 @@ import {compressedPhotos} from './compressed-photos.js';
 import {addHillWoods,groundWeave,wooded} from './west-hills.js';
 import {ROOF} from '../alps/wild.js';
 import {addFields} from './fields.js';
+import {addLeafyTrees,addWoodShade} from './leafy-trees.js';
 
 const source = (name) => new URL(`../../assets/scenery/${name}.${/^(region|approach|airport|final-approach)(-low|-preview)?$/.test(name)?'webp':'jpg'}`, import.meta.url).href;
 
@@ -339,7 +340,8 @@ export function buildLandscape(world) {
         for(const mat of [world.runwayMat,...world.pavementMats,world.approachRoadMaterial].filter(Boolean)) detailPavement(mat,world.pavementTextures,{painted:!!mat.map,wet:uniforms.uWet});
       }));
     jobs.push(Promise.allSettled([buildings,roads,corridor,grass]).then(()=>addGroundCover(world)));
-    jobs.push(Promise.allSettled([buildings,roads,corridor]).then(()=>addHillWoods(world)),addFields(world));
+    const hills=Promise.allSettled([buildings,roads,corridor]).then(()=>addHillWoods(world));
+    jobs.push(hills,addFields(world),hills.then(()=>addWoodShade(world)),Promise.allSettled([hills,ready]).then(()=>addLeafyTrees(world)));
     jobs.push(Promise.allSettled([buildings,roads]).then(()=>{addNightLights(world);addCars(world);}));
     const progress=world.sceneryProgress;progress.total+=jobs.length;   // the loading screen's finer steps
     const results=await Promise.allSettled(jobs.map(job=>job.finally(()=>progress.done++)));

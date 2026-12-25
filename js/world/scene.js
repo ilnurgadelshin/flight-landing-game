@@ -216,7 +216,7 @@ export class World {
       if(this.sun.castShadow)this.sun.shadow.needsUpdate=true;
       const tod=this.tod;
       for(const m of this.approachBuildings?.materials||[])m.emissiveIntensity=tod==='night'?.55:tod==='dusk'?.2:0;
-      this.approachBuildings?.updateShadows();this.houseLight?.cast();
+      this.approachBuildings?.updateShadows();this.houseLight?.cast();this.woodShade?.cast();
     })();
   }
 
@@ -294,7 +294,7 @@ export class World {
   /** Drop expensive effects without restarting a flight or moving its camera. */
   reduceQuality() {
     if(this.quality==='low'){this.edgeFilter?.dispose();this.edgeFilter=null;return;}
-    this.quality='low';if(this.sharp){this.sharp.enabled=false;this.sharp.sort();this.sharp.dispose();this.sharp=null;this.resize();}this.renderer.shadowMap.enabled=false;this.groundCover?.reduceQuality();this.windshield?.reduceQuality();this.precipitation?.reduceQuality();
+    this.quality='low';if(this.sharp){this.sharp.enabled=false;this.sharp.sort();this.sharp.dispose();this.sharp=null;this.resize();}this.renderer.shadowMap.enabled=false;this.leafyTrees?.drop();this.groundCover?.reduceQuality();this.windshield?.reduceQuality();this.precipitation?.reduceQuality();
     for(const light of [this.sun,this.cockpitSun]){
       light.castShadow=false;light.shadow.map?.dispose();light.shadow.map=null;
     }
@@ -691,7 +691,7 @@ export class World {
     this.lightningEnabled = !!scenario.lightning;
     // building windows glow at night
     for(const m of this.approachBuildings?.materials||[])m.emissiveIntensity=tod==='night'?.55:tod==='dusk'?.2:0;
-    this.approachBuildings?.updateShadows();this.houseLight?.cast();
+    this.approachBuildings?.updateShadows();this.houseLight?.cast();this.woodShade?.cast();
     this.woodlandShadows?.update();
     this.airportArchitecture.setTimeOfDay(tod);
     // Day and night share surface albedo; illumination supplies the time of day.
@@ -737,7 +737,7 @@ export class World {
     this.time += dt;
     // (the opening behind the menu leaves the tiles of the first approach where they are: js/opening.js)
     if(!this.opening)this.groundDetail?.update(this.detailFocus(eye));
-    this.groundCover?.update(eye); this.hillWoods?.update(eye); this.fields?.update(eye);
+    this.groundCover?.update(eye); this.hillWoods?.update(eye); this.leafyTrees?.update(eye); this.fields?.update(eye);
     if(this.quality==='high'&&!this.opening)this.requestNearTrees?.(eye);
     this.nearWoodland?.update(dt,eye);
     // Ordinary haze stays separate from cloud extinction along each viewing ray.

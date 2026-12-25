@@ -65,5 +65,18 @@ console.log('\n[V4] Fields, hedges and the woods between them');
   check('woods where the photographs have them: not in the fields, 20 m and more below the glide path', trees > 5000 && inField < trees * 0.02 && high === 0, `${trees} on 11 km²; ${inField}, ${high}`);
 }
 
+console.log('\n[V5] Leafy trees near the eye');
+{ // (js/world/leafy-trees.js, js/alps/forest.js: a tree's picture shrinks away only where a leafy one stands for it)
+  const blank = { fillRect() {}, beginPath() {}, ellipse() {}, fill() {}, getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) }; globalThis.document ??= { createElement: () => ({ getContext: () => blank }) };
+  const THREE = await import('three'), { gather, LOW } = await import('../js/world/leafy-trees.js'), { leafyTrees } = await import('../js/alps/forest.js'), { hillTrees, hedgesOf } = await import('../js/world/west-hills.js'), { coverMap } = await import('../js/world/fields.js'), { TERRAIN } = await import('../js/physics/terrain.js'), { fields, cover } = read('fields');
+  const parts = await hillTrees(() => true, 1, null, { x0: 1700, x1: 5100, z0: -1700, z1: 1700 }, coverMap(cover), hedgesOf(fields)), all = gather(parts, [], () => false, TERRAIN.heightAt);
+  check('kept to be found: those where a flight comes low, each once', all.count > 20000 && [...all.near.values()].reduce((n, l) => n + l.length, 0) === all.count && all.place.every((v, i) => (i % 4 === 0 ? Math.abs(v) <= LOW.x : i % 4 === 2 ? Math.abs(v) <= LOW.z : true)), `${all.count}`);
+  const shown = { value: 0 }, far = { value: 0 }, light = { uShade: {}, uShades: {}, uLay: {}, uLayOn: {} }, near = (most) => leafyTrees(new THREE.Group(), { light, low: true, smooth: true, reach: 260, most, closest: 0, ground: TERRAIN.heightAt, near: all.near, place: all.place, tree: all.tree, kinds: all.kinds, shown, far });
+  let gaps = 0, most = 0, least = 1e9, high = null; for (const cap of [1300, 250]) { const { fine, choose } = near(cap); for (let x = 5000; x > 1900; x -= 90) { const eye = new THREE.Vector3(x, 15 + (x - 1500) * 0.0524, 0); choose(eye); const drawn = new Set(); fine.forEach((f) => { const n = f.mesh.geometry.instanceCount; if (f.mesh.visible) for (let k = 0; k < n; k++) drawn.add(`${f.p.array[k * 4]},${f.p.array[k * 4 + 2]}`); most = Math.max(most, n); });
+    if (shown.value) { least = Math.min(least, far.value); for (let i = 0; i < all.count; i++) if (Math.hypot(all.place[i * 4] - eye.x, all.place[i * 4 + 2] - eye.z) < far.value * 0.83 && !drawn.has(`${all.place[i * 4]},${all.place[i * 4 + 2]}`)) gaps++; } } choose(new THREE.Vector3(3000, 900, 0)); high = shown.value; }
+  check('no gap where the pictures give way, in the densest wood either: then they reach less far', gaps === 0 && most <= 1300 && least < 200 && least > 40, `${gaps}; at most ${most}, down to ${least} m`);
+  check('none from high above: the pictures alone', high === 0);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

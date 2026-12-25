@@ -10,6 +10,7 @@ import { wildData } from '../alps/wild.js';
 import { woodsOf } from '../alps/woods.js';
 import { createWorkSlices } from './work-slices.js';
 import { readFields, coverMap, points } from './fields.js';
+import { LEAFY_GLSL, leafyUniforms } from './leafy-trees.js';
 
 const CELL = 17, SIDE = 3400, AREA = { x0: -11900, x1: 23800, z0: -8500, z1: 8500 }, LESS = { x0: -8500, x1: 18700, z0: -6800, z1: 6800 }, UNIT = 0.1;
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -87,5 +88,5 @@ export async function addHillWoods(world) {
   const field = (x, z) => { const c = world.approachCorridor?.sample(x, z); return c ? c[0] + c[1] : 0; };
   const free = (x, z) => field(x, z) < 0.3 && !world.approachBuildingExcludes?.(x, z) && !world.approachRoadExcludes?.(x, z) && !world.approachSiteExcludes?.(x, z);
   const known = await readFields().catch(() => null), cover = known ? coverMap(known.cover) : undefined;
-  world.hillWoods = woodsOf(world, await hillTrees(free, world.lowDetail && world.quality !== 'high' ? 0.6 : 1, createWorkSlices(), world.lowDetail ? LESS : AREA, cover, known ? hedgesOf(known.fields) : []), SIDE, 'Woods on the ridges', [1.24, 1.10, 1.02], 6800); return world.hillWoods;
+  world.hillWoods = woodsOf(world, await hillTrees(free, world.lowDetail && world.quality !== 'high' ? 0.6 : 1, createWorkSlices(), world.lowDetail ? LESS : AREA, cover, known ? hedgesOf(known.fields) : []), SIDE, 'Woods on the ridges', [1.24, 1.10, 1.02], 6800, { glsl: LEAFY_GLSL, uniforms: leafyUniforms }); return world.hillWoods;
 }

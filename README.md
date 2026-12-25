@@ -1075,6 +1075,11 @@ The visual assets are bundled locally and need no map service, account or API ke
   hedges stand along others. What looked like brown scrub between them are woods photographed without leaves: they are planted where
   the photographs show them, and the rough land keeps the photographs' light and dark under grass that is sharp. The houses are drawn by
   squares of 3 km instead of 1: 540 draws a frame on short final instead of 840, which more than pays for all this.
+- **Trees near the eye** (`js/world/leafy-trees.js`): within 420 m on a computer and 260 m on a phone a tree is no picture any
+  more but a stem, a core and clumps of leaves, as in the Alps (`js/alps/forest.js`, shared); its picture shrinks away where the leafy one
+  has grown, and in a dense wood they reach less far rather than leave gaps. Light goes through leaves (`js/alps/leaves.js`): against the
+  sun a crown glows at its edge instead of turning black under a pale sheen, in both places. The woods' shade lies on the land as one
+  sheet, drawn from above for each sun (`js/alps/shade.js`), and dense woods are darker at the foot.
 - **A phone's last step** (`js/world/sharp-screen.js`): the 3D picture is drawn with about half of a phone's pixels each way, as every one
   of them is dear, and the browser stretched it over the screen; the panels' lettering, five pixels high, could not be read. Now the
   canvas has the screen's full resolution: the picture is enlarged with a filter that keeps it crisp (Catmull-Rom, without rims),
