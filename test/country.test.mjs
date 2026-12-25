@@ -31,5 +31,18 @@ check('trees for most houses, fewer on a phone', trees.length > 1200 && trees.le
 check('none in a wall, none in an approach\'s way', trees.every((t) => t.h <= roomFor(t.x, t.z) + 0.01 && !(t.x > 1500 && t.x < 3400 && Math.abs(t.z) < 180)));
 check('of a garden tree\'s size', trees.every((t) => t.h > 5.5 && t.h < 16 && t.w < 23.6));
 
+console.log('\n[V3] The woods on the ridges');
+{ // (js/world/west-hills.js: the same rule for the ground's colour and for the trees)
+  const { hillTrees, wooded } = await import('../js/world/west-hills.js'), { TERRAIN } = await import('../js/physics/terrain.js'), h = TERRAIN.heightAt, blocks = await hillTrees(() => true, 0.25, null, { x0: -6800, x1: 13600, z0: -5100, z1: 5100 });
+  let n = 0, off = 0, high = 0, open = 0, field = 0, first = 0; for (const b of blocks) for (let i = 0; i < b.n; i++) {
+    const x = b.x + b.place[i * 4] * 0.1, y = b.y + b.place[i * 4 + 1] * 0.1, z = b.z + b.place[i * 4 + 2] * 0.1, tall = b.tree[i * 4 + 1] / 5, out = Math.abs(x) - 1500; n++;
+    if (Math.abs(y + 0.4 - h(x, z)) > 0.35) off++; if (out > 0 && Math.abs(z) < 250 + out * 0.09 && y + tall > 15 + out * Math.tan(3 * Math.PI / 180) - 30) high++; if (Math.abs(x) < 2300 && Math.abs(z) < 900) field++; if (i < b.n * 0.1) first++;
+    if (n % 40 === 0 && wooded(x, z, h(x, z), Math.hypot(h(x + 24, z) - h(x - 24, z), h(x, z + 24) - h(x, z - 24)) / 48) < 0.3) open++;
+  }
+  check('forest on the hills: standing on the ground where the ground is coloured as a wood, none about the airport', n > 40000 && off === 0 && open === 0 && field === 0, `${n} of a quarter; ${off}, ${open}, ${field}`);
+  check('all of them 30 m and more below a glide path of 3 degrees', high === 0, `${high}`);
+  check('none on low, level land; clearings on the level tops', wooded(4000, 2000, 5, 0.02) === 0 && wooded(4000, 2000, 20, 0.02) === 0 && wooded(0, 0, 90, 0.3) === 0 && [...Array(400)].some((_, i) => wooded(5000 + i * 90, 3000, 120, 0.02) < 0.05) && [...Array(400)].every((_, i) => wooded(5000 + i * 90, 3000, 120, 0.2) > 0.95));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

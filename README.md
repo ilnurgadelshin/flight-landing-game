@@ -1060,8 +1060,11 @@ The visual assets are bundled locally and need no map service, account or API ke
   and lawns read the grass in two larger sizes laid across each other from a hundred metres on: the small one alone showed as
   a weave. `test/house-light.mjs` checks both tiers. (Pictures of the trees must be taken from the page or read from the
   graphics memory: through a 2D canvas their half-clear rims turn white, which no player sees.)
-- **The country**: the ridges are forest from the foot up (`js/world/landscape.js`; the photographs were taken without
-  leaves), distant fields keep trees and patches where the photographs blur, each size fading before it is smaller than
+- **The country**: the ridges are forest from the foot up (`js/world/west-hills.js`; the photographs were taken without
+  leaves), with clearings on the level tops. One rule says where a wood stands, for the ground's colour (an attribute of the
+  land's corners) and for its trees: a tree for every 17 m, 1.25 million on a computer, those about the ways in and out on a
+  phone, drawn as the Alps' are (`js/alps/woods.js`), all 30 m and more below a glide path. The ground between and beyond them
+  is the roof of a wood; its picture shares one with the grass, as the ground reads sixteen already. Distant fields keep trees and patches where the photographs blur, each size fading before it is smaller than
   a pixel; the villages' houses stand among garden trees (`js/world/west-woods.js`); cars drive the roads with their
   lamps on from dusk (`js/world/cars.js`), one of them fitted to the photograph west of the airport.
 - **The apron** (`js/world/ramp.js`): jet bridges at the forward left door, belt loaders, baggage carts, catering and

@@ -31,7 +31,7 @@ export async function addGroundCover(world){
  // A timed-out Start can reduce quality while the optional atlas is still arriving.
  if(low()){texture.dispose();return null;}
  texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=Math.min(world.maxAniso,4);
- const uniforms={uGrassTufts:{value:texture},uGroundGrass:world.groundUniforms.uGrass,uGrassTime:{value:0},uGrassRadius:{value:40},uGrassWet:world.groundUniforms.uWet};
+ const uniforms={uGrassTufts:{value:texture},uGroundGrass:world.groundUniforms.uGrassPhoto,uGrassTime:{value:0},uGrassRadius:{value:40},uGrassWet:world.groundUniforms.uWet};
  const geometry=new THREE.InstancedBufferGeometry();
  const positions=[],uvs=[],indices=[];
  for(let card=0;card<2;card++){

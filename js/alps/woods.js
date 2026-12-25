@@ -35,7 +35,7 @@ export async function readWoods(share = 1, pause = null) {
 }
 
 /** Each tree is a picture of a whole one (leaves.js), standing up and turned to the eye, lit as if it were round: forest.js has the same for the valley. */
-function material(full, end, smooth) {
+function material(full, end, smooth, tone) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.7, side: THREE.DoubleSide, alphaToCoverage: smooth }), picture = leafTexture();
   m.onBeforeCompile = (sh, renderer) => {
     THREE.Material.prototype.onBeforeCompile.call(m, sh, renderer); sh.uniforms.uSnow = snow; sh.uniforms.uLeaves = { value: picture };              // (the haze: js/world/sky.js)
@@ -49,6 +49,7 @@ function material(full, end, smooth) {
         float high = .5 + .5 * position.y, light = .72 + .5 * tree.z, lit = .62 + .42 * high; vTint = mix(mix(vec3(.036, .054, .021), vec3(.027, .052, .018), tree.z), mix(vec3(.020, .037, .024), vec3(.016, .037, .019), tree.z), needles) * light * lit;
         // (winter: spruces dusted white, the most on their upper boughs; the others bare)
         vTint = mix(vTint, mix(vec3(.21, .195, .185) * (.75 + .4 * high) * light, mix(vTint, vec3(.60, .65, .72), .20 + .42 * high * tree.z), needles), uSnow);
+        vTint *= vec3(${tone.map((v) => v.toFixed(3))});
         // (what stands for its leaves' own light and shade when it is too small to show them)
         vFar = mix(mix(vec3(1.62, 1.36, 1.40), vec3(2.45, 1.70, 1.62), needles), vec3(1.28), uSnow);
         float pick = mod(floor(abs(place.w)), 4.), tile = needles > .5 ? ${CLUMP.SPRUCE}. + mod(pick, 2.) : uSnow > .5 ? ${CLUMP.BARE}. + mod(pick, 2.) : ${CLUMP.TREE}. + pick;
@@ -59,19 +60,23 @@ function material(full, end, smooth) {
         float within = mix(leaf.a - mix(.42, .24, small), mix(1. - dot(egg, egg), .50 - .44 * vRound.y - abs(vRound.x), step(.5, vRound.z)), tiny); ${cut('within', smooth)} diffuseColor.rgb = vTint * mix(vec3(max(.12, 3.1 * leaf.r - .24)), vFar + .36 * vRound.y, tiny);`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vec3(vRound.x * .85, mix(vRound.y * .60 + .56, .62, vRound.z), .72 * sqrt(max(.08, 1. - .8 * dot(vRound.xy, vRound.xy))))); normal = normalize(mix(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz, .42 * tiny));').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= 1.9; reflectedLight.directSpecular *= 1. - tiny; reflectedLight.indirectSpecular *= 1. - tiny;       // (against the sun a wood has no sheen)');
   };
-  m.customProgramCacheKey = () => `alps-woods-${full}-${end}-${smooth}`; return m;
+  m.customProgramCacheKey = () => `alps-woods-${full}-${end}-${smooth}-${tone}`; return m;
 }
 
-export async function addWoods(world) {
+/** These squares of trees (`side` m wide) in the scene; the farther off, the fewer: { group, count, parts, update(eye) } */
+export function woodsOf(world, blocks, side, name, tone = [1, 1, 1]) {
   const phone = world.lowDetail, low = phone || world.quality === 'low', plain = low && world.quality !== 'high', full = plain ? 650 : low ? 850 : 1450, end = plain ? 4200 : low ? 5600 : 9000;
-  const blocks = await readWoods(plain ? 0.6 : 1, createWorkSlices()), group = new THREE.Group(), leaves = material(full, end, world.quality === 'high'), square = wholeTree(), parts = []; group.name = 'Woods on the mountainsides'; let count = 0;
+  const group = new THREE.Group(), leaves = material(full, end, world.quality === 'high', tone), square = wholeTree(), parts = []; group.name = name; let count = 0;
   for (const b of blocks) {
-    const place = new THREE.InstancedBufferAttribute(b.place, 4), tree = new THREE.InstancedBufferAttribute(b.tree, 4, true), r = BLOCK * CELL / 2, sphere = new THREE.Sphere(new THREE.Vector3(0, (b.lo + b.hi) / 2 - b.y, 0), Math.hypot(r * 1.4143, (b.hi - b.lo) / 2 + 10));
+    const place = new THREE.InstancedBufferAttribute(b.place, 4), tree = new THREE.InstancedBufferAttribute(b.tree, 4, true), r = side / 2, sphere = new THREE.Sphere(new THREE.Vector3(0, (b.lo + b.hi) / 2 - b.y, 0), Math.hypot(r * 1.4143, (b.hi - b.lo) / 2 + 10));
     const g = new THREE.InstancedBufferGeometry(); for (const name of ['position', 'normal']) g.setAttribute(name, square.attributes[name]); g.setIndex(square.index); g.setAttribute('place', place); g.setAttribute('tree', tree); g.boundingSphere = sphere; g.instanceCount = b.n;
     const mesh = new THREE.Mesh(g, leaves); mesh.position.set(b.x, b.y, b.z); mesh.name = `Wood ${b.x}:${b.z}`; group.add(mesh); parts.push({ mesh, r, ...b }); count += b.n; b.place = b.tree = null;
   }
   world.scene.add(group);
-  world.alps.woods = { group, count, parts, update(eye) {
+  return { group, count, parts, update(eye) {
     for (const p of parts) { const d = Math.hypot(Math.max(0, Math.abs(p.x - eye.x) - p.r), Math.max(0, p.lo - eye.y, eye.y - p.hi), Math.max(0, Math.abs(p.z - eye.z) - p.r)), n = Math.ceil(p.n * Math.min(1, shareAt(d, full, end) * 1.01)); p.mesh.visible = n > 0; p.mesh.geometry.instanceCount = Math.max(1, n); }
   } };
+}
+export async function addWoods(world) {
+  const plain = (world.lowDetail || world.quality === 'low') && world.quality !== 'high'; world.alps.woods = woodsOf(world, await readWoods(plain ? 0.6 : 1, createWorkSlices()), BLOCK * CELL, 'Woods on the mountainsides');
 }

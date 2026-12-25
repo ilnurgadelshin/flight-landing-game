@@ -16,6 +16,8 @@ import {detailPavement,wearTexture} from './pavement.js';
 import {addNightLights} from './night-lights.js';
 import {addCars} from './cars.js';
 import {compressedPhotos} from './compressed-photos.js';
+import {addHillWoods,groundWeave,wooded} from './west-hills.js';
+import {ROOF} from '../alps/wild.js';
 
 const source = (name) => new URL(`../../assets/scenery/${name}.${/^(region|approach|airport|final-approach)(-low|-preview)?$/.test(name)?'webp':'jpg'}`, import.meta.url).href;
 
@@ -25,7 +27,7 @@ export function buildLandscape(world) {
   const fallback = makeGroundTexture(world.maxAniso);
   const uniforms = world.groundUniforms = {
     uRegion: { value: fallback }, uApproach: { value: fallback }, uAirport: { value: fallback }, uFinal: {value:fallback},
-    uGrass: { value: fallback }, uSurfaceDetail:{value:1},
+    uGrass: { value: fallback }, uGrassPhoto: { value: fallback }, uWeave: { value: 0 }, uSurfaceDetail:{value:1},
     uGroundSun: { value: new THREE.Vector2(0, 1) }, uReady: { value: 0 }, uWet: { value: 0 }, uAlbedo: { value: 0.82 },
     ...groundDetailUniforms(fallback),
     ...corridorUniforms(fallback),
@@ -37,8 +39,8 @@ export function buildLandscape(world) {
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGroundXZ; varying float vGroundY;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundXZ = position.xz; vGroundY = position.y;')
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float wooded; varying vec2 vGroundXZ; varying float vGroundY, vWooded;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundXZ = position.xz; vGroundY = position.y; vWooded = wooded;')
       .replace('#include <logdepthbuf_vertex>', `#include <logdepthbuf_vertex>
         #ifndef USE_LOGARITHMIC_DEPTH_BUFFER
           vec4 further = projectionMatrix * vec4(mvPosition.xyz * 1.003, 1.0); gl_Position.z = further.z / further.w * gl_Position.w;
@@ -50,9 +52,11 @@ export function buildLandscape(world) {
       #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
         gl_FragDepth += 2.7e-4;
       #endif`).replace('#include <common>', `#include <common>
-      varying vec2 vGroundXZ; varying float vGroundY; uniform vec2 uGroundSun;
+      varying vec2 vGroundXZ; varying float vGroundY, vWooded; uniform vec2 uGroundSun;
       uniform sampler2D uRegion, uApproach, uAirport, uFinal, uGrass;
-      uniform float uReady, uWet, uAlbedo, uSurfaceDetail;
+      uniform float uReady, uWet, uAlbedo, uSurfaceDetail, uWeave;
+      // (how light the grass is: its root is kept, the finer steps where it is dark)
+      float grassAt(vec2 at,vec2 dx,vec2 dy){float g=textureGrad(uGrass,at,dx,dy).r;return g*g;}
       ${GROUND_DETAIL_GLSL}
       ${CORRIDOR_GLSL}
       ${GROUND_MATERIAL_GLSL}
@@ -99,17 +103,17 @@ export function buildLandscape(world) {
       if(closeSurface>.001&&airfield*uReady<1.){       // (the turf goes over it on the airfield)
         const mat2 turned=mat2(.8,-.6,.6,.8);
         // (6 m repeat in rows from the air: farther than a hundred metres two larger sizes take over, across each other)
-        float weave=smoothstep(70.,190.,length(vViewPosition));vec3 scanned=vec3(0.);
+        float weave=smoothstep(70.,190.,length(vViewPosition));float scanned=0.;
         if(weave<.999){
-          vec3 fineGrass=textureGrad(uGrass,vGroundXZ/6.0,groundDx/6.,groundDy/6.).rgb;
-          vec3 rotatedGrass=textureGrad(uGrass,turned*vGroundXZ/10.7+vec2(.37,.61),turned*groundDx/10.7,turned*groundDy/10.7).rgb;
+          float fineGrass=grassAt(vGroundXZ/6.0,groundDx/6.,groundDy/6.);
+          float rotatedGrass=grassAt(turned*vGroundXZ/10.7+vec2(.37,.61),turned*groundDx/10.7,turned*groundDy/10.7);
           scanned=mix(fineGrass,rotatedGrass,.38);
         }
         if(weave>.001){
           const mat2 across=mat2(.545,-.839,.839,.545);
-          scanned=mix(scanned,.5*(textureGrad(uGrass,vGroundXZ/23.,groundDx/23.,groundDy/23.).rgb+textureGrad(uGrass,across*vGroundXZ/37.+.31,across*groundDx/37.,across*groundDy/37.).rgb),weave);
+          scanned=mix(scanned,.5*(grassAt(vGroundXZ/23.,groundDx/23.,groundDy/23.)+grassAt(across*vGroundXZ/37.+.31,across*groundDx/37.,across*groundDy/37.)),weave);
         }
-        grain=clamp(dot(scanned,vec3(.25,.5,.25))*7.5,.45,1.75);
+        grain=clamp(scanned*7.5,.45,1.75);
       }
       land*=mix(1.0,grain,surfaceMask*closeSurface*.82);
       // Replace photographed forest crowns with a floor beneath the planted trees.
@@ -137,16 +141,18 @@ export function buildLandscape(world) {
       // they were bare brown hills), and the fields have trees, tracks and patches. Each size of it fades
       // before it is smaller than a pixel. (Noise is the dearest thing here: none of it where its result is nothing,
       // which is below the ridges' feet, on the airfield, whose turf goes over it, and past the reach of a size.)
-      vec2 cell=max(abs(groundDx),abs(groundDy));float texel=max(cell.x,cell.y),wild=airfield*uReady<1.?1.-coverTotal:0.,ridge=0.;
-      if(vGroundY>44.&&wild*uReady>.0)ridge=smoothstep(58.,96.,vGroundY+14.*airportPatch(vGroundXZ*.0061+5.))*wild*uReady;
+      vec2 cell=max(abs(groundDx),abs(groundDy));float texel=max(cell.x,cell.y),wild=airfield*uReady<1.?clamp(1.-cover.r-cover.g-cover.b*(1.-smoothstep(.4,.7,vWooded)),0.,1.):0.,ridge=0.;
+      vec2 roofTilt=vec2(0.);
+      if(vWooded>.02&&wild*uReady>.0)ridge=smoothstep(.34,.62,vWooded+.34*(airportPatch(vGroundXZ*.011+5.)-.5))*wild*uReady;
       if(ridge>.01){
-        float fine=1.-smoothstep(3.5,15.,texel),middle=1.-smoothstep(14.,60.,texel);
-        float crowns=.5,lit=0.,shade=0.;
-        if(fine>0.){crowns=airportPatch(vGroundXZ*.074);lit=crowns-airportPatch((vGroundXZ+uGroundSun*5.5)*.074);}
-        if(middle>0.)shade=airportPatch(vGroundXZ*.021+31.)-airportPatch((vGroundXZ+uGroundSun*19.)*.021+31.);
+        // (the roof of a wood: its crowns, each with the way it faces, js/alps/wild.js; the far ridges have its stands only)
+        float fine=(1.-smoothstep(5.,16.,texel))*uWeave,middle=1.-smoothstep(14.,60.,texel);
+        vec3 crowns=vec3(.37,.502,.502);
+        if(fine>0.)crowns=mix(crowns,textureGrad(uGrass,vGroundXZ/${ROOF}.,groundDx/${ROOF}.,groundDy/${ROOF}.).gba,fine);
+        roofTilt=(crowns.gb-.502)*1.9*ridge;
         float stands=airportPatch(vGroundXZ*.0173+2.7),slopes=airportPatch(vGroundXZ*.0042+8.1);
         vec3 forest=mix(vec3(.026,.046,.018),vec3(.052,.064,.021),clamp(stands*.6+slopes*.7-.2,0.,1.));
-        forest*=1.+fine*(1.3*lit+.5*(crowns-.5))+middle*(.7*(stands-.5)+.8*shade);
+        forest*=(.42+1.15*crowns.r)*1.55*(1.+middle*.7*(stands-.5));
         land=mix(land,forest,ridge*.92);
       }
       float distant=smoothstep(700.,2200.,length(vViewPosition))*(1.-ridge)*wild;
@@ -165,8 +171,8 @@ export function buildLandscape(world) {
         const mat2 across=mat2(.545,-.839,.839,.545);
         float tuft=1.,seen=1.-smoothstep(60.,620.,length(vViewPosition));
         if(seen>0.){
-          vec3 grass=textureGrad(uGrass,vGroundXZ/18.0,groundDx/18.,groundDy/18.).rgb+textureGrad(uGrass,across*vGroundXZ/29.0+.31,across*groundDx/29.,across*groundDy/29.).rgb;
-          tuft=clamp(dot(grass,vec3(.3,.6,.1))*3.9,.35,1.9);
+          float grass=grassAt(vGroundXZ/18.0,groundDx/18.,groundDy/18.)+grassAt(across*vGroundXZ/29.0+.31,across*groundDx/29.,across*groundDy/29.);
+          tuft=clamp(grass*3.95,.35,1.9);
         }
         float broad=airportPatch(vGroundXZ*.0137+3.1)+.6*airportPatch(vGroundXZ*.043+9.7);
         vec3 turf=vec3(.088,.128,.044)*mix(1.,tuft,seen*.8)*(.86+.18*broad);
@@ -201,7 +207,10 @@ export function buildLandscape(world) {
         vec3 groundZ=cross(groundBaseNormal,groundX);
         vec2 legacyNormal=legacySurface.rg*2.-1.;
         normal=normalize(normal+(groundX*legacyNormal.x-groundZ*legacyNormal.y)*.48*max(surfaceMask,airfield)*closeSurface*(1.0-materialReach)*uGroundMaterialsReady);
-        normal=normalize(normal+(groundX*groundSurface.x+groundZ*groundSurface.y)*materialReach*.65);`)
+        normal=normalize(normal+(groundX*groundSurface.x+groundZ*groundSurface.y)*materialReach*.65);
+        normal=normalize(normal+groundX*roofTilt.x-groundZ*roofTilt.y);`)
+      // (against the sun a wood has no sheen)
+      .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n        reflectedLight.indirectSpecular*=1.-.75*ridge; reflectedLight.directSpecular*=1.-ridge;')
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
         roughnessFactor=mix(roughnessFactor,.72+.28*legacySurface.b,
           max(surfaceMask,airfield)*closeSurface*uGroundMaterialsReady);
@@ -222,12 +231,12 @@ export function buildLandscape(world) {
     for (let i=0;i<p.count;i++) p.setY(i,TERRAIN.heightAt(p.getX(i),p.getZ(i))-0.05);
     // Sample the same normal on both sides of a patch boundary. Deriving it
     // independently from differently sized edge triangles leaves visible seams.
-    const normals=geometry.attributes.normal,probe=24;
+    const normals=geometry.attributes.normal,probe=24,woods=new Float32Array(p.count);
     for(let i=0;i<p.count;i++){
       const px=p.getX(i),pz=p.getZ(i);
       const nx=TERRAIN.heightAt(px-probe,pz)-TERRAIN.heightAt(px+probe,pz);
       const nz=TERRAIN.heightAt(px,pz-probe)-TERRAIN.heightAt(px,pz+probe);
-      const length=Math.hypot(nx,2*probe,nz);normals.setXYZ(i,nx/length,2*probe/length,nz/length);
+      const length=Math.hypot(nx,2*probe,nz);woods[i]=wooded(px,pz,p.getY(i),Math.hypot(nx,nz)/(2*probe));normals.setXYZ(i,nx/length,2*probe/length,nz/length);
     }
     // Neighbouring patches use different resolutions. Hide their T-junction
     // gaps with buried skirts; no extra ground layer covers the sampled surface.
@@ -236,6 +245,7 @@ export function buildLandscape(world) {
     for(let i=0;i<segments;i++)edge.push(i*(segments+1)+segments);
     for(let i=segments;i>0;i--)edge.push(segments*(segments+1)+i);
     for(let i=segments;i>0;i--)edge.push(i*(segments+1));
+    geometry.setAttribute('wooded',new THREE.BufferAttribute(woods,1));
     const skirtP=[],skirtN=[],indices=[];
     for(const i of edge){
       skirtP.push(p.getX(i),p.getY(i),p.getZ(i),p.getX(i),p.getY(i)-200,p.getZ(i));
@@ -246,6 +256,7 @@ export function buildLandscape(world) {
     skirtGeo.setAttribute('position',new THREE.Float32BufferAttribute(skirtP,3));
     skirtGeo.setAttribute('normal',new THREE.Float32BufferAttribute(skirtN,3));
     skirtGeo.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(edge.length*4),2));
+    skirtGeo.setAttribute('wooded',new THREE.BufferAttribute(new Float32Array(edge.length*2),1));
     skirtGeo.setIndex(indices);
     const patch=mergeGeometries([geometry,skirtGeo]);geometry.dispose();skirtGeo.dispose();
     const lot=nearby&&!low?`${x}:${z}`:`${nearby}:${Math.floor(x/20000)}:${Math.floor((z+5000)/20000)}`;
@@ -297,7 +308,7 @@ export function buildLandscape(world) {
       await Promise.allSettled([buildings,roads,corridor]); // imagery still works if vector data is missing
       await addWoodland(world,airport.image,final.image);
     });
-    const grass=load('grass-color',true,true).then(t=>uniforms.uGrass.value=t);
+    const grass=load('grass-color',true,true).then(t=>{uniforms.uGrassPhoto.value=t;const weave=groundWeave(t.image);weave.anisotropy=world.maxAniso;uniforms.uGrass.value=weave;uniforms.uWeave.value=1;});
     const jobs=[buildings,roads,ready,detail,corridor,grass,loadGroundMaterials(world)];
     // One surface set is shared by all pavement. World-space mapping keeps the size of
     // aggregate constant on a runway, a connector, and the apron.
@@ -309,6 +320,7 @@ export function buildLandscape(world) {
         for(const mat of [world.runwayMat,...world.pavementMats,world.approachRoadMaterial].filter(Boolean)) detailPavement(mat,world.pavementTextures,{painted:!!mat.map,wet:uniforms.uWet});
       }));
     jobs.push(Promise.allSettled([buildings,roads,corridor,grass]).then(()=>addGroundCover(world)));
+    jobs.push(Promise.allSettled([buildings,roads,corridor]).then(()=>addHillWoods(world)));
     jobs.push(Promise.allSettled([buildings,roads]).then(()=>{addNightLights(world);addCars(world);}));
     const progress=world.sceneryProgress;progress.total+=jobs.length;   // the loading screen's finer steps
     const results=await Promise.allSettled(jobs.map(job=>job.finally(()=>progress.done++)));
