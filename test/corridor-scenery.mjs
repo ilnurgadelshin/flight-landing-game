@@ -89,7 +89,8 @@ try{
      // Isolate the terrain material: settled close grass otherwise hides the
      // pixels this assertion is meant to exercise. Review captures retain it.
      const grass=w.groundCover?.mesh,grassVisible=grass?.visible;if(grass)grass.visible=false;
-     const after=grab();w.groundUniforms.uCorridorInfluence.value=0;const before=grab();w.groundUniforms.uCorridorInfluence.value=1;if(grass)grass.visible=grassVisible;w.render();
+     // (against the bare photograph: without the reviewed cover, the rough land's grass and the fields laid over it)
+     const u=w.groundUniforms,weave=u.uWeave.value,fields=w.fields?.group;const after=grab();u.uCorridorInfluence.value=0;u.uWeave.value=0;if(fields)fields.visible=false;const before=grab();u.uCorridorInfluence.value=1;u.uWeave.value=weave;if(fields)fields.visible=true;if(grass)grass.visible=grassVisible;w.render();
      let total=0,n=0;for(let y=130;y<295;y++)for(let x=40;x<440;x++)for(let k=0;k<3;k++){const i=(y*c.width+x)*4+k;total+=Math.abs(after[i]-before[i]);n++;}return total/n;
     });assert.ok(delta>2,`Surface reconstruction must visibly reach the near ground: ${delta}`);(report.groundPixelDelta??={})[view]=delta;
    }

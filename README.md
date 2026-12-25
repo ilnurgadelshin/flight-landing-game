@@ -1075,6 +1075,11 @@ The visual assets are bundled locally and need no map service, account or API ke
   hedges stand along others. What looked like brown scrub between them are woods photographed without leaves: they are planted where
   the photographs show them, and the rough land keeps the photographs' light and dark under grass that is sharp. The houses are drawn by
   squares of 3 km instead of 1: 540 draws a frame on short final instead of 840, which more than pays for all this.
+- **A phone's last step** (`js/world/sharp-screen.js`): the 3D picture is drawn with about half of a phone's pixels each way, as every one
+  of them is dear, and the browser stretched it over the screen; the panels' lettering, five pixels high, could not be read. Now the
+  canvas has the screen's full resolution: the picture is enlarged with a filter that keeps it crisp (Catmull-Rom, without rims),
+  and what is text (lettering, number windows, displays) is drawn once more over it in the screen's own pixels, behind the
+  knobs and levers that hide it. A phone that cannot keep up loses this first, then the good graphics. `?sharp=0` switches it off.
 - **The other airliners** (`js/world/airliner-paint.js`): the models had good shapes and a small picture of plain colours. Now every
   triangle knows what it is a part of (body, wing, tail, fin, engine) and where it lies on the airframe in metres, and is painted
   from that for each pixel, sharp at any distance: cabin windows with some blinds down, doors, holds and overwing exits, flight deck

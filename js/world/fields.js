@@ -8,6 +8,7 @@ import { TERRAIN } from '../physics/terrain.js';
 import { makeRng } from '../physics/atmosphere.js';
 import { sceneryGroundHeight } from './scenery-ground.js';
 import { createWorkSlices } from './work-slices.js';
+import { GROUND_MATERIAL_GLSL } from './ground-materials.js';
 
 export const KIND = { TILLED: 0, STRAW: 1, GRAIN: 2, HAY: 3, PASTURE: 4, MAIZE: 5 };
 export const BAND = 9;                            // the headland: this far in from the edge (m), as the outlines have it
@@ -112,7 +113,7 @@ function fieldMaterial(world) {
   const material = new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true }), base = THREE.Material.prototype.onBeforeCompile, u = world.groundUniforms;
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);
-    for (const k of ['uAirport', 'uFinal', 'uGrass', 'uWet', 'uAlbedo', 'uReady', 'uWeave']) shader.uniforms[k] = u[k];
+    for (const k of ['uAirport', 'uFinal', 'uGrass', 'uWet', 'uAlbedo', 'uReady', 'uWeave', ...Object.keys(u).filter((name) => name.startsWith('uGroundMaterials') || name.startsWith('uGroundColor') || name === 'uGroundSurface')]) shader.uniforms[k] = u[k];
     // (between the land and all that lies on it: half as far back as the land gives way, landscape.js)
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 field; varying vec3 vField; varying vec2 vFieldXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvField = field; vFieldXZ = (modelMatrix * vec4(position, 1.)).xz;')
@@ -123,11 +124,11 @@ function fieldMaterial(world) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <logdepthbuf_fragment>', `#include <logdepthbuf_fragment>
       #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
         gl_FragDepth += 1.35e-4;
-      #endif`).replace('#include <common>', '#include <common>\n' + GLSL).replace('#include <map_fragment>', `
+      #endif`).replace('#include <common>', '#include <common>\n' + GLSL + GROUND_MATERIAL_GLSL).replace('#include <map_fragment>', `
       float kind = floor(vField.z), own = fract(vField.z), edge = vField.y, wu = fwidth(vField.x), we = fwidth(edge), away = length(vViewPosition);
       vec2 dx = dFdx(vFieldXZ), dy = dFdy(vFieldXZ); float texel = max(length(dx), length(dy));
       bool headland = edge < ${(BAND - 0.4).toFixed(1)}; float lane = headland ? edge + .4 : vField.x + own * 40., w = headland ? we : wu;
-      float tone = 1.; vec3 land = vec3(1.), earth = vec3(.150, .104, .066);
+      float tone = 1.; vec3 land = vec3(1.), earth = vec3(.128, .108, .068);
       // broad light and dark, wet and dry, as the photograph has it
       vec2 at = vFieldXZ / 8000. * vec2(1., -1.) + .5, on = vec2(.75, 0.);
       if (uReady > 0. && vFieldXZ.x > -3900.) {
@@ -143,7 +144,7 @@ function fieldMaterial(world) {
         float cut = kind == 1. ? 9.1 : 6.1; tone *= 1. + .070 * bout(lane, cut, w); crop = mix(crop, vec3(1.16, 1.15, 1.10), line(lane, cut * 2., 1.7, w));
         tone *= 1. + .30 * (line(lane, .76, .30, w) - .40); if (texel < 2.5) tone *= 1. + .34 * (fieldNoise(vFieldXZ * .9) - .5) * (1. - texel / 2.5);
       } else if (kind == 2.) {               // young grain: the sprayer's wheel tracks
-        float track = max(line(lane - .95, 24., .55, w), line(lane + .95, 24., .55, w)); tone *= 1. + .035 * bout(lane, 3.05, w); land = mix(land, earth / max(vColor.rgb, .02) * .8, track * .75);
+        float track = max(line(lane - .95, 24., .55, w), line(lane + .95, 24., .55, w)); tone *= 1. + .035 * bout(lane, 3.05, w); land = mix(land, earth / max(vColor.rgb, .02) * .8, track * .55);
         if (texel < 2.) tone *= 1. + .26 * (fieldNoise(vFieldXZ * vec2(1.3, 1.1)) - .5) * (1. - texel / 2.);
       } else if (kind == 3.) {               // hay: mown to and fro, the swaths lying in rows
         float swath = own < .55 ? line(lane, 8.4, 1.5, w) : 0.; tone *= 1. + .075 * bout(lane, own < .55 ? 8.4 : 3.2, w) - .22 * (own < .55 ? line(lane + 1.2, 8.4, .8, w) : 0.); land = mix(land, vec3(.300, .262, .118) / max(vColor.rgb, .02), swath * .62);
@@ -162,8 +163,14 @@ function fieldMaterial(world) {
       float rough = texel < 6. ? .45 * fieldNoise(vFieldXZ * .19) + .35 * fieldNoise(vFieldXZ * .83) + .20 * (texel < 1. ? fieldNoise(vFieldXZ * 3.1) : .5) : .5, verge = clamp((1.7 + 1.5 * rough - edge) / max(we, .05) + .5, 0., 1.) * (kind == 4. ? .5 : 1.);
       vec3 weeds = mix(vec3(.052, .074, .026), vec3(.150, .146, .060), rough * rough) / max(vColor.rgb, .02);
       land = mix(land * crop * tone, weeds * (.8 + .4 * rough), verge * .85);
+      // right before the eye the scanned earth and grass, as the land has them
+      float scanned = (1. - smoothstep(35., 260., away)) * uGroundMaterialsReady * uGroundMaterialsInfluence; vec3 relief = vec3(0., 0., 1.);
+      if (scanned > .001) { vec3 scan; groundMaterial(vFieldXZ, dx, dy, kind == 0. || kind == 1. || kind == 5. ? 1. : 0., scan, relief); land *= mix(vec3(1.), scan, scanned * .8); }
       diffuseColor.rgb *= land * uAlbedo * 1.12 * mix(1., .65, uWet);
-    `).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectSpecular *= .4;');
+    `).replace('#include <normal_fragment_maps>', `if (scanned > .001) {
+        vec3 east = (viewMatrix * vec4(1., 0., 0., 0.)).xyz; east -= normal * dot(east, normal); east *= inversesqrt(max(dot(east, east), 1e-6)); vec3 north = cross(normal, east);
+        normal = normalize(normal + (east * relief.x + north * relief.y) * scanned * .65);
+      }`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectSpecular *= .4;');
   };
   return material;
 }

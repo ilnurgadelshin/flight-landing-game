@@ -39,7 +39,7 @@ for(const node of source.getRoot().listNodes()){
       const size=c.max.map((v,i)=>v-c.min[i]);
       // Thin, forward-facing marks on the MCP and main panel. Joined source
       // meshes also contain solid parts: exclude every thick/large component.
-      if(!(c.min[0]>-.85&&c.max[0]<.75&&c.min[1]>-.65&&c.max[1]<0&&c.min[2]>-1.01&&c.max[2]<-.85&&size[2]<.0016&&Math.max(size[0],size[1])<.05&&Math.min(size[0],size[1])>.00015))continue;
+      if(!(c.min[0]>-.85&&c.max[0]<.75&&c.min[1]>-.65&&c.max[1]<0&&c.min[2]>-1.01&&c.max[2]<-.85&&size[2]<.0020&&Math.max(size[0],size[1])<.05&&Math.min(size[0],size[1])>.00015))continue;
       const normal=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3(),cc=new THREE.Vector3();
       for(const face of c.faces){
         a.fromArray(pos,indices.getScalar(face)*3);b.fromArray(pos,indices.getScalar(face+1)*3).sub(a);cc.fromArray(pos,indices.getScalar(face+2)*3).sub(a);

@@ -27,7 +27,7 @@ try{
     w.render();const root=s.cockpit.authoredModel,meshes=[];root.traverse(m=>{if(m.isMesh&&m.name.startsWith('TextAtlas'))meshes.push(m);});
     return {labels:root.userData.forwardLabels||null,draws:meshes.length,triangles:meshes.reduce((n,m)=>n+m.geometry.index.count/3,0),coverage:meshes[0]?.material.map.format===T.RedFormat,errors:w.assetErrors};
    },{view,viewport});
-   assert.deepEqual(result.errors,[]);if(!baseline){if(phone){assert.equal(result.labels.glyphs,1490);assert.equal(result.draws,4);assert.equal(result.triangles,834);assert.equal(result.coverage,true);}else assert.equal(result.labels,null);}
+   assert.deepEqual(result.errors,[]);if(!baseline){if(phone){assert.equal(result.labels.glyphs,1520);assert.equal(result.draws,4);assert.equal(result.triangles,878);assert.equal(result.coverage,true);}else assert.equal(result.labels,null);}
    await page.screenshot({path:`test/output/${label}-${tier}-${view}.png`});report.results.push({tier,view,...result});
    if(process.env.RECORD_VIDEO==='1'&&phone&&['flare','close'].includes(view)){
     const video=await page.evaluate(async()=>{

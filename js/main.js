@@ -45,7 +45,7 @@ async function boot() {
   await new Promise((r) => setTimeout(r, 30));
   const canvas = document.getElementById('gl');
   const world = new World(canvas, { lowDetail, quality: phoneQuality ? 'high' : quality, pixelRatio: selfTest?1:autoQuality?1:touchFirst ? Math.min(window.devicePixelRatio || 1, 1.5) : undefined,
-    logDepth: params.has('depth')?params.get('depth')!=='plain':undefined, antialias: params.has('msaa')||undefined });   // (both only for the self-test to compare)
+    sharp: touchFirst&&!selfTest&&params.get('sharp')!=='0', logDepth: params.has('depth')?params.get('depth')!=='plain':undefined, antialias: params.has('msaa')||undefined });   // (both only for the self-test to compare)
   world.autoQuality=autoQuality||phoneQuality;
   ui.hideLoading('Loading flight deck…');
   await new Promise((r) => setTimeout(r, 10));

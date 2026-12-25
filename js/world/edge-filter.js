@@ -59,8 +59,9 @@ export class EdgeFilter {
     }
     this.material.uniforms.displayCount.value=n;
   }
-  render(renderer,camera,cockpitVisible=true){
-    if(!this.enabled)return;
+  /** @param target where to, instead of the screen (sharp-screen.js) */
+  render(renderer,camera,cockpitVisible=true,target=null){
+    if(!this.enabled&&!target)return;
     this.projectDisplays(camera,cockpitVisible);
     renderer.getDrawingBufferSize(this.size);
     const {x:w,y:h}=this.size;
@@ -72,7 +73,7 @@ export class EdgeFilter {
     }
     renderer.copyFramebufferToTexture(this.texture);
     const clear=renderer.autoClear;renderer.autoClear=false;
-    try{this.quad.render(renderer);}finally{renderer.autoClear=clear;}
+    try{if(target)renderer.setRenderTarget(target);this.quad.render(renderer);}finally{renderer.autoClear=clear;if(target)renderer.setRenderTarget(null);}
   }
   dispose(){this.texture?.dispose();this.texture=null;this.material.dispose();this.quad.dispose();}
 }

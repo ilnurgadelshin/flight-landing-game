@@ -39,6 +39,7 @@
     "test:runway": "node test/runway-sampling.mjs && node test/runway-surfaces.mjs",
     "test:airport-ground": "node test/taxiway-markings.mjs && node test/airport-ground.mjs",
     "test:labels": "node test/cockpit-labels.test.mjs && node test/label-sampling.mjs && node test/forward-labels.mjs",
+    "test:sharp-screen": "node test/sharp-screen.mjs",
     "test:edges": "node test/edge-filter.mjs && node test/edge-filter-compat.mjs && node test/landing-edge.mjs"
   },
   "license": "MIT",

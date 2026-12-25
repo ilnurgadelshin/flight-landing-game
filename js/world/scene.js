@@ -34,6 +34,7 @@ import { Rain } from './rain.js';
 import { buildOvercast } from './overcast.js';
 import { addAirportDetail } from './airport-detail.js';
 import { addRamp } from './ramp.js';
+import { SharpScreen } from './sharp-screen.js';
 import { flood, floodlit, floodlitAll } from './floodlight.js';
 import { cabin } from './airliner-paint.js';
 import { buildAirportArchitecture } from './airport-architecture.js';
@@ -158,6 +159,7 @@ export class World {
       // hid the lights standing on the runway (a logarithmic depth ignores it): only the fixed part is used.
       const gl = renderer.getContext(), offset = gl.polygonOffset.bind(gl); gl.polygonOffset = (factor, units) => offset(0, units);
     }
+    this.sharp=opts.sharp&&this.lowDetail&&this.quality==='high'?new SharpScreen(this,window.devicePixelRatio||1):null;   // (a phone's own pixels for its last step)
     this.edgeFilter=this.lowDetail?new EdgeFilter():null;   // (on high too: the flight deck is drawn without MSAA there)
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
@@ -292,7 +294,7 @@ export class World {
   /** Drop expensive effects without restarting a flight or moving its camera. */
   reduceQuality() {
     if(this.quality==='low'){this.edgeFilter?.dispose();this.edgeFilter=null;return;}
-    this.quality='low';this.renderer.shadowMap.enabled=false;this.groundCover?.reduceQuality();this.windshield?.reduceQuality();this.precipitation?.reduceQuality();
+    this.quality='low';if(this.sharp){this.sharp.enabled=false;this.sharp.sort();this.sharp.dispose();this.sharp=null;this.resize();}this.renderer.shadowMap.enabled=false;this.groundCover?.reduceQuality();this.windshield?.reduceQuality();this.precipitation?.reduceQuality();
     for(const light of [this.sun,this.cockpitSun]){
       light.castShadow=false;light.shadow.map?.dispose();light.shadow.map=null;
     }
@@ -327,6 +329,7 @@ export class World {
       const pr = Math.min(this.renderer.getPixelRatio(), Math.sqrt(3.7e6 / (w * h)));
       this.composer.setPixelRatio(pr); this.composer.setSize(w, h);
     }
+    this.sharp?.resize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -883,7 +886,8 @@ export class World {
         if (deck) { inside(); gl.depthRange(0, FRONT); cam.layers.mask = GLASS; r.render(this.cockpitScene, cam); }
       }
     } finally { gl.depthRange(0, 1); r.autoClear = true; cam.layers.mask = 1; plane(near); }
-    if (!deck) this.edgeFilter?.render(r, cam, false);
+    if (this.sharp?.on && this.edgeFilter) this.sharp.finish(cam, deck, (draw) => { try { inside(); draw(); } finally { plane(near); } });
+    else if (!deck) this.edgeFilter?.render(r, cam, false);
     else if (!this.displayFocused) this.edgeFilter?.render(r, cam);
   }
 

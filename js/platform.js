@@ -144,7 +144,7 @@ export class ResolutionScaler {
     this.capped = false;      // the browser shows fewer frames than there could be
   }
   reduceEffects() {
-    this.world.reduceQuality();
+    if (this.world.sharp?.on) this.world.sharp.off(); else this.world.reduceQuality();       // (first the sharp last step alone)
     this.slow = 0; this.probe = null; this.trial = null; this.hold = 0; this.ceiling = this.maxCeiling;   // a cheaper scene may afford more pixels
   }
   /** @param wholeMs how long a frame takes until it is drawn (WholeFrame), 0: not known @param limitMs what the browser itself keeps to (FramePacer.limit) */
@@ -292,7 +292,7 @@ export class FrameStats {
     const limit = this.pacer.limit, avg = this.t / this.ms.length, saving = avg > 31 && avg < 36 && (limit > 28 || (this.whole?.ms && this.whole.ms < 14));
     const screen = saving ? '30 Hz (held back)' : this.pacer.period && this.pacer.period < 20 ? `${Math.round(1000 / this.pacer.period)} Hz` : '? Hz';   // (a slow picture hides it)
     this.el.textContent = `${Math.round(1000 * this.ms.length / this.t)} fps · uneven ${(100 * late).toFixed(0)} % · longest ${Math.round(s[s.length - 1])} ms · drawn in ${this.whole?.ms ? this.whole.ms.toFixed(0) : '?'} ms, our work ${c[c.length >> 1].toFixed(0)} · ${Math.round(this.draws / this.ms.length)} draws · `
-      + `${w.quality} · ${w.renderer.domElement.width}×${w.renderer.domElement.height} (${w.pixelRatio.toFixed(2)}×) · screen ${screen}`;
+      + `${w.quality} · ${Math.floor(innerWidth * w.pixelRatio)}×${Math.floor(innerHeight * w.pixelRatio)} (${w.pixelRatio.toFixed(2)}×) on ${w.renderer.domElement.width}×${w.renderer.domElement.height} · screen ${screen}`;
     this.t = 0; this.ms = []; this.code = []; this.draws = 0;
   }
 }

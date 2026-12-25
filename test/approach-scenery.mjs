@@ -155,6 +155,8 @@ try{
           // Their visible contribution and registration have separate site checks.
           const site=w.approachBuildings.group.getObjectByName('Valley roadside grounds'),visible=site?.visible;
           if(site)site.visible=false;
+          // (and the fields and the rough grass laid over the photographs: js/world/fields.js, landscape.js)
+          const u=w.groundUniforms,weave=u.uWeave.value,fields=w.fields?.group;u.uWeave.value=0;if(fields)fields.visible=false;
           const grab=()=>{w.render();ctx.drawImage(w.renderer.domElement,0,0,640,400);return ctx.getImageData(0,0,640,400).data;};
           const before=grab(),weights=[0,1,2,3].map(i=>w.groundUniforms[`uDetailRect${i}`].value.w);
           for(let i=0;i<4;i++)w.groundUniforms[`uDetailRect${i}`].value.w=0;
@@ -162,7 +164,7 @@ try{
           for(let y=250;y<390;y++)for(let x=230;x<620;x++){
             const i=(y*640+x)*4;for(let k=0;k<3;k++){change+=Math.abs(before[i+k]-fallback[i+k]);n++;}
           }
-          for(let i=0;i<4;i++)w.groundUniforms[`uDetailRect${i}`].value.w=weights[i];if(site)site.visible=visible;w.render();
+          for(let i=0;i<4;i++)w.groundUniforms[`uDetailRect${i}`].value.w=weights[i];if(site)site.visible=visible;u.uWeave.value=weave;if(fields)fields.visible=true;w.render();
           return change/n;
         });
         assert.ok(detailPixels>2,`${tier}: loaded detail imagery must visibly change near-ground pixels (delta ${detailPixels})`);
