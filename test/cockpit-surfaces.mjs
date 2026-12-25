@@ -59,13 +59,20 @@ try {
       if((slot(a)!==slot(b)||slot(a)!==slot(c))&&Math.max(attr.getZ(a),attr.getZ(b),attr.getZ(c))>0)crossingFaces++;
      }
     });
-    return {finishes:c.authoredModel.userData.surfaceDetail,finishBytes,invalid,paddingInside,paddingOutside,screenFinishes,consoleFinish,crossingFaces,
+    // the baked shade: full light on the open panel, less right beside a knob and under the glareshield's lip; the numbers in the model's own windows; the lettering lit at night
+    const relief=w.cabinEnvironment.relief,at=(x,y)=>{const d=new Uint8Array(4);w.renderer.readRenderTargetPixels(relief,Math.round((x+1.06)/2.12*2045)+1,384+Math.round((y+.655)/.6625*637)+1,1,1,d);return d[0]/255;};
+    const near=[];for(let a=0;a<8;a++)near.push(at(-.216+Math.cos(a*Math.PI/4)*.0145,-.153+Math.sin(a*Math.PI/4)*.0145));
+    const shade={open:at(-.29,-.262),knob:Math.min(...near),lip:at(-.29,-.228),windows:c.root.getObjectByName('Live flight instruments').children.filter(o=>o.name==='MCP window').length,seals:!!c.root.getObjectByName('Seals'),screws:c.root.getObjectByName('Frame screws').count,letters:c.lettering.length,glow:c.lettering[0].emissiveIntensity};
+    return {shade,finishes:c.authoredModel.userData.surfaceDetail,finishBytes,invalid,paddingInside,paddingOutside,screenFinishes,consoleFinish,crossingFaces,
      eye:c.eyeLocal.toArray(),probes,assets:w.assetErrors};
    },{tier,view});
    assert.deepEqual(result.assets,[]);assert.deepEqual(result.finishes.errors,[]);
    if(!process.env.REVIEW_ROOT){
     assert.equal(result.finishes.wearSize,tier==='high'?2048:1024);
     for(const region of ['pedestal','overhead','headliner'])assert.ok(result.finishes.regions[region]>100,`${region} has fitted finish coordinates`);
+    const q=result.shade;assert.ok(q.open>.9&&q.knob<q.open-.15&&q.lip<q.open-.1,`Parts shade the panel about them: ${JSON.stringify(q)}`);
+    assert.ok(q.windows===6&&q.seals&&q.screws>60&&q.letters>0,`Six number windows, seals and screws: ${JSON.stringify(q)}`);
+    assert.equal(q.glow>0,['night','storm'].includes(view),`Lettering is lit from behind when it is dark, not by day: ${view} ${q.glow}`);
     assert.equal(result.invalid,0,'All part UVs and weights are finite and bounded');
     assert.equal(result.crossingFaces,0,'No active face interpolates across separate atlas slots');
     assert.equal(result.consoleFinish,'trim','Both visible side consoles receive their verified liner finish');

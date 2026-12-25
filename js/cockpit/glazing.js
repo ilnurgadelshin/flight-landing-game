@@ -32,6 +32,34 @@ export function paneGeometry(index){
  }
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();return g;
 }
+/** What holds a pane: a rubber seal round its edge, and the screws of the frame about it (each where a look from the eye past the edge meets the frame). */
+export function windowSeals(model,eye){
+ const group=new THREE.Group(),at=[],index=[];group.name='Window seals';
+ const frames=[];model.traverse(o=>{if(o.isMesh&&o.material.name==='Material.008')frames.push(o);});
+ const ray=new THREE.Raycaster(),screws=[],Z=new THREE.Vector3(0,0,1),normal=new THREE.Vector3();
+ const edge=(k,s)=>s<1?[s,0]:s<2?[1,s-1]:s<3?[3-s,1]:[0,4-s];
+ for(let k=0;k<6;k++){
+  const middle=new THREE.Vector3(...panePoint(k,.5,.5)),n=96,first=at.length/3;
+  for(let i=0;i<=n;i++){
+   const s=i/n*4%4,[u,v]=edge(k,s),rim=new THREE.Vector3(...panePoint(k,u,v)),to=middle.clone().sub(rim).normalize(),near=eye.clone().sub(rim).normalize();
+   // a strip 9 mm wide, its inner lip on the glass, its back 4 mm towards the cabin
+   for(const [a,b] of [[-.003,.005],[.002,.007],[.009,.001]])at.push(...rim.clone().addScaledVector(to,a).addScaledVector(near,b));
+   if(i<n)for(const j of [0,1]){const p=first+i*3+j;index.push(p,p+1,p+3,p+1,p+4,p+3);}
+  }
+  for(let i=0;i<44;i++){
+   const [u,v]=edge(k,(i+.5)/44*4),rim=new THREE.Vector3(...panePoint(k,u,v)),out=rim.clone().sub(middle).normalize(),aim=rim.clone().addScaledVector(out,.017);
+   ray.set(eye,aim.clone().sub(eye).normalize());ray.far=aim.distanceTo(eye)+.05;const hit=ray.intersectObjects(frames,false)[0];
+   if(!hit||hit.distance<ray.far-.13)continue;normal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);if(normal.dot(ray.ray.direction)>0)normal.negate();
+   if(screws.every(m=>m.at.distanceTo(hit.point)>.03))screws.push({at:hit.point.clone(),turn:new THREE.Quaternion().setFromUnitVectors(Z,normal)});
+  }
+ }
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(at,3));g.setIndex(index);g.computeVertexNormals();
+ const seal=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x17191a,roughness:.62,side:THREE.DoubleSide}));seal.name='Seals';group.add(seal);
+ const heads=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0034,.0040,.0016,10).rotateX(Math.PI/2),new THREE.MeshStandardMaterial({color:0x83878a,roughness:.42,metalness:.6}),screws.length),slots=new THREE.InstancedMesh(new THREE.BoxGeometry(.0052,.0009,.0006),new THREE.MeshStandardMaterial({color:0x202324,roughness:.8}),screws.length);
+ const m=new THREE.Matrix4(),one=new THREE.Vector3(1,1,1),q=new THREE.Quaternion();
+ screws.forEach((s,i)=>{m.compose(s.at,s.turn,one);heads.setMatrixAt(i,m);q.copy(s.turn).multiply(new THREE.Quaternion().setFromAxisAngle(Z,i*1.7));m.compose(s.at.clone().addScaledVector(new THREE.Vector3(0,0,1).applyQuaternion(s.turn),.0009),q,one);slots.setMatrixAt(i,m);});
+ heads.name='Frame screws';slots.name='Frame screw slots';group.add(heads,slots);group.traverse(o=>{o.receiveShadow=true;});return group;
+}
 const WET_VERT=`varying vec2 vPaneUV;
 #include <common>
 #include <logdepthbuf_pars_vertex>

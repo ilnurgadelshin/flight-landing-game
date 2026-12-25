@@ -37,8 +37,8 @@ export class DisplayTurns {
 
 export class Cockpit {
   /** @param phone its displays are seen on a phone: fewer redraws */
-  constructor(camera, { lowDetail = false, phone = false } = {}) {
-    this.lowDetail = lowDetail;
+  constructor(camera, { lowDetail = false, phone = false, fine = true } = {}) {
+    this.lowDetail = lowDetail; this.fine = fine;
     this.camera = camera;
     this.turns = new DisplayTurns(DISPLAY_HZ[phone ? 'phone' : 'computer']);
     this.fresh = [];                      // the textures drawn in this frame (js/view.js copies them)
@@ -315,13 +315,14 @@ export class Cockpit {
     this.root.add(this.flood);
   }
 
-  setNight(night) {
+  setNight(night, dusk = false) {
     // at night the flood and dome lights are turned well down, as crews fly: a dark flight deck
     // keeps night vision and lets the displays stand out (the panel stays readable, dimmer than by day)
     // Daylight supplies most cabin illumination. Strong warm lamps flattened
     // the modeled panels and gave the neutral source materials a brown cast.
     this.dome.intensity = night ? 0.25 : 0.45;
     this.flood.intensity = night ? 0.25 : 0.12;
+    this.letterGlow = night ? 0.5 : dusk ? 0.16 : 0;           // (the lettering is lit from behind)
   }
 
   // ------------------------------------------------------------------ per frame
@@ -407,6 +408,7 @@ export class Cockpit {
   }
 
   /** Where the moving parts that cast a shadow stand (rad, m), as a list of numbers: js/world/static-batch.js CabinShadow. */
+  levers() { return [...this.yokes.map((y) => y.col), ...this.throttles.map((t) => t.piv), this.sbLever, this.flapLever, this.gearLever].filter(Boolean); }
   movingParts() {
     const p = this._parts = this._parts || []; let n = 0;
     for (const t of this.throttles) { p[n++] = t.piv.rotation.x; p[n++] = t.rev.rotation.x; }
@@ -460,6 +462,7 @@ export class Cockpit {
       if (extra.rain) { this.wiperT = (this.wiperT || 0) + dt * 2.2; const a = (Math.sin(this.wiperT) * 0.5 + 0.5) * 1.1; this.wipers[0].rotation.z = 1.25 - a; this.wipers[1].rotation.z = -1.25 + a; }
       else { this.wipers[0].rotation.z = 1.25; this.wipers[1].rotation.z = -1.25; }
     }
+    const glow = extra.power && !extra.power.displays ? 0 : this.letterGlow || 0; if (glow !== this._glow) { this._glow = glow; for (const m of this.lettering || []) m.emissiveIntensity = glow; }
     // without AC power the displays are dark (the full procedures, js/systems.js); the standby
     // instruments run from the battery
     if (extra.power && !extra.power.displays) {
@@ -469,7 +472,7 @@ export class Cockpit {
       }
       if (extra.power.standby) { this._deadStandby = false; if (this.turns.next(dt, ['standby'])) this.standby.draw(st); }
       else if (!this._deadStandby) { this._deadStandby = true; this.standby.blank(); }
-      if (this._mcpKey !== 'dark') { this._mcpKey = 'dark'; this.mcpTex.userData.draw({ ias: '', hdg: '', alt: '', vs: '' }); }   // the windows need AC power
+      if (this._mcpKey !== 'dark') { this._mcpKey = 'dark'; this.mcpTex.userData.draw({ ias: '', hdg: '', alt: '', vs: '', crs: '' }); }   // the windows need AC power
       return;
     }
     if (this._dark) { this._dark = false; this.turns.all(); }
@@ -495,8 +498,8 @@ export class Cockpit {
     // MCP windows: what the autoland has selected; flown by hand, the speed for the flap setting,
     // the runway heading and the missed-approach altitude
     const mcp = extra.mcp || { spd: commandSpeed(input, st), hdg: RUNWAY.headingDeg, alt: 3000 };
-    const mcpKey = `${mcp.spd}|${mcp.hdg}|${mcp.alt}`;
-    if (mcpKey !== this._mcpKey) { this._mcpKey = mcpKey; this.mcp = mcp; this.mcpTex.userData.draw({ ias: String(mcp.spd), hdg: String(mcp.hdg % 360).padStart(3, '0'), alt: String(mcp.alt), vs: '' }); }
+    const mcpKey = `${mcp.spd}|${mcp.hdg}|${mcp.alt}|${RUNWAY.headingDeg}`;
+    if (mcpKey !== this._mcpKey) { this._mcpKey = mcpKey; this.mcp = mcp; this.mcpTex.userData.draw({ ias: String(mcp.spd), hdg: String(mcp.hdg % 360).padStart(3, '0'), alt: String(mcp.alt), vs: '', crs: String(RUNWAY.headingDeg % 360).padStart(3, '0') }); }
     // the EFIS panels' mode selector and range knob turn to what is selected
     if (this.efisKnobs && extra.efis) {
       const e = extra.efis, range = e.auto ? this.nd.last && this.nd.last.range : e.range;

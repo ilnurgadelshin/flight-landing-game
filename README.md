@@ -887,6 +887,12 @@ The visual assets are bundled locally and need no map service, account or API ke
   the same cockpit author. Desktop retains its source geometry. Tiny printed labels
   still cannot all be read at normal phone framing; the native PANEL/PFD supplies
   the primary flight information.
+  The parts shade the panels about them (`relief.js`): once, as soon as the deck stands in its scene, the game looks at it from
+  in front, from below and from above, takes how far each part stands out, and works out how much of the cabin each place on
+  the main panel, the overhead panel and the pedestal sees. One picture, read once a pixel: it costs next to nothing. The panels
+  have the lighter, slightly brown grey of the real ones; the selected values stand in the mode control panel's own six windows;
+  the screens have glass and a bezel's shade; seals and screws hold the panes; at night, at dusk and in a storm the lettering is
+  lit from behind (while there is power). The simple graphics leave out the fine grain of the surfaces, not the shade.
 - Outside rain uses fresh, individually recycled drops with soft streaks aligned to wind and
   aircraft velocity. Looking sideways no longer rotates the rain toward the pilot. Pane drops
   also change position and shape on each arrival instead of replaying the same short pattern.

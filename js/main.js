@@ -49,9 +49,9 @@ async function boot() {
   world.autoQuality=autoQuality||phoneQuality;
   ui.hideLoading('Loading flight deck…');
   await new Promise((r) => setTimeout(r, 10));
-  const cockpit = new Cockpit(world.camera, { lowDetail: world.lowDetail || world.quality === 'low', phone });
+  const cockpit = new Cockpit(world.camera, { lowDetail: world.lowDetail || world.quality === 'low', phone, fine: world.quality === 'high' });
   await Promise.all([world.assetsReady, cockpit.assetsReady]);
-  world.setupCockpit(cockpit.root,cockpit.eyeLocal,cockpit.windshield);
+  world.setupCockpit(cockpit.root,cockpit.eyeLocal,cockpit.windshield,cockpit.levers());
   // the cockpit's part-fitted finish arrives with the scenery, behind the menu
   world.sceneryJobs.push(() => cockpit.authoredModel?.userData.loadSurfaceWear?.());
   const input = new InputManager(canvas);
