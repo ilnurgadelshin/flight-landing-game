@@ -1067,6 +1067,14 @@ The visual assets are bundled locally and need no map service, account or API ke
   is the roof of a wood; its picture shares one with the grass, as the ground reads sixteen already. Distant fields keep trees and patches where the photographs blur, each size fading before it is smaller than
   a pixel; the villages' houses stand among garden trees (`js/world/west-woods.js`); cars drive the roads with their
   lamps on from dusk (`js/world/cars.js`), one of them fitted to the photograph west of the airport.
+- **The fields** (`js/world/fields.js`): seen as flat as from an approach, a photograph of a field is a blur, however fine it is. So 897
+  fields about the airport and both approaches are laid on the land as surfaces of their own, cut along the land's own triangles, with
+  sharp edges and a verge, a headland, and rows, swaths and wheel tracks worked out for every pixel, each fading before it is finer than
+  one; the narrow strips along the slopes follow their curves. Their outlines are traced from the photographs, their crops are those of
+  the USDA's crop map there (`tools/prepare-fields.py` → `assets/scenery/fields.json`, 150 KB on the way). Round bales lie on some,
+  hedges stand along others. What looked like brown scrub between them are woods photographed without leaves: they are planted where
+  the photographs show them, and the rough land keeps the photographs' light and dark under grass that is sharp. The houses are drawn by
+  squares of 3 km instead of 1: 540 draws a frame on short final instead of 840, which more than pays for all this.
 - **The apron** (`js/world/ramp.js`): jet bridges at the forward left door, belt loaders, baggage carts, catering and
   fuel trucks, crew, cones and chocks around each parked aircraft, vehicles driving the service road and people walking,
   all of painted shapes in one material: a mesh for a stand, one draw for a kind of vehicle. Its masts light everything

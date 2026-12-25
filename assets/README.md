@@ -255,6 +255,14 @@ encoded sizes are in `delivery.json`.
 
 Reproduce with `npm install && node tools/fetch-ground-detail.mjs` (curl required).
 
+### Fields and woods — public domain
+
+`scenery/fields.json` holds outlines of fields and a 20 m map of woods and fields, traced from the NAIP photographs above by
+`tools/prepare-fields.py`. What grows on each field is that of the **USDA NASS Crop Sequence Boundaries** (2016–2023) at the same
+place: https://www.nass.usda.gov/Research_and_Science/Crop-Sequence-Boundaries/, "considered public domain and free to
+redistribute", read on 2026-12-25 from the GeoParquet copy at https://source.coop/fiboa/us-usda-cropland. None of its own
+outlines are used: they are drawn in steps of 30 m. It is scenery, not a map for farming.
+
 ### Elevation — public domain
 
 `scenery/elevation.js` contains two bundled **USGS 3DEP** bare-earth height grids, obtained

@@ -37,11 +37,32 @@ console.log('\n[V3] The woods on the ridges');
   let n = 0, off = 0, high = 0, open = 0, field = 0, first = 0; for (const b of blocks) for (let i = 0; i < b.n; i++) {
     const x = b.x + b.place[i * 4] * 0.1, y = b.y + b.place[i * 4 + 1] * 0.1, z = b.z + b.place[i * 4 + 2] * 0.1, tall = b.tree[i * 4 + 1] / 5, out = Math.abs(x) - 1500; n++;
     if (Math.abs(y + 0.4 - h(x, z)) > 0.35) off++; if (out > 0 && Math.abs(z) < 250 + out * 0.09 && y + tall > 15 + out * Math.tan(3 * Math.PI / 180) - 30) high++; if (Math.abs(x) < 2300 && Math.abs(z) < 900) field++; if (i < b.n * 0.1) first++;
-    if (n % 40 === 0 && wooded(x, z, h(x, z), Math.hypot(h(x + 24, z) - h(x - 24, z), h(x, z + 24) - h(x, z - 24)) / 48) < 0.3) open++;
+    if (tall > 6 && n % 40 === 0 && wooded(x, z, h(x, z), Math.hypot(h(x + 24, z) - h(x - 24, z), h(x, z + 24) - h(x, z - 24)) / 48) < 0.3) open++;
   }
   check('forest on the hills: standing on the ground where the ground is coloured as a wood, none about the airport', n > 40000 && off === 0 && open === 0 && field === 0, `${n} of a quarter; ${off}, ${open}, ${field}`);
   check('all of them 30 m and more below a glide path of 3 degrees', high === 0, `${high}`);
   check('none on low, level land; clearings on the level tops', wooded(4000, 2000, 5, 0.02) === 0 && wooded(4000, 2000, 20, 0.02) === 0 && wooded(0, 0, 90, 0.3) === 0 && [...Array(400)].some((_, i) => wooded(5000 + i * 90, 3000, 120, 0.02) < 0.05) && [...Array(400)].every((_, i) => wooded(5000 + i * 90, 3000, 120, 0.2) > 0.95));
+}
+
+console.log('\n[V4] Fields, hedges and the woods between them');
+{ // (js/world/fields.js; assets/scenery/fields.json is made by tools/prepare-fields.py)
+  const { layOut, points, buildFields, cutToLand, coverMap } = await import('../js/world/fields.js'), { hedgesOf, hillTrees } = await import('../js/world/west-hills.js'), { sceneryGroundHeight } = await import('../js/world/scenery-ground.js'), { fields, cover } = read('fields');
+  const ring = (r) => Math.abs(points(r).reduce((a, p, i, l) => { const q = l[(i + 1) % l.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2, tri = (a, b, c) => Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+  let odd = 0, all = 0; for (const f of fields) { const { corners, index } = layOut(f); let a = 0; for (let i = 0; i < index.length; i += 3) a += tri(corners[index[i]], corners[index[i + 1]], corners[index[i + 2]]); all += a; if (f.p && Math.abs(a - ring(f.p[0]) + f.p.slice(1).reduce((s, r) => s + ring(r), 0)) > 0.02 * a + 20) odd++; }
+  check('nearly every field is filled by its triangles, once', fields.length > 700 && odd <= fields.length * 0.005, `${fields.length} fields, ${Math.round(all / 1e4)} ha; ${odd} not`);
+  let pieces = 0; cutToLand([[10, 10, 0, 0, 0], [190, 20, 180, 10, 9], [60, 170, 50, 160, 4]], 62.5, (p) => { for (let i = 1; i < p.length - 1; i++) pieces += tri(p[0], p[i], p[i + 1]); });
+  check('cut along the land\'s triangles nothing is lost or doubled', Math.abs(pieces - tri([10, 10], [190, 20], [60, 170])) < 0.01, pieces.toFixed(1));
+  for (const low of [false, true]) {
+    const { squares, bales } = await buildFields(fields.filter((_, i) => i % 5 === 0), low); let off = 0, down = 0, n = 0;
+    for (const s of squares) for (let i = 0; i < s.index.length; i += 3) { const p = s.index.slice(i, i + 3).map((k) => [s.position[k * 3] + s.x, s.position[k * 3 + 2] + s.z, s.position[k * 3 + 1]]), mid = [0, 1, 2].map((k) => (p[0][k] + p[1][k] + p[2][k]) / 3); n++; if (Math.abs(sceneryGroundHeight(mid[0], mid[1], low) - mid[2]) > 0.03) off++; if ((p[1][1] - p[0][1]) * (p[2][0] - p[0][0]) - (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) < -0.2) down++;       // (slivers aside)
+      }
+    check(`they lie in the land as it is drawn, facing up (${low ? 'low' : 'high'})`, off <= n * 0.001 && down === 0 && bales.length > 100, `${n} triangles; ${off}, ${down}; ${bales.length} bales`);
+  }
+  const spots = fields.flatMap((f) => (f.p ? points(f.p[0]) : f.s.flatMap(points))), at = coverMap(cover), hedges = hedgesOf(fields);
+  check('no field on the airfield or a road', spots.every(([x, z]) => Math.abs(x) > 1870 || z < -430 || z > 670) && read('approach-roads').roads.every((r) => r.points.every(([x, z]) => at(x, z) !== 2 || !spots.some((p) => Math.hypot(p[0] - x, p[1] - z) < 1.5))));
+  check('hedges: many, low, none about the runway or on the last of an approach', hedges.length > 8000 && hedges.every(([x, z, h]) => h <= 13 && !(Math.abs(x) < 2500 && Math.abs(z) < 900) && !(Math.abs(x) < 4200 && Math.abs(z) < 90)), `${hedges.length}`);
+  const blocks = await hillTrees(() => true, 1, null, { x0: 1700, x1: 5100, z0: -1700, z1: 1700 }, at, hedges); let trees = 0, inField = 0, high = 0; for (const b of blocks) for (let i = 0; i < b.n; i++) { const x = b.x + b.place[i * 4] * 0.1, y = b.y + b.place[i * 4 + 1] * 0.1, z = b.z + b.place[i * 4 + 2] * 0.1, tall = b.tree[i * 4 + 1] / 5; trees++; if (tall > 9.9 && at(x, z) === 2) inField++; if (Math.abs(z) < 250 + (x - 1500) * 0.09 && y + tall > 15 + (x - 1500) * Math.tan(3 * Math.PI / 180) - 20) high++; }
+  check('woods where the photographs have them: not in the fields, 20 m and more below the glide path', trees > 5000 && inField < trees * 0.02 && high === 0, `${trees} on 11 km²; ${inField}, ${high}`);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

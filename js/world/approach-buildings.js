@@ -83,10 +83,11 @@ export async function addApproachBuildings(world) {
     for(let x=Math.floor((b.x-r)/100);x<=Math.floor((b.x+r)/100);x++)for(let z=Math.floor((b.z-r)/100);z<=Math.floor((b.z+r)/100);z++){
       const cell=`${x}:${z}`;if(!index.has(cell))index.set(cell,[]);index.get(cell).push(b);
     }
-    const tile=low?2000:1000,key=`${Math.floor(b.x/tile)}:${Math.floor(b.z/tile)}`;
-    if(!tiles.has(key))tiles.set(key,Array.from({length:6},()=>new Batch()));
+    // Houses are drawn by squares of 3 km (of 1 km they were half of all a frame draws), their windows by one, as those end near by.
+    const tile=low?2000:1000,key=`${Math.floor(b.x/tile)}:${Math.floor(b.z/tile)}`,lot=`${Math.floor(b.x/3000)}:${Math.floor(b.z/3000)}`;
+    if(!tiles.has(lot))tiles.set(lot,Array.from({length:6},()=>new Batch()));
     if(!low&&!details.has(key))details.set(key,{trim:new Batch(),glass:new Batch()});
-    const batches=tiles.get(key),style=Math.floor(rng()*3),wall=batches[0],top=batches[b.roofKind==='metal'?5:1],edge=batches[2],base=batches[3],fill=batches[4];
+    const batches=tiles.get(lot),style=Math.floor(rng()*3),wall=batches[0],top=batches[b.roofKind==='metal'?5:1],edge=batches[2],base=batches[3],fill=batches[4];
     const farm=b.use==='farm'||b.w*b.d>300||Math.min(b.w,b.d)>18;
     const cos=Math.cos(b.angle),sin=Math.sin(b.angle),rise=b.pitched?Math.min(b.d*.27,b.height*.38,4):0;
     const floor=Math.max(...b.outline.map(([x,z])=>ground(b.x+x,b.z+z)))+.15;
