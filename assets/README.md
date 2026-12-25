@@ -224,8 +224,8 @@ https://github.com/amvlab/aircraft-models
 License: https://creativecommons.org/licenses/by/4.0/
 Notice: `models/amvlab-LICENSE.txt`.
 
-The original files are unchanged. The game adjusts scale/material properties and adds ground
-undercarriage for static airport use.
+The original files are unchanged. The game uses their shapes, scaled to metres, with paint of its own worked out per pixel
+instead of their pictures (`js/world/airliner-paint.js`: fictional airlines), and adds an undercarriage.
 
 ## Ground imagery — public domain
 

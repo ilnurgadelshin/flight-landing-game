@@ -35,6 +35,7 @@ import { buildOvercast } from './overcast.js';
 import { addAirportDetail } from './airport-detail.js';
 import { addRamp } from './ramp.js';
 import { flood, floodlit, floodlitAll } from './floodlight.js';
+import { cabin } from './airliner-paint.js';
 import { buildAirportArchitecture } from './airport-architecture.js';
 import { buildLandscape } from './landscape.js';
 import { ALPS } from '../place.js';
@@ -655,7 +656,7 @@ export class World {
     this.runwayMat.roughness = scenario.wet ? 0.3 : 0.95;
     for (const m of this.pavementMats) m.roughness = scenario.wet ? 0.35 : 1;
     this.lights.material.uniforms.uIntensity.value = P.lights;
-    flood.value = tod === 'night' ? 1 : tod === 'dusk' ? 0.3 : 0;
+    flood.value = tod === 'night' ? 1 : tod === 'dusk' ? 0.3 : 0; cabin.value = tod === 'night' ? 0.8 : tod === 'dusk' ? 0.45 : 0;
     this.daylight = (this.morning ? 0.66 : tod === 'day' ? 1 : tod === 'dusk' ? 0.35 : 0) * (storm ? 0.5 : 1);
     // clouds
     this.deckSurfaces.configure(this.cloudTop-this.cloudBase,lightDir);

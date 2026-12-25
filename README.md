@@ -1075,6 +1075,12 @@ The visual assets are bundled locally and need no map service, account or API ke
   hedges stand along others. What looked like brown scrub between them are woods photographed without leaves: they are planted where
   the photographs show them, and the rough land keeps the photographs' light and dark under grass that is sharp. The houses are drawn by
   squares of 3 km instead of 1: 540 draws a frame on short final instead of 840, which more than pays for all this.
+- **The other airliners** (`js/world/airliner-paint.js`): the models had good shapes and a small picture of plain colours. Now every
+  triangle knows what it is a part of (body, wing, tail, fin, engine) and where it lies on the airframe in metres, and is painted
+  from that for each pixel, sharp at any distance: cabin windows with some blinds down, doors, holds and overwing exits, flight deck
+  windows with their posts, slats, flaps and spoilers, bright leading edges, fans, spinners and exhausts. They wear the colours of the
+  airlines heard on the radio (Osprey, Merlin, Falcon, Heron) and of the airport's own; all exist in this game only. At night
+  the cabins are lit.
 - **The apron** (`js/world/ramp.js`): jet bridges at the forward left door, belt loaders, baggage carts, catering and
   fuel trucks, crew, cones and chocks around each parked aircraft, vehicles driving the service road and people walking,
   all of painted shapes in one material: a mesh for a stand, one draw for a kind of vehicle. Its masts light everything
