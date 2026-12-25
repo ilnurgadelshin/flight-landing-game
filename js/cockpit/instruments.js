@@ -22,16 +22,23 @@ function mkCanvas() {
   return { canvas: c, ctx: c.getContext('2d'), tex };
 }
 
+/** What a screen's glass sends back of the cabin's light: a colour, set with the daylight (lighting.js). */
+export const screenGlass = { value: new THREE.Color(0, 0, 0) }, screenRim = { value: 0 };      // (a screen on its own has neither glass nor bezel)
+const GLASS = `
+  // the glass before it: a sheen that falls off from the side of the window, and the bezel's shade along the rim
+  { vec2 rim = min(vMapUv, 1. - vMapUv); float in_ = min(rim.x, rim.y), sheen = smoothstep(1.35, .15, vMapUv.x * .8 + (1. - vMapUv.y) * .9);
+    diffuseColor.rgb = diffuseColor.rgb * mix(1., smoothstep(-.004, .012, in_), uRim) + uGlass * (.35 + .65 * sheen * sheen) * smoothstep(-.01, .05, in_); }`;
 export function displayMaterial(tex) {
   const material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
   if (tex.userData.liveDisplay) {
     // A half-level bias retains small digits while still filtering their footprint.
     // Magnified displays clamp to level zero; native 2D focus views bypass this.
     material.onBeforeCompile = shader => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
-        THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'texture2D( map, vMapUv, -0.5 )'));
+      shader.uniforms.uGlass = screenGlass; shader.uniforms.uRim = screenRim;
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uGlass; uniform float uRim;').replace('#include <map_fragment>',
+        THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'texture2D( map, vMapUv, -0.5 )') + GLASS);
     };
-    material.customProgramCacheKey = () => 'live-display-filter-v1';
+    material.customProgramCacheKey = () => 'live-display-filter-v2';
   }
   return material;
 }
@@ -368,6 +375,13 @@ export class LowerDU {
 }
 
 /** Static MCP (mode control panel) texture for the glareshield. */
+/** The numbers in the mode control panel's six windows (the model's own: model.js), one beside the other: 170 by 64 pixels each. */
+export const MCP_WINDOWS = [['crs', -0.2279, -0.1931], ['ias', -0.1427, -0.1038], ['hdg', -0.0699, -0.0352], ['alt', -0.0042, 0.0351], ['vs', 0.0453, 0.0847], ['crs', 0.1618, 0.1965]];
+function windowTexture() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 64; const g = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.userData.draw = (v) => { g.fillStyle = '#070808'; g.fillRect(0, 0, 1024, 64); g.fillStyle = '#ffae4a'; g.font = 'bold 60px "DejaVu Sans Mono", Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; MCP_WINDOWS.forEach(([k], i) => g.fillText(v[k] || '', i * 170 + 85, 35, 164)); t.needsUpdate = true; };
+  return t;
+}
 export function makeMCPTexture() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 96;
   const g = c.getContext('2d');
@@ -379,8 +393,9 @@ export function makeMCPTexture() {
     const win = (x, label, val) => { g.fillStyle = '#111'; g.fillRect(x, 18, 90, 34); g.fillStyle = '#ffa33a'; g.font = 'bold 22px monospace'; g.textAlign = 'center'; g.fillText(val || '', x + 45, 43); g.fillStyle = '#ddd'; g.font = '11px sans-serif'; g.fillText(label, x + 45, 13); };
     win(80, 'IAS/MACH', v.ias); win(260, 'HEADING', v.hdg); win(440, 'ALTITUDE', v.alt); win(620, 'VERT SPEED', v.vs);
     for (const [x, l] of [[190, 'N1'], [230, 'SPD'], [380, 'LNAV'], [560, 'VNAV'], [780, 'APP'], [830, 'CMD A'], [880, 'CMD B'], [940, 'A/T']]) { g.fillStyle = '#2a2c30'; g.fillRect(x, 26, 34, 22); g.fillStyle = '#bbb'; g.font = '9px sans-serif'; g.textAlign = 'center'; g.fillText(l, x + 17, 40); }
-    t.needsUpdate = true;
+    t.needsUpdate = true; t.userData.windows.userData.draw(v);
   };
+  t.userData.windows = windowTexture();
   draw({ ias: '147', hdg: '270', alt: '3000', vs: '' });
   t.userData.draw = draw;
   return t;

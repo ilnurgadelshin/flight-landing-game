@@ -1,15 +1,27 @@
 // Authored 737 flight deck, with the simulator's live instruments and controls.
 // Coordinates below are measured on the source model, then converted by prepare-cockpit.mjs.
 import * as THREE from 'three';
-import { displayMaterial } from './instruments.js';
+import { displayMaterial, MCP_WINDOWS } from './instruments.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { applyCockpitSurfaces } from './surfaces.js';
 import { headlinerData } from './headliner.js';
-import { Windshield } from './glazing.js';
+import { Windshield, windowSeals } from './glazing.js';
 import { loadForwardLabels, filterForwardLabels } from './labels.js';
 
 const point=(x,y,z)=>new THREE.Vector3(-1.7*x,.14+1.7*(y-2.22),-1.7*(z-.9));
+
+// The panels' light lettering is lit from behind at night: its own materials, whose glow the cockpit sets.
+function litLettering(model){
+  const lit=new Map();
+  model.traverse(mesh=>{
+    if(!mesh.isMesh||!/Text/.test(mesh.name)||mesh.material.color.r<.5)return;
+    if(!lit.has(mesh.material)){const from=mesh.material,m=from.clone();m.onBeforeCompile=from.onBeforeCompile;m.customProgramCacheKey=from.customProgramCacheKey;m.emissive.setRGB(1,.80,.55);m.emissiveIntensity=0;lit.set(from,m);}
+    mesh.material=lit.get(mesh.material);
+  });
+  return [...lit.values()];
+}
 
 export async function loadFlightDeck(cockpit) {
   let model;
@@ -29,8 +41,9 @@ export async function loadFlightDeck(cockpit) {
   const roofMaterial=new THREE.MeshStandardMaterial({color:0x626763,roughness:.96,side:THREE.DoubleSide});roofMaterial.name='FlightDeckHeadliner';
   const roof=new THREE.Mesh(roofGeometry,roofMaterial);roof.name='Flight deck headliner';model.add(roof);
   const labels=c.lowDetail?await loadForwardLabels(model,new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)):null;
-  await applyCockpitSurfaces(model,{lowDetail:c.lowDetail});
+  await applyCockpitSurfaces(model,{lowDetail:c.lowDetail,grain:c.fine});
   filterForwardLabels(labels);
+  c.lettering=litLettering(model);
   // Keep the procedural deck only as a load-failure fallback. It is replaced as one unit,
   // rather than leaving another shell, another panel or overlapping seats underneath.
   const keep=new Set([c.camRig,c.dome,c.flood]);
@@ -69,12 +82,13 @@ export async function loadFlightDeck(cockpit) {
   screen(c.standby.tex[1],.103,1.854,1.453,.039);
   // Selected MCP values occupy the real model's display windows. Crop the live texture
   // instead of painting a second control panel over the authored switches and lettering.
-  for(const [u,x,w] of [[80,.090,.046],[260,.015,.031],[440,-.055,.044],[620,-.110,.039]]){
-    const geo=new THREE.PlaneGeometry(w*1.7,.018*1.7),uv=geo.attributes.uv;
-    for(let i=0;i<uv.count;i++)uv.setXY(i,(u+uv.getX(i)*90)/1024,(96-52+uv.getY(i)*34)/96);
-    const display=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:c.mcpTex,toneMapped:false}));
-    display.position.copy(point(x,2.065,1.428));live.add(display);
-  }
+  // (measured on the model from in front, in cabin metres: under COURSE, IAS/MACH, HEADING, ALTITUDE, VERT SPEED, COURSE)
+  const numbers=new THREE.MeshBasicMaterial({map:c.mcpTex.userData.windows,toneMapped:false});
+  const windows=new THREE.Mesh(mergeGeometries(MCP_WINDOWS.map(([,left,right],k)=>{
+    const geo=new THREE.PlaneGeometry(right-left,.0150).translate((left+right)/2,-.1273,-.8972),uv=geo.attributes.uv;
+    for(let i=0;i<uv.count;i++)uv.setXY(i,(k*170+uv.getX(i)*170)/1024,uv.getY(i));
+    return geo;
+  })),numbers);windows.name='MCP windows';live.add(windows);
   // Animate the authored quadrant itself, including the separate reverse handles.
   const bindControl=name=>{
     let source;model.traverse(o=>{if(o.userData.flightControl===name)source=o;});
@@ -96,6 +110,7 @@ export async function loadFlightDeck(cockpit) {
   live.add(c.flapGauge);c.flapGauge.position.copy(point(-.088,1.99,1.435));c.flapGauge.scale.setScalar(.65);c.flapGauge.visible=true;
   c.wipers.forEach(w=>{w.visible=false;});
   c.windshield=new Windshield(root,{lowDetail:c.lowDetail});
+  live.add(windowSeals(model,c.eyeLocal));
   // Separate the modeled columns and wheels for pitch and roll, with pilot-eye clearance.
   const yokeDrop=.16;
   c.yokes=[];

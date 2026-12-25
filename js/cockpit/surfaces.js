@@ -1,6 +1,7 @@
 // Surface finishes for verified parts of hakai315's cockpit. The source geometry
 // and lettering remain intact. See assets/README.md for the finish/colour changes.
 import * as THREE from 'three';
+import {relief,RELIEF_GLSL} from './relief.js';
 import {finishCoordinates,finishRegion,guardFinishBoundaries} from './surface-layout.js';
 
 // These identities were checked against the original meshes in Blender. Do not
@@ -10,6 +11,7 @@ const FINISH = {
   'Material.424': 'trim',       // Cube.1060/1061: left/right molded side consoles
   'Material.008': 'frame',      // Body.020: windshield frame
   'Material.457': 'paint',      // Cube.008 and side panels
+  'Material.084': 'paint',      // Cylinder.052: the plates beside the display selectors
   'Material.103': 'paint',      // pedestal casing, instrument bezels and panels
   'Material.261': 'paint',      // overhead and MCP panel faces
   'Material.354': 'paint',      // overhead subpanels and switch bodies
@@ -25,6 +27,8 @@ const FINISHES = {
   rubber: {tile: .08, relief: .000065, roughness: .53, variation: .12},
   padding:{tile: .16, relief: .00032, roughness: .90, variation: .08},
 };
+
+const PANEL_PAINT=new THREE.Color(1.58,1.53,1.45);
 
 // Periodic, deterministic value noise. These small linear-data maps are original
 // procedural surfaces, not photographs. Mipmaps average the subpixel texture.
@@ -101,7 +105,7 @@ export const COCKPIT_SURFACE_GLSL=/* glsl */`
   }
 `;
 
-function finishMaterial(material, kind, texture, wear, wearKind) {
+function finishMaterial(material, kind, texture, wear, wearKind, shaded) {
   const before=material.onBeforeCompile;
   material.onBeforeCompile=function(shader,renderer){
     before.call(this,shader,renderer); // Retain the shared atmosphere uniforms.
@@ -118,6 +122,9 @@ function finishMaterial(material, kind, texture, wear, wearKind) {
         #include <aomap_fragment>
         #ifdef USE_COLOR
           float deckOcclusion=clamp(vColor.r,0.0,1.0);
+          #ifdef DECK_SHADE
+            deckOcclusion*=deckLit.x; reflectedLight.directDiffuse*=mix(1.0,deckLit.x,.6); reflectedLight.directSpecular*=deckLit.x;
+          #endif
           reflectedLight.indirectDiffuse*=deckOcclusion;
           #if defined(USE_ENVMAP) && defined(STANDARD)
             reflectedLight.indirectSpecular*=computeSpecularOcclusion(
@@ -125,7 +132,7 @@ function finishMaterial(material, kind, texture, wear, wearKind) {
           #endif
         #endif
       `);
-    if(!texture&&!wear)return;
+    if(!texture&&!wear&&!shaded)return;
     let uniforms='',attributes='',varyings='',vertex='',roughness='',bump='';
     const scope=kind==='padding'?'vDeckFinish.z':'1.0';
     if(wear){
@@ -135,31 +142,39 @@ function finishMaterial(material, kind, texture, wear, wearKind) {
         diffuseColor.rgb*=mix(1.0,deckWearTexel.r*2.0,vDeckFinish.z);
         roughnessFactor*=mix(1.0,deckWearTexel.g*2.0,vDeckFinish.z);\n`;
     }
+    if(shaded||texture){attributes+='attribute vec3 deckPosition;\n';vertex+='vDeckPosition=deckPosition;\n';}
+    if(shaded){
+      // the shade between the parts, and a little more light on an edge that stands proud (relief.js)
+      shader.uniforms.deckRelief3=relief.map;shader.uniforms.deckReliefOn=relief.on;uniforms+='#define DECK_SHADE\n';
+      roughness+=`vec2 deckLit=deckShade(vDeckPosition,normalize(cross(dFdx(vDeckPosition),dFdy(vDeckPosition))+1e-12));diffuseColor.rgb*=1.0+.55*deckLit.y;\n`;
+    }
     if(texture){
       shader.uniforms.deckSurface={value:texture};
       shader.uniforms.deckTile={value:FINISHES[kind].tile};
       shader.uniforms.deckRelief={value:FINISHES[kind].relief};
-      attributes+='attribute vec3 deckPosition;\n';vertex+='vDeckPosition=deckPosition;\n';
       roughness+=`vec3 deckTexel=deckSample(vDeckPosition);
         roughnessFactor*=mix(1.0,deckTexel.g,${scope});
         diffuseColor.rgb*=mix(1.0,deckTexel.b,${scope});\n`;
       const rim=wear&&['panel','overhead','headliner'].includes(wearKind)?`+(deckWearTexel.b-1.0)*${wearKind==='headliner'?'.00035':'.00065'}*vDeckFinish.z`:'';
       bump=`normal=deckBump(normal,deckTexel.r*deckRelief*${scope}${wear?'*mix(1.0,deckWearTexel.b,vDeckFinish.z)':''}${rim},faceDirection);`;
-    }else if(kind==='padding')roughness+=`roughnessFactor*=mix(1.0,${FINISHES.padding.roughness},${scope});`;
+    }
+    // the glareshield's own front, behind the mode control and EFIS panels, is painted like the panels
+    if(kind==='padding')roughness+=`{vec3 q=vDeckPosition; vec3 f=normalize(cross(dFdx(q),dFdy(q))+1e-12); float painted=step(.75,abs(f.z))*step(abs(q.x+.018),.352)*step(-.216,q.y)*step(q.y,-.052)*step(-.93,q.z); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${PANEL_PAINT.toArray().map(v=>(v*.181).toFixed(4))}),painted);}\n`;
+    if(!texture&&kind==='padding')roughness+=`roughnessFactor*=mix(1.0,${FINISHES.padding.roughness},${scope});`;
     shader.vertexShader=shader.vertexShader
-      .replace('#include <common>','#include <common>\n'+attributes+varyings+(texture?'varying vec3 vDeckPosition;\n':''))
+      .replace('#include <common>','#include <common>\n'+attributes+varyings+(shaded||texture?'varying vec3 vDeckPosition;\n':''))
       .replace('#include <begin_vertex>','#include <begin_vertex>\n'+vertex);
     shader.fragmentShader=shader.fragmentShader
-      .replace('void main() {',uniforms+varyings+(texture?COCKPIT_SURFACE_GLSL:'')+'\nvoid main() {')
+      .replace('void main() {',uniforms+varyings+(texture?COCKPIT_SURFACE_GLSL:shaded?'varying vec3 vDeckPosition;\n':'')+(shaded?RELIEF_GLSL:'')+'\nvoid main() {')
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n'+roughness)
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+bump);
   };
-  material.customProgramCacheKey=()=>`cockpit-surface-v6:${texture?kind:'occlusion'}:${wear?wearKind:'plain'}`;
+  material.customProgramCacheKey=()=>`cockpit-surface-v7:${texture?kind:'occlusion'}:${wear?wearKind:'plain'}:${shaded}`;
   material.userData.cockpitFinish=kind||'occlusion';
   material.needsUpdate=true;
 }
 
-export async function applyCockpitSurfaces(model,{lowDetail=false}={}) {
+export async function applyCockpitSurfaces(model,{lowDetail=false,grain=true}={}) {       // (`grain`: the fine surface maps; the simple graphics do without)
   const maps=new Map(),materials=new Map(),geometries=new Set(),regions={};
   // The part-fitted atlas loads behind the menu (loadSurfaceWear). Until then, or if it
   // fails, all its materials share one exactly neutral texel: colour, roughness and relief ×1.
@@ -194,13 +209,13 @@ export async function applyCockpitSurfaces(model,{lowDetail=false}={}) {
       ['Material.457','Material.103','Material.261'].includes(source.name)?'panel':null;
     const partWear=wearKind?wear:null;
     const key=source.uuid+':'+(kind||'occlusion');
-    if(kind&&!lowDetail&&!maps.has(kind))maps.set(kind,kind==='padding'&&maps.has('trim')?maps.get('trim'):makeSurfaceMap(kind));
-    if((kind&&!lowDetail)||partWear){
+    if(kind&&grain&&!maps.has(kind))maps.set(kind,kind==='padding'&&maps.has('trim')?maps.get('trim'):makeSurfaceMap(kind));
+    if(kind||partWear){
       if(geometries.has(mesh.geometry))mesh.geometry=mesh.geometry.clone();
       geometries.add(mesh.geometry);
       // Store coordinates before the model is attached to the moving aircraft.
       // The pattern then follows the object, including animated controls.
-      const position=mesh.geometry.attributes.position,coords=kind&&!lowDetail?new Float32Array(position.count*3):null;
+      const position=mesh.geometry.attributes.position,coords=kind?new Float32Array(position.count*3):null;
       const finish=partWear?new Float32Array(position.count*3):null,finishRegions=[],p=new THREE.Vector3(),n=new THREE.Vector3();
       const normals=mesh.geometry.attributes.normal,normalMatrix=new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
       for(let i=0;i<position.count;i++){
@@ -222,8 +237,10 @@ export async function applyCockpitSurfaces(model,{lowDetail=false}={}) {
       // Perfect black absorbs all diffuse light and loses the molded handle's
       // shape. Rubber has a small, neutral reflectance, even in unlit areas.
       if(kind==='rubber')material.color.setRGB(.022,.022,.022);
-      if(kind&&kind!=='padding'&&lowDetail)material.roughness*=FINISHES[kind].roughness;
-      finishMaterial(material,kind,maps.get(kind),partWear,wearKind);materials.set(key,material);
+      // The panels: the light, slightly brown grey of the real ones (the model has them as dark as they are in a dim hangar).
+      if(kind&&kind!=='padding'&&!grain)material.roughness*=FINISHES[kind].roughness;
+      if(kind==='paint')material.color.multiply(PANEL_PAINT);
+      finishMaterial(material,kind,maps.get(kind),partWear,wearKind,!!kind&&kind!=='frame');materials.set(key,material);
     }
     mesh.material=materials.get(key);
   });

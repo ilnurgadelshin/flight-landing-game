@@ -55,7 +55,7 @@ export class GameView {
     this.raining = false;
     game.on('start', ({ scenario, night, dusk, morning, winter }) => {
       world.applyScenario(scenario, night, dusk, { morning, winter });
-      cockpit.setNight(night || scenario.timeOfDay !== 'day');
+      cockpit.setNight(night || scenario.timeOfDay !== 'day', dusk);
       this.raining = scenario.rain > 0;
       cockpit.windshield?.reset();
       cockpit.turns.all();                 // another flight: every display is out of date

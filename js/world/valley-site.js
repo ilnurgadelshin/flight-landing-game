@@ -102,7 +102,7 @@ export function siteMaterials(world,gravelMaterial){
   // The shared hook binds the atmosphere's uniforms, which every fogged material's haze reads;
   // without it the lawns went black in fog (the haze's sky terms were all zero).
   THREE.Material.prototype.onBeforeCompile.call(lawn,shader);
-  shader.uniforms.uSiteGrass=world.groundUniforms.uGrass;
+  shader.uniforms.uSiteGrass=world.groundUniforms.uGrassPhoto;
   shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float siteAlpha;varying float vSiteAlpha;varying vec2 vSiteUV;').replace('#include <begin_vertex>','#include <begin_vertex>\nvSiteAlpha=siteAlpha;vSiteUV=uv;');
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vSiteAlpha;varying vec2 vSiteUV;uniform sampler2D uSiteGrass;')
    .replace('#include <map_fragment>',`vec3 grassA=texture2D(uSiteGrass,vSiteUV).rgb;

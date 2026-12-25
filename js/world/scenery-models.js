@@ -50,6 +50,8 @@ export async function loadParkedAircraft(world) {
     stand.visible=!world.standTaken(i);
     world.parkedAircraft.add(stand);
   }
+  // one in the open hangar, its nose to the doors
+  const repaired=build(0);repaired.name='Airliner in the hangar';repaired.position.set(810,.1,296);world.scene.add(repaired);world.hangarAircraft=repaired;
   world.traffic.use(type=>build(type==='A320'?1:0));   // the ones that move (js/traffic.js)
   if(world.sun.castShadow)world.sun.shadow.needsUpdate=true;
 }

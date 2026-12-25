@@ -86,7 +86,9 @@ export function applyAirportGlass(material) {
       // Interior dominates head-on; the environment specular grows at grazing
       // angles through the standard material's Fresnel term.
       diffuseColor.rgb*=room;
-    `).replace('#include <emissivemap_fragment>','totalEmissiveRadiance*=roomGlow;');
+    `)// (by day too some of the hall's lamps are on; and coated glass sends back three times what a plain pane does)
+    .replace('#include <emissivemap_fragment>','totalEmissiveRadiance=totalEmissiveRadiance*roomGlow+roomGlow*.10;')
+    .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\n      material.specularColor=vec3(.13,.145,.15);');
   };
-  material.customProgramCacheKey=()=> 'airport-room-v1';
+  material.customProgramCacheKey=()=> 'airport-room-v2';
 }

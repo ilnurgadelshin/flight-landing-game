@@ -372,10 +372,10 @@ export class World {
   }
 
   /** Let the flight deck cast and receive the sun's shadow (called once the cockpit is built). */
-  setupCockpit(root,eyeLocal,windshield) {
+  setupCockpit(root,eyeLocal,windshield,moving=[]) {
     this.windshield=windshield;this.cockpitRoot=root;
     this.edgeFilter?.protectDisplays(root);
-    this.cabinEnvironment=new CabinEnvironment(this,root,eyeLocal);
+    this.cabinEnvironment=new CabinEnvironment(this,root,eyeLocal,moving);
     if (this.plainDepth) {
       // the parts that hide the most for the fewest triangles: WorldPass
       const scale = new THREE.Vector3();
@@ -639,7 +639,7 @@ export class World {
     if (this.gravel) { const bumps = lightDir.y < 0.2 ? 0.08 : 0.55; this.gravel.normalScale.set(bumps, bumps); this.gravel.color.set(lightDir.y < 0.2 ? 0x8d8880 : 0xc9c4ba); }
     this.skyShare = P.sky || 1; this.scene.environmentIntensity = this.skyShare;      // (by the time the sun is low the eye sees by the sky; under a cloud deck too: update())
     this.cockpitScene.environmentIntensity = P.cockpitEnv;
-    this.cockpitFill.intensity = P.fill * (storm ? 0.6 : 1);
+    this.cockpitFill.intensity = P.fill * 1.25 * (storm ? 0.6 : 1);
     // exposure: under an overcast the ground has a fraction of the light and the eye opens up
     // (eased in update() as the aircraft descends through the deck)
     this.exposureClear = P.exposure; this.exposureOvercast = P.exposure * (tod === 'day' ? 1.25 : 1);
@@ -733,7 +733,7 @@ export class World {
     this.time += dt;
     // (the opening behind the menu leaves the tiles of the first approach where they are: js/opening.js)
     if(!this.opening)this.groundDetail?.update(this.detailFocus(eye));
-    this.groundCover?.update(eye);
+    this.groundCover?.update(eye); this.hillWoods?.update(eye);
     if(this.quality==='high'&&!this.opening)this.requestNearTrees?.(eye);
     this.nearWoodland?.update(dt,eye);
     // Ordinary haze stays separate from cloud extinction along each viewing ray.
@@ -813,6 +813,7 @@ export class World {
     }
     this.precipitation.update(dt,state,eye,this.renderer);
     // the wheels of the parked airliners are not seen from further away
+    if (this.hangarAircraft) this.hangarAircraft.visible = this.hangarAircraft.position.distanceToSquared(eye) < 1500 * 1500 && eye.z < 300;       // (and only from before its doors)
     this.parkedAircraft.children.forEach((stand) => { const gear = stand.userData.gear; if (gear) gear.visible = stand.position.distanceToSquared(eye) < 1500 * 1500; });
     // wind sock points downwind
     if (this.sock) {

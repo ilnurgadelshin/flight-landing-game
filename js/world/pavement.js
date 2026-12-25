@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { makeRng } from '../physics/atmosphere.js';
 import { HANGAR_APRON_GLSL } from './airport-ground.js';
+import { calmShade } from './airport-surfaces.js';
 
 /** Side of the wear map (m): six paving lanes of 7.5 m. */
 export const WEAR_SIDE = 45;
@@ -59,7 +60,7 @@ export function detailPavement(mat, { color, normal, rough, wear }, { painted = 
   mat.normalMap = normal; mat.normalScale.set(0.35, 0.35);
   const previous = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => {
-    previous.call(mat, sh, r);
+    previous.call(mat, sh, r); calmShade(sh);
     Object.assign(sh.uniforms, { uAsphalt: { value: color }, uAsphaltRough: { value: rough }, uWear: { value: wear }, uPavementWet: wet || { value: 0 } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPavement;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPavement=(modelMatrix*vec4(position,1.0)).xz;');
@@ -82,12 +83,13 @@ export function detailPavement(mat, { color, normal, rough, wear }, { painted = 
         diffuseColor.rgb=diffuse*mix(asphalt,laid*(.84+.16*stone),paint);`
       : 'diffuseColor.rgb*=mix(1.,stone,.62)*tone;'}
         if(apron>.5){
-          vec2 slabs=vPavement/6.0,slab=floor(slabs);
-          float own=fract(sin(dot(slab,vec2(12.9898,78.233)))*43758.5453);
+          vec2 slabs=vPavement/7.5,slab=floor(slabs);
+          // (poured in long lanes: a slab is much like its neighbours, a lane a little lighter or darker than the next)
+          float own=.35*fract(sin(dot(slab,vec2(12.9898,78.233)))*43758.5453)+.65*fract(sin(slab.y*41.7+floor(slab.x/9.)*17.3)*4375.85);
           vec2 seam=.5-abs(fract(slabs)-.5),pixel=max(fwidth(slabs),vec2(.0001));
-          float reach=max(max(pixel.x,pixel.y),.0025),joint=1.-smoothstep(.0022,.0022+reach,min(seam.x,seam.y));
+          float reach=max(max(pixel.x,pixel.y),.0025),joint=1.-smoothstep(.0026,.0026+reach,min(seam.x,seam.y));
           joint*=clamp(.008/reach,.14,1.);              // (thinner than a pixel: fainter instead)
-          vec3 concrete=vec3(.248,.244,.229)*(.86+.28*own)*mix(1.,stone,.30)*mix(1.,tone,.26);
+          vec3 concrete=vec3(.232,.243,.244)*(.93+.12*own)*mix(1.,stone,.30)*mix(1.,tone,.34);
           concrete*=(1.-.62*joint)*(1.-.60*wear.b);
           diffuseColor.rgb=concrete;
         }
@@ -97,6 +99,6 @@ export function detailPavement(mat, { color, normal, rough, wear }, { painted = 
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor*=0.78+0.22*texture2D(uAsphaltRough,vPavement/4.3).g;`);
   };
-  mat.customProgramCacheKey = () => `${key}|pavement-v2|${painted}`;
+  mat.customProgramCacheKey = () => `${key}|pavement-v3|${painted}`;
   mat.needsUpdate = true;
 }

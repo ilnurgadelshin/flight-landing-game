@@ -2,6 +2,8 @@
 // makes panel paint reflect light through the roof. This records the windows,
 // panel, liner and their illumination instead. Geometry and textures are shared.
 import * as THREE from 'three';
+import { screenGlass, screenRim } from './instruments.js';
+import { bakeRelief } from './relief.js';
 import { bakeWindowLight } from './window-light.js';
 
 // Half-float NaN/Infinity can silently black out every material using an env map.
@@ -19,8 +21,8 @@ export function validCabinCapture(renderer,target) {
 }
 
 export class CabinEnvironment {
-  constructor(world,root,eyeLocal) {
-    this.world=world;this.root=root;this.captures=new Map();
+  constructor(world,root,eyeLocal,moving=[]) {
+    this.world=world;this.root=root;this.moving=moving;this.relief=null;this.captures=new Map();
     this.eyeLocal=eyeLocal.clone();this.eye=new THREE.Vector3();
     // Keep the fixed-size cabin filter separate from the outdoor PMREM's
     // resolution and render targets when a scenario changes.
@@ -29,13 +31,13 @@ export class CabinEnvironment {
     this.sky=new THREE.Mesh(new THREE.SphereGeometry(100,24,12),world.envSkyMat);
     this.sky.name='Cabin reflection capture sky';
     this.windowLights=[];
-    this.windowStrength={value:0};
+    this.windowStrength={value:0};this.gain={window:7.5,env:1.55,glass:.0105};
     if(world.quality==='high'){
       // Broad sky illumination from the two side windows. These have no hard
       // shadow: small occluders are supplied by the baked cabin shading. The
       // separate directional light still casts the direct sun's frame shadows.
       for(const side of [-1,1]){
-        const light=new THREE.RectAreaLight(0xd7e6f3,4.5,.65,.40);
+        const light=new THREE.RectAreaLight(0xe2e9ee,4.5,.65,.40);
         light.name='Window sky light';light.position.set(side*.82,.06,-.10);
         // Used only as aperture geometry for the CPU integral. Never add LTC
         // area lights to a rendered scene: some WebGL drivers produce NaNs.
@@ -50,9 +52,11 @@ export class CabinEnvironment {
   }
   update(key) {
     const w=this.world,scene=w.cockpitScene;
+    // (the shade between the parts first: once, as soon as the deck stands in its scene)
+    if(!this.relief)this.relief=bakeRelief(w.renderer,scene,this.root,[...this.root.children.filter(o=>o.name==='Live flight instruments'),...this.moving]);
     const skyTransmission=w.sunI>0?w.sun.intensity/w.sunI:0;
-    const strength=.015+w.daylight*4.5*(.35+.65*skyTransmission);
-    this.windowStrength.value=strength;
+    const strength=.015+w.daylight*this.gain.window*(.35+.65*skyTransmission);
+    this.windowStrength.value=strength;screenRim.value=1;screenGlass.value.setRGB(.86,.95,1.05).multiplyScalar(w.daylight*this.gain.glass*(.35+.65*skyTransmission));
     for(const light of this.windowLights)light.intensity=strength;
     this.root.getWorldQuaternion(this.rotation);
     let capture=this.captures.get(key);
@@ -101,6 +105,6 @@ export class CabinEnvironment {
     // The captured cabin stays attached to the airframe during turns and bank.
     this.delta.copy(this.rotation).multiply(capture.inverseRotation);
     scene.environmentRotation.setFromQuaternion(this.delta);
-    scene.environmentIntensity=1.25;
+    scene.environmentIntensity=this.gain.env;
   }
 }
