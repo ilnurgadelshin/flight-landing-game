@@ -11,8 +11,8 @@ export class EdgeFilter {
     this.bounds=Array.from({length:16},()=>new THREE.Vector4());
     this.edges=Array.from({length:64},()=>new THREE.Vector3());
     this.material=new THREE.ShaderMaterial({...FXAAShader,
-      uniforms:{...THREE.UniformsUtils.clone(FXAAShader.uniforms),displayCount:{value:0},displayBounds:{value:this.bounds},displayEdges:{value:this.edges}},
-      fragmentShader:FXAAShader.fragmentShader.replace('float _SubpixelBlending = 1.0;','float _SubpixelBlending = 0.5;')
+      uniforms:{...THREE.UniformsUtils.clone(FXAAShader.uniforms),displayCount:{value:0},thinBlending:{value:.5},displayBounds:{value:this.bounds},displayEdges:{value:this.edges}},
+      fragmentShader:FXAAShader.fragmentShader.replace('float _SubpixelBlending = 1.0;','uniform float thinBlending;\n#define _SubpixelBlending thinBlending')
         .replace('void main()',`uniform int displayCount;
           uniform vec4 displayBounds[16];uniform vec3 displayEdges[64];
           void main()`),
@@ -35,9 +35,13 @@ export class EdgeFilter {
     this.displays=[];
     root.traverseVisible(mesh=>{
       if(!mesh.isMesh||!mesh.material?.map?.isCanvasTexture||mesh.material.toneMapped!==false)return;
-      mesh.geometry.computeBoundingBox();const b=mesh.geometry.boundingBox;
-      if(Math.abs(b.max.z-b.min.z)>.00001)return;
-      this.displays.push({mesh,corners:[[b.min.x,b.min.y,b.max.z],[b.max.x,b.min.y,b.max.z],[b.max.x,b.max.y,b.max.z],[b.min.x,b.max.y,b.max.z]].map(p=>new THREE.Vector3(...p)),projected:Array.from({length:4},()=>new THREE.Vector2())});
+      // (the panel's number windows are one mesh: each of its panes by itself, not the strip between them)
+      mesh.geometry.computeBoundingBox();const p=mesh.geometry.attributes.position,panes=mesh.userData.panes||1,box=new THREE.Box3(),v=new THREE.Vector3();
+      for(let k=0;k<panes;k++){
+        const b=box.makeEmpty();for(let i=k*p.count/panes;i<(k+1)*p.count/panes;i++)b.expandByPoint(v.fromBufferAttribute(p,i));
+        if(Math.abs(b.max.z-b.min.z)>.00001)continue;
+        this.displays.push({mesh,corners:[[b.min.x,b.min.y,b.max.z],[b.max.x,b.min.y,b.max.z],[b.max.x,b.max.y,b.max.z],[b.min.x,b.max.y,b.max.z]].map(p=>new THREE.Vector3(...p)),projected:Array.from({length:4},()=>new THREE.Vector2())});
+      }
     });
   }
   projectDisplays(camera,visible){
@@ -59,6 +63,8 @@ export class EdgeFilter {
     }
     this.material.uniforms.displayCount.value=n;
   }
+  /** At night and at dusk the panels' lettering is lit: thin bright strokes, which less of the smoothing leaves readable. */
+  set night(on){this.material.uniforms.thinBlending.value=on?.1:.5;}
   /** @param target where to, instead of the screen (sharp-screen.js) */
   render(renderer,camera,cockpitVisible=true,target=null){
     if(!this.enabled&&!target)return;

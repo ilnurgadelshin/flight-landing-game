@@ -19,7 +19,7 @@ try{
    f.texture.addEventListener('dispose',()=>disposed++);w.reduceQuality();result.disabled=w.edgeFilter===null;result.dropDisposed=disposed;
    w.reduceQuality();w.render();result.glError=r.getContext().getError();return result;
   });
-  assert.equal(stats.authored,!missing);assert.equal(stats.displays,missing?9:12,'Only visible instruments consume the sixteen display slots');assert.equal(stats.texture,true);assert.equal(stats.resizeDisposed,1);assert.equal(stats.dropDisposed,2);assert.equal(stats.disabled,true);assert.deepEqual(stats.size,stats.drawingBuffer);assert.equal(stats.glError,0);assert.deepEqual(errors,[]);
+  assert.equal(stats.authored,!missing);assert.equal(stats.displays,missing?9:14,'Only visible instruments consume the sixteen display slots');assert.equal(stats.texture,true);assert.equal(stats.resizeDisposed,1);assert.equal(stats.dropDisposed,2);assert.equal(stats.disabled,true);assert.deepEqual(stats.size,stats.drawingBuffer);assert.equal(stats.glError,0);assert.deepEqual(errors,[]);
   results.push({missing,...stats,errors});await page.close();
  }
  await fs.writeFile('test/output/landing-edge-compat.json',JSON.stringify({results},null,2)+'\n');console.log('Edge filter: authored/procedural fallback, resize and adaptive disposal passed.');
