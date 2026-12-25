@@ -184,7 +184,7 @@ and overhead lettering are outside this pass. Four material batches contain
 triangles** for these marks to the phone model. Desktop keeps its original vector
 geometry: the filtered prototype softened its multisampled text.
 
-`models/737-forward-labels.glb` is a **107,636-byte CC BY 4.0 derivative** of
+`models/737-forward-labels.glb` is a **110,596-byte CC BY 4.0 derivative** of
 hakai315's model, covered by the cockpit license and credits page. Its 2048×512
 palette PNG preserves all coverage values exactly. Runtime extracts a shared
 linear, single-channel texture: 1 MiB of retained CPU pixels and about 1.33 MiB
@@ -197,6 +197,11 @@ Reproduce it directly from the delivered source asset:
 ```sh
 node tools/prepare-cockpit-labels.mjs
 ```
+
+The source model misread some words of the real panel (HEADINC, CVD and CVS, SPD NIV, BARD, VXR, OISARM, DMPER …).
+`tools/correct-cockpit-lettering.mjs` puts them right with the model's own letters, in both variants (HEADING, CMD and CWS,
+SPD INTV, BARO, WXR, DISARM, DAMPER …), makes the first officer's side of each EFIS switch the second receiver, and takes
+out of the compact variant the headings that were printed twice. It has been run on the delivered files.
 
 Optional source/output arguments allow isolated regeneration. The asset test
 checks the source SHA-256, geometry correspondence, coverage and budgets. The
@@ -224,8 +229,8 @@ https://github.com/amvlab/aircraft-models
 License: https://creativecommons.org/licenses/by/4.0/
 Notice: `models/amvlab-LICENSE.txt`.
 
-The original files are unchanged. The game adjusts scale/material properties and adds ground
-undercarriage for static airport use.
+The original files are unchanged. The game uses their shapes, scaled to metres, with paint of its own worked out per pixel
+instead of their pictures (`js/world/airliner-paint.js`: fictional airlines), and adds an undercarriage.
 
 ## Ground imagery — public domain
 
@@ -254,6 +259,14 @@ the broad imagery visible. Delivery uses WebP at the original pixel dimensions; 
 encoded sizes are in `delivery.json`.
 
 Reproduce with `npm install && node tools/fetch-ground-detail.mjs` (curl required).
+
+### Fields and woods — public domain
+
+`scenery/fields.json` holds outlines of fields and a 20 m map of woods and fields, traced from the NAIP photographs above by
+`tools/prepare-fields.py`. What grows on each field is that of the **USDA NASS Crop Sequence Boundaries** (2016–2023) at the same
+place: https://www.nass.usda.gov/Research_and_Science/Crop-Sequence-Boundaries/, "considered public domain and free to
+redistribute", read on 2026-12-25 from the GeoParquet copy at https://source.coop/fiboa/us-usda-cropland. None of its own
+outlines are used: they are drawn in steps of 30 m. It is scenery, not a map for farming.
 
 ### Elevation — public domain
 

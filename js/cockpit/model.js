@@ -88,7 +88,7 @@ export async function loadFlightDeck(cockpit) {
     const geo=new THREE.PlaneGeometry(right-left,.0150).translate((left+right)/2,-.1273,-.8972),uv=geo.attributes.uv;
     for(let i=0;i<uv.count;i++)uv.setXY(i,(k*170+uv.getX(i)*170)/1024,uv.getY(i));
     return geo;
-  })),numbers);windows.name='MCP windows';live.add(windows);
+  })),numbers);windows.name='MCP windows';windows.userData.panes=MCP_WINDOWS.length;live.add(windows);
   // Animate the authored quadrant itself, including the separate reverse handles.
   const bindControl=name=>{
     let source;model.traverse(o=>{if(o.userData.flightControl===name)source=o;});

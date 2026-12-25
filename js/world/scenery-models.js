@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeStill } from './static-batch.js';
 import { floodlit } from './floodlight.js';
+import { airframe, airlinerPaint } from './airliner-paint.js';
 
 export async function loadParkedAircraft(world) {
   const loader=new GLTFLoader();
-  const models=await Promise.all(['B737','A320'].map(name=>loader.loadAsync(new URL(`../../assets/models/${name}.glb`,import.meta.url).href)));
+  const TYPES=['B737','A320'],paints=new Map(),models=await Promise.all(TYPES.map(name=>loader.loadAsync(new URL(`../../assets/models/${name}.glb`,import.meta.url).href)));
   models.forEach(({scene},i)=>{
     scene.updateMatrixWorld(true);
     const bounds=new THREE.Box3().setFromObject(scene),size=bounds.getSize(new THREE.Vector3());
@@ -15,8 +16,8 @@ export async function loadParkedAircraft(world) {
     const b=new THREE.Box3().setFromObject(scene),c=b.getCenter(new THREE.Vector3());
     scene.position.sub(new THREE.Vector3(c.x,b.min.y,c.z));scene.position.y+=1.35;
     if(size.x>size.z)centered.rotation.y=Math.PI/2;
-    centered.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.material.roughness=.48;o.material.metalness=.12;floodlit(o.material);}});
-    models[i]=centered;
+    centered.updateMatrixWorld(true);let mesh=null;centered.traverse(o=>{mesh??=o.isMesh?o:null;});
+    models[i]=airframe(TYPES[i],mesh);mesh.geometry.dispose();mesh.material.map?.dispose();mesh.material.dispose();
   });
   const tyre=new THREE.MeshStandardMaterial({color:0x15191a,roughness:.9});
   const strut=new THREE.MeshStandardMaterial({color:0xb4babb,metalness:.35,roughness:.5});
@@ -40,18 +41,21 @@ export async function loadParkedAircraft(world) {
     }
     mergeStill(wheels,[...wheels.children],'Wheels');
   }
-  const build=type=>{
-    const plane=new THREE.Group(),gear=wheels.clone(true);gear.name='Undercarriage';plane.add(models[type].clone(true),gear);plane.userData.gear=gear;
+  const build=airline=>{
+    const type=airline==='falcon'||airline==='heron'?1:0;
+    if(!paints.has(airline))paints.set(airline,airlinerPaint(TYPES[type],airline));
+    const plane=new THREE.Group(),gear=wheels.clone(true),hull=new THREE.Mesh(models[type],paints.get(airline));hull.name='Airframe';hull.castShadow=hull.receiveShadow=true;
+    gear.name='Undercarriage';plane.add(hull,gear);plane.userData.gear=gear;
     return plane;
   };
   for(let i=0;i<5;i++){
-    const stand=build(i%2);stand.name='Parked airliner';
+    const stand=build(['westhaven','falcon','osprey','heron','merlin'][i]);stand.name='Parked airliner';
     stand.position.set(-320+i*160,0,380);stand.rotation.y=Math.PI;
     stand.visible=!world.standTaken(i);
     world.parkedAircraft.add(stand);
   }
   // one in the open hangar, its nose to the doors
-  const repaired=build(0);repaired.name='Airliner in the hangar';repaired.position.set(810,.1,296);world.scene.add(repaired);world.hangarAircraft=repaired;
-  world.traffic.use(type=>build(type==='A320'?1:0));   // the ones that move (js/traffic.js)
+  const repaired=build('westhaven');repaired.name='Airliner in the hangar';repaired.position.set(810,.1,296);world.scene.add(repaired);world.hangarAircraft=repaired;
+  world.traffic.use((type,id)=>build(id));   // the ones that move (js/traffic.js)
   if(world.sun.castShadow)world.sun.shadow.needsUpdate=true;
 }

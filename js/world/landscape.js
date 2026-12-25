@@ -18,6 +18,7 @@ import {addCars} from './cars.js';
 import {compressedPhotos} from './compressed-photos.js';
 import {addHillWoods,groundWeave,wooded} from './west-hills.js';
 import {ROOF} from '../alps/wild.js';
+import {addFields} from './fields.js';
 
 const source = (name) => new URL(`../../assets/scenery/${name}.${/^(region|approach|airport|final-approach)(-low|-preview)?$/.test(name)?'webp':'jpg'}`, import.meta.url).href;
 
@@ -99,8 +100,9 @@ export function buildLandscape(world) {
       float surfaceMask=max(vegetation,soil*.65)*(1.0-smoothstep(.22,.40,max(land.r,max(land.g,land.b))));
       float closeSurface=(1.0-smoothstep(90.0,650.0,length(vViewPosition)))*uSurfaceDetail;
       vec3 cover=corridorCover(vGroundXZ);
-      float coverTotal=dot(cover,vec3(1.0)),grain=1.;
-      if(closeSurface>.001&&airfield*uReady<1.){       // (the turf goes over it on the airfield)
+      vec2 cell=max(abs(groundDx),abs(groundDy));float texel=max(cell.x,cell.y);
+      float coverTotal=dot(cover,vec3(1.0)),grain=1.,sward=uWeave*(airfield*uReady<1.?1.-clamp(cover.b,0.,1.):0.)*(1.-smoothstep(6.,26.,texel))*step(-3900.,vGroundXZ.x)*step(vGroundXZ.x,9900.)*step(abs(vGroundXZ.y),3950.);
+      if(closeSurface>.001&&airfield*uReady<1.&&sward<.95){       // (the turf goes over it on the airfield, the rough grass below on most of the land)
         const mat2 turned=mat2(.8,-.6,.6,.8);
         // (6 m repeat in rows from the air: farther than a hundred metres two larger sizes take over, across each other)
         float weave=smoothstep(70.,190.,length(vViewPosition));float scanned=0.;
@@ -141,7 +143,7 @@ export function buildLandscape(world) {
       // they were bare brown hills), and the fields have trees, tracks and patches. Each size of it fades
       // before it is smaller than a pixel. (Noise is the dearest thing here: none of it where its result is nothing,
       // which is below the ridges' feet, on the airfield, whose turf goes over it, and past the reach of a size.)
-      vec2 cell=max(abs(groundDx),abs(groundDy));float texel=max(cell.x,cell.y),wild=airfield*uReady<1.?clamp(1.-cover.r-cover.g-cover.b*(1.-smoothstep(.4,.7,vWooded)),0.,1.):0.,ridge=0.;
+      float wild=airfield*uReady<1.?clamp(1.-cover.r-cover.g-cover.b*(1.-smoothstep(.4,.7,vWooded)),0.,1.):0.,ridge=0.;
       vec2 roofTilt=vec2(0.);
       if(vWooded>.02&&wild*uReady>.0)ridge=smoothstep(.34,.62,vWooded+.34*(airportPatch(vGroundXZ*.011+5.)-.5))*wild*uReady;
       if(ridge>.01){
@@ -155,7 +157,24 @@ export function buildLandscape(world) {
         forest*=(.42+1.15*crowns.r)*1.55*(1.+middle*.7*(stands-.5));
         land=mix(land,forest,ridge*.92);
       }
-      float distant=smoothstep(700.,2200.,length(vViewPosition))*(1.-ridge)*wild;
+      // The rough land between the fields (js/world/fields.js), blurred in the photographs where it is seen flat: they keep
+      // their broad light and dark, their tracks and yards; the grass itself, short and tall, green and dry, is the scan's in three sizes.
+      float roughland=sward*(1.-ridge);
+      if(roughland>.01){
+        vec3 calm=(vGroundXZ.x<3950.?textureGrad(uAirport,airportUV,vec2(.0036,0.),vec2(0.,.0036)).rgb:textureGrad(uFinal,finalUV,vec2(.0036,0.),vec2(0.,.0036)).rgb)*vec3(.96,1.05,.92);
+        float lit=dot(calm,vec3(.3,.59,.11)),here=dot(surveyedAlbedo,vec3(.3,.59,.11));
+        float made=smoothstep(.045,.12,here-lit)+smoothstep(.20,.30,lit);          // (roads, roofs, yards, bare soil stay as they are)
+        roughland*=1.-clamp(made,0.,1.);
+        if(roughland>.01){
+        // (three sizes of the scan across each other, from the picture's own smaller ones where they are farther off: sharp and still)
+        const mat2 skew=mat2(.6,.8,-.8,.6),turn=mat2(.77,-.64,.64,.77);
+        float patches=airportPatch(vGroundXZ*.019+31.),fine=texel<1.?grassAt(vGroundXZ/9.,groundDx/9.,groundDy/9.)*7.5:1.,middle=grassAt(skew*vGroundXZ/31.,skew*groundDx/31.,skew*groundDy/31.)*7.5,wide=grassAt(turn*vGroundXZ/113.,turn*groundDx/113.,turn*groundDy/113.)*7.5;
+        float tussock=clamp(.5+.30*(middle-1.)+.55*(wide-1.),0.,1.);
+        vec3 grown=mix(vec3(.074,.100,.034),vec3(.182,.162,.070),clamp(patches*.55+tussock*.75-.18,0.,1.))*(.50+lit*5.6)*clamp(.62+.38*fine,.5,1.5)*clamp(.45+.55*wide,.45,1.6);
+        land=mix(land,grown,roughland*.92);
+        }
+      }
+      float distant=smoothstep(700.,2200.,length(vViewPosition))*(1.-ridge)*(1.-roughland)*wild;
       if(distant>.01){
         float fine=1.-smoothstep(5.,18.,texel),middle=1.-smoothstep(20.,80.,texel);
         if(middle>0.)land*=1.+distant*middle*.20*(airportPatch(floor(mat2(.82,.57,-.57,.82)*vGroundXZ/vec2(210.,140.))*7.3)-.5);
@@ -320,7 +339,7 @@ export function buildLandscape(world) {
         for(const mat of [world.runwayMat,...world.pavementMats,world.approachRoadMaterial].filter(Boolean)) detailPavement(mat,world.pavementTextures,{painted:!!mat.map,wet:uniforms.uWet});
       }));
     jobs.push(Promise.allSettled([buildings,roads,corridor,grass]).then(()=>addGroundCover(world)));
-    jobs.push(Promise.allSettled([buildings,roads,corridor]).then(()=>addHillWoods(world)));
+    jobs.push(Promise.allSettled([buildings,roads,corridor]).then(()=>addHillWoods(world)),addFields(world));
     jobs.push(Promise.allSettled([buildings,roads]).then(()=>{addNightLights(world);addCars(world);}));
     const progress=world.sceneryProgress;progress.total+=jobs.length;   // the loading screen's finer steps
     const results=await Promise.allSettled(jobs.map(job=>job.finally(()=>progress.done++)));

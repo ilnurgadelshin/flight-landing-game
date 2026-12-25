@@ -73,7 +73,7 @@ export class TrafficView {
   /** The player's own aircraft has one too: seen to the side in the flare, ahead when taxiing away from the sun, and in the replay. null: none. */
   ownShadow(at) { if (at) this.layShadow(this.own, at.x, at.height, at.z, at.heading); else this.own.visible = false; }
 
-  /** The models have been loaded: `build(type)` gives an airliner on its wheels, its nose along -z. */
+  /** The models have been loaded: `build(type, id)` gives an airliner in its airline's colours on its wheels, its nose along -z. */
   use(build) {
     this.build = build;
     for (const j of this.jets.values()) this.group.remove(j.model, j.shadow);
@@ -84,7 +84,7 @@ export class TrafficView {
 
   jet(id, type) {
     let j = this.jets.get(id); if (j) return j;
-    const model = this.build(type); model.name = `Traffic ${id}`; model.rotation.order = 'YXZ';
+    const model = this.build(type, id); model.name = `Traffic ${id}`; model.rotation.order = 'YXZ';
     model.traverse((o) => { if (o.isMesh) o.castShadow = false; });   // the shadow map does not follow them
     const shadow = this.shade('Traffic shadow');
     const lamp = (color, x, y, z, size) => { const p = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false })); p.position.set(x, y, z); p.userData.size = size; model.add(p); return p; };
