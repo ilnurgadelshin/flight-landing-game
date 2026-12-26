@@ -111,11 +111,13 @@ try{
    },view);
    await page.screenshot({path:`test/output/${label}-${tier}-${view}.png`});
    if(!baseline&&tier==='high'&&view==='hills-wide'){
-    const enabled=await page.screenshot();
+    // (the ground itself: the woods on it and their shade hide nearly all of it, js/world/west-hills.js, leafy-trees.js)
+    const bare=on=>page.evaluate(on=>{const w=window.__sim.world;for(const o of [w.hillWoods?.group,w.leafyTrees?.group,...(w.woodShade?.sheets||[]).map(q=>q.mesh)])if(o)o.visible=!on;w.render();w.renderer.getContext().finish()},on);
+    await bare(true);const enabled=await page.screenshot();
     await page.evaluate(()=>{const w=window.__sim.world;w.groundUniforms.uHillsReady.value=0;w.render();w.renderer.getContext().finish()});
     report.groundContribution=await imageDifference(enabled,await page.screenshot());
     assert.ok(report.groundContribution.mean>.02,'Hillside atlas contributes to rendered ground');
-    await page.evaluate(()=>{const w=window.__sim.world;w.groundUniforms.uHillsReady.value=1;w.render()});
+    await page.evaluate(()=>{const w=window.__sim.world;w.groundUniforms.uHillsReady.value=1;w.render()});await bare(false);
    }
   }
   if(!baseline){
