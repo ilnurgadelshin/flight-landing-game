@@ -29,7 +29,7 @@ export function buildLandscape(world) {
   const fallback = makeGroundTexture(world.maxAniso);
   const uniforms = world.groundUniforms = {
     uRegion: { value: fallback }, uApproach: { value: fallback }, uAirport: { value: fallback }, uFinal: {value:fallback},
-    uGrass: { value: fallback }, uGrassPhoto: { value: fallback }, uWeave: { value: 0 }, uSurfaceDetail:{value:1},
+    uGrass: { value: fallback }, uGrassPhoto: { value: fallback }, uWeave: { value: 0 }, uWeaveReach: { value: world.quality === 'low' ? 0 : 1 }, uSurfaceDetail:{value:1},
     uGroundSun: { value: new THREE.Vector2(0, 1) }, uReady: { value: 0 }, uWet: { value: 0 }, uAlbedo: { value: 0.82 },
     ...groundDetailUniforms(fallback),
     ...corridorUniforms(fallback),
@@ -56,7 +56,7 @@ export function buildLandscape(world) {
       #endif`).replace('#include <common>', `#include <common>
       varying vec2 vGroundXZ; varying float vGroundY, vWooded; uniform vec2 uGroundSun;
       uniform sampler2D uRegion, uApproach, uAirport, uFinal, uGrass;
-      uniform float uReady, uWet, uAlbedo, uSurfaceDetail, uWeave;
+      uniform float uReady, uWet, uAlbedo, uSurfaceDetail, uWeave, uWeaveReach;
       // (how light the grass is: its root is kept, the finer steps where it is dark)
       float grassAt(vec2 at,vec2 dx,vec2 dy){float g=textureGrad(uGrass,at,dx,dy).r;return g*g;}
       ${GROUND_DETAIL_GLSL}
@@ -102,7 +102,7 @@ export function buildLandscape(world) {
       float closeSurface=(1.0-smoothstep(90.0,650.0,length(vViewPosition)))*uSurfaceDetail;
       vec3 cover=corridorCover(vGroundXZ);
       vec2 cell=max(abs(groundDx),abs(groundDy));float texel=max(cell.x,cell.y);
-      float coverTotal=dot(cover,vec3(1.0)),grain=1.,sward=uWeave*(airfield*uReady<1.?1.-clamp(cover.b,0.,1.):0.)*(1.-smoothstep(6.,26.,texel))*step(-3900.,vGroundXZ.x)*step(vGroundXZ.x,9900.)*step(abs(vGroundXZ.y),3950.);
+      float coverTotal=dot(cover,vec3(1.0)),grain=1.,sward=uWeave*(airfield*uReady<1.?1.-clamp(cover.b,0.,1.):0.)*(1.-smoothstep(6.,26.,texel))*max(uWeaveReach*smoothstep(8000.,7600.,abs(vGroundXZ.y))*smoothstep(14000.,13600.,abs(vGroundXZ.x-2000.)),step(-3900.,vGroundXZ.x)*step(vGroundXZ.x,9900.)*step(abs(vGroundXZ.y),3950.));   // (with the simple graphics only over the fine photographs)
       if(closeSurface>.001&&airfield*uReady<1.&&sward<.95){       // (the turf goes over it on the airfield, the rough grass below on most of the land)
         const mat2 turned=mat2(.8,-.6,.6,.8);
         // (6 m repeat in rows from the air: farther than a hundred metres two larger sizes take over, across each other)
@@ -162,7 +162,14 @@ export function buildLandscape(world) {
       // their broad light and dark, their tracks and yards; the grass itself, short and tall, green and dry, is the scan's in three sizes.
       float roughland=sward*(1.-ridge);
       if(roughland>.01){
-        vec3 calm=(vGroundXZ.x<3950.?textureGrad(uAirport,airportUV,vec2(.0036,0.),vec2(0.,.0036)).rgb:textureGrad(uFinal,finalUV,vec2(.0036,0.),vec2(0.,.0036)).rgb)*vec3(.96,1.05,.92);
+        vec3 calm;
+        if(vGroundXZ.x>-3900.&&vGroundXZ.x<9900.&&abs(vGroundXZ.y)<3900.)calm=vGroundXZ.x<3950.?textureGrad(uAirport,airportUV,vec2(.0036,0.),vec2(0.,.0036)).rgb:textureGrad(uFinal,finalUV,vec2(.0036,0.),vec2(0.,.0036)).rgb;
+        else{                               // (farther out the coarser photographs, as they are laid)
+          float wider=coverage(approach);calm=vec3(0.);
+          if(wider>0.)calm+=textureGrad(uApproach,approach,vec2(.0012,0.),vec2(0.,.0012)).rgb*wider;
+          if(wider<1.)calm+=textureGrad(uRegion,region,vec2(.0005,0.),vec2(0.,.0005)).rgb*(1.-wider);
+        }
+        calm*=vec3(.96,1.05,.92);
         float lit=dot(calm,vec3(.3,.59,.11)),here=dot(surveyedAlbedo,vec3(.3,.59,.11));
         float made=smoothstep(.045,.12,here-lit)+smoothstep(.20,.30,lit);          // (roads, roofs, yards, bare soil stay as they are)
         roughland*=1.-clamp(made,0.,1.);

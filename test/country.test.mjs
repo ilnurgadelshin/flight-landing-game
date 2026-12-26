@@ -54,10 +54,17 @@ console.log('\n[V4] Fields, hedges and the woods between them');
   check('cut along the land\'s triangles nothing is lost or doubled', Math.abs(pieces - tri([10, 10], [190, 20], [60, 170])) < 0.01, pieces.toFixed(1));
   for (const low of [false, true]) {
     const { squares, bales } = await buildFields(fields.filter((_, i) => i % 5 === 0), low); let off = 0, down = 0, n = 0;
-    for (const s of squares) for (let i = 0; i < s.index.length; i += 3) { const p = s.index.slice(i, i + 3).map((k) => [s.position[k * 3] + s.x, s.position[k * 3 + 2] + s.z, s.position[k * 3 + 1]]), mid = [0, 1, 2].map((k) => (p[0][k] + p[1][k] + p[2][k]) / 3); n++; if (Math.abs(sceneryGroundHeight(mid[0], mid[1], low) - mid[2]) > 0.03) off++; if ((p[1][1] - p[0][1]) * (p[2][0] - p[0][0]) - (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) < -0.2) down++;       // (slivers aside)
+    for (const s of squares) for (let i = 0; i < s.index.length; i += 3) { const p = s.index.slice(i, i + 3).map((k) => [s.position[k * 3] + s.x, s.position[k * 3 + 2] + s.z, s.position[k * 3 + 1]]), mid = [0, 1, 2].map((k) => (p[0][k] + p[1][k] + p[2][k]) / 3); n++; if (Math.abs(sceneryGroundHeight(mid[0], mid[1], low) - mid[2]) > 0.03) off++; const up = (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]) - (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]), side = Math.max(...[0, 1, 2].map((k) => Math.hypot(p[k][0] - p[(k + 1) % 3][0], p[k][1] - p[(k + 1) % 3][1]))); if (up < -0.02 * side) down++;       // (corners are joined to 2 cm: slivers thinner than that aside)
       }
     check(`they lie in the land as it is drawn, facing up (${low ? 'low' : 'high'})`, off <= n * 0.001 && down === 0 && bales.length > 100, `${n} triangles; ${off}, ${down}; ${bales.length} bales`);
   }
+  // the land's squares are larger west of x = -10000 and south of z = 5000: a field there follows those, and none reaches across
+  const { cutToPatches } = await import('../js/world/fields.js'), { sceneryGroundCell } = await import('../js/world/scenery-ground.js');
+  let bad = 0, whole = 0; const across = [[-10310, 4700, 0, 0, 0], [-9650, 4760, 0, 0, 0], [-9900, 5390, 0, 0, 0]]; for (const low of [false, true]) cutToPatches(across, low, (p) => {
+    const mid = [0, 1].map((k) => p.reduce((q, v) => q + v[k], 0) / p.length), c = sceneryGroundCell(...mid, low); for (let i = 1; i < p.length - 1; i++) whole += tri(p[0], p[i], p[i + 1]); if (p.some((v) => v[0] < c.x - 0.01 || v[0] > c.x + c.step + 0.01 || v[1] < c.z - 0.01 || v[1] > c.z + c.step + 0.01)) bad++; });
+  check('and where the land\'s squares change size', bad === 0 && Math.abs(whole - 2 * tri(...across)) < 0.01, `${bad} pieces across`);
+  const outer = fields.filter((f) => { const [x, z] = points(f.p ? f.p[0] : f.s[0])[0]; return x < -4000 || x > 10000 || Math.abs(z) > 4000; });
+  check('farmland goes on beyond the fine photographs, on every side', outer.length > 1000 && [(x) => x < -9000, (x) => x > 11000, (x, z) => z < -6000, (x, z) => z > 4500].every((side) => outer.filter((f) => side(...points(f.p ? f.p[0] : f.s[0])[0])).length > 20), `${outer.length} of ${fields.length}`);
   const spots = fields.flatMap((f) => (f.p ? points(f.p[0]) : f.s.flatMap(points))), at = coverMap(cover), hedges = hedgesOf(fields);
   check('no field on the airfield or a road', spots.every(([x, z]) => Math.abs(x) > 1870 || z < -430 || z > 670) && read('approach-roads').roads.every((r) => r.points.every(([x, z]) => at(x, z) !== 2 || !spots.some((p) => Math.hypot(p[0] - x, p[1] - z) < 1.5))));
   check('hedges: many, low, none about the runway or on the last of an approach', hedges.length > 8000 && hedges.every(([x, z, h]) => h <= 13 && !(Math.abs(x) < 2500 && Math.abs(z) < 900) && !(Math.abs(x) < 4200 && Math.abs(z) < 90)), `${hedges.length}`);

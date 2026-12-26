@@ -296,7 +296,7 @@ export class World {
   /** Drop expensive effects without restarting a flight or moving its camera. */
   reduceQuality() {
     if(this.quality==='low'){this.edgeFilter?.dispose();this.edgeFilter=null;return;}
-    this.quality='low';if(this.sharp?.smooth)this.resize();else if(this.sharp){this.sharp.enabled=false;this.sharp.sort();this.sharp.dispose();this.sharp=null;this.resize();}this.renderer.shadowMap.enabled=false;this.leafyTrees?.drop();this.groundCover?.reduceQuality();this.windshield?.reduceQuality();this.precipitation?.reduceQuality();
+    this.quality='low';if(this.sharp?.smooth)this.resize();else if(this.sharp){this.sharp.enabled=false;this.sharp.sort();this.sharp.dispose();this.sharp=null;this.resize();}this.renderer.shadowMap.enabled=false;this.leafyTrees?.drop();if(this.groundUniforms?.uWeaveReach)this.groundUniforms.uWeaveReach.value=0;this.groundCover?.reduceQuality();this.windshield?.reduceQuality();this.precipitation?.reduceQuality();
     for(const light of [this.sun,this.cockpitSun]){
       light.castShadow=false;light.shadow.map?.dispose();light.shadow.map=null;
     }
