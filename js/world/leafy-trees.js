@@ -4,7 +4,7 @@
 // And the shade of the woods on the ground: drawn once from above for a sun (js/alps/shade.js), laid over the land as a sheet.
 import * as THREE from 'three';
 import { leafyTrees, NEAR } from '../alps/forest.js';
-import { Shade, SHADED } from '../alps/shade.js';
+import { Shade } from '../alps/shade.js';
 import { makeRng } from '../physics/atmosphere.js';
 import { TERRAIN } from '../physics/terrain.js';
 import { sceneryGroundHeight } from './scenery-ground.js';
@@ -37,11 +37,17 @@ export async function addLeafyTrees(world) {
   world.scene.add(group); world.leafyTrees = { group, count, fine, update: choose, /** (simple graphics from here on: the pictures again) */ drop() { group.visible = false; leafy.shown.value = 0; this.update = () => {}; } }; return world.leafyTrees;
 }
 
-/** The shade of the pictured trees (woodland.js has its own) on the land beside the approach: along the land's own triangles, darker where the wood is dense. */
+/** The shade of the pictured trees (woodland.js has its own) on the land beside the approach, and in the town of theirs and the houses' (country.js). */
 export function addWoodShade(world) {
-  if (!world.hillWoods) return null; const low = world.groundLowDetail, step = low ? 156.25 : 62.5, shade = new Shade(world.lowDetail || world.quality === 'low' ? [2048, 1024] : [4096, 2048]), ground = (x, z) => sceneryGroundHeight(x, z, low);
+  if (!world.hillWoods) return null; const { country } = world, sheets = [sheet(world, new Shade(world.lowDetail || world.quality === 'low' ? [2048, 1024] : [4096, 2048]))]; if (country) sheets.push(sheet(world, country.shade, country.light));
+  const cast = () => { for (const s of sheets) s.cast(); };
+  world.woodShade = { mesh: sheets[0].mesh, sheets, cast, count: sheets[0].count }; cast(); return world.woodShade;
+}
+/** One stretch's: along the land's own triangles, darker where the wood is dense. `light`: the uniforms of its houses, which read the same maps. */
+function sheet(world, shade, light = null) {
+  const low = world.groundLowDetail, step = low ? 156.25 : 62.5, area = shade.area, ground = (x, z) => sceneryGroundHeight(x, z, low);
   for (const p of world.hillWoods.parts) { const place = p.mesh.geometry.attributes.place.array, tree = p.mesh.geometry.attributes.tree.array; for (let k = 0; k < p.n; k++) shade.tree(p.x + place[k * 4] * 0.1, p.z + place[k * 4 + 2] * 0.1, tree[k * 4] / 12 * 0.86, tree[k * 4 + 1] / 5); }
-  const lay = shade.lay(ground), at = [], index = [], x0 = Math.ceil((SHADED.x - SHADED.w / 2) / step), x1 = Math.floor((SHADED.x + SHADED.w / 2) / step), z0 = Math.ceil((SHADED.z - SHADED.d / 2) / step), z1 = Math.floor((SHADED.z + SHADED.d / 2) / step), w = x1 - x0 + 1; shade.finish();
+  const lay = shade.lay(ground), at = [], index = [], x0 = Math.ceil((area.x - area.w / 2) / step), x1 = Math.floor((area.x + area.w / 2) / step), z0 = Math.ceil((area.z - area.d / 2) / step), z1 = Math.floor((area.z + area.d / 2) / step), w = x1 - x0 + 1; shade.finish();
   for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) at.push(i * step, TERRAIN.heightAt(i * step, j * step) - 0.05, j * step);
   // (each square halved as the land's: from its south-west to its north-east corner)
   for (let j = 0; j < z1 - z0; j++) for (let i = 0; i < x1 - x0; i++) { const a = j * w + i, b = a + w; index.push(a, b, a + 1, b, b + 1, a + 1); }
@@ -51,10 +57,11 @@ export function addWoodShade(world) {
     THREE.Material.prototype.onBeforeCompile.call(material, sh, renderer); Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position.xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLand; uniform sampler2D uShade, uLay; uniform float uDark;').replace('#include <map_fragment>', `
-      vec2 q = (vLand - vec2(${SHADED.x}., ${SHADED.z}.)) / vec2(${SHADED.w}., ${SHADED.d}.); vec4 lay = texture2D(uLay, q + .5); float reaches = texture2D(uShade, vec2(q.x + .5, .5 - q.y)).g * 64., edge = 1. - smoothstep(.46, .495, max(abs(q.x), abs(q.y)));
+      vec2 q = (vLand - vec2(${area.x}., ${area.z}.)) / vec2(${area.w}., ${area.d}.); vec4 lay = texture2D(uLay, q + .5); float reaches = texture2D(uShade, vec2(q.x + .5, .5 - q.y)).g * 64., edge = 1. - smoothstep(.46, .495, max(abs(q.x), abs(q.y)));
       float fallen = smoothstep(.6, 3.5, reaches), dense = clamp(lay.g * .55, 0., 1.); diffuseColor.a = edge * (1. - (1. - uDark * fallen) * (1. - .30 * dense)); if (diffuseColor.a < .01) discard;`);
   };
-  material.customProgramCacheKey = () => 'wood-shade'; const mesh = new THREE.Mesh(g, material); mesh.name = 'Shade of the woods'; mesh.renderOrder = 10; world.scene.add(mesh);       // (after the land)
-  const cast = () => { const day = !world.night; if (day) uniforms.uShade.value = shade.render(world.renderer, world.lightDir); uniforms.uDark.value = day ? (world.hasDeck || world.baseOvercast > 0.5 ? 0.06 : world.tod === 'dusk' ? 0.34 : 0.46) : 0; };
-  world.woodShade = { mesh, cast, count: shade.casters }; cast(); return world.woodShade;
+  material.customProgramCacheKey = () => `wood-shade-${area.x}`; const mesh = new THREE.Mesh(g, material); mesh.name = 'Shade of the woods'; mesh.renderOrder = 10; world.scene.add(mesh);       // (after the land)
+  if (light) { light.uLay.value = lay; light.uLayOn.value = 1; }
+  const cast = () => { const day = !world.night; if (day) uniforms.uShade.value = shade.render(world.renderer, world.lightDir); if (light) { light.uShade.value = uniforms.uShade.value; light.uShades.value = day ? (world.hasDeck ? 0.1 : 0.85) : 0; } uniforms.uDark.value = day ? (world.hasDeck || world.baseOvercast > 0.5 ? 0.06 : world.tod === 'dusk' ? 0.34 : 0.46) : 0; };
+  return { mesh, cast, count: shade.casters };
 }

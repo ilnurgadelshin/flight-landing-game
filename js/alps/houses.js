@@ -7,7 +7,7 @@ import { lightCity } from './shade.js';
 import { CLOSE_FN, ROOF_PHOTO } from './close.js';
 import { surface, SURFACE, SURFACE_GLSL } from './surfaces.js';
 
-export const STYLE = { ALPINE: 0, TOWN: 1, MODERN: 2, OFFICE: 3, WORKS: 4, CHURCH: 5, OLD: 6, SHED: 7 };
+export const STYLE = { ALPINE: 0, TOWN: 1, MODERN: 2, OFFICE: 3, WORKS: 4, CHURCH: 5, OLD: 6, SHED: 7, HOUSE: 8 };       // (HOUSE: Westhaven's, of boards or brick, js/world/country.js)
 export const FACE = { WALL: 0, ROOF: 1, FLAT: 2 };
 /** The old town: its middle (the Golden Roof) and how far it reaches (m). */
 export const OLD_TOWN = { x: 3400, z: -340, r: 300 };
@@ -69,12 +69,12 @@ const WALL = `
   float years = (style == 6. ? 1. : style == 1. ? .85 : style == 0. ? .7 : style == 4. ? .9 : .5) * (.55 + .9 * fract(seed * 5.3)); vec2 own = vec2(seed * 7.3, seed * 3.1);
   { vec3 patches = surfaceOf(${SURFACE.PLASTER}., vec2(u, v) / 15. + own, px / 15.); float run = surfaceOf(${SURFACE.PLASTER}., vec2(u / 3.1, v / 46.) + own.yx, px / 3.1).g, stain = clamp((1.02 - run) * 7., 0., 1.);
     wall *= mix(vec3(1.), patches * patches * patches, .9 * years); wall *= 1. - years * stain * (.13 * smoothstep(H * .45, H, v) + .16 * smoothstep(3.2, .2, v) + .04); if (fine > .02) wall *= mix(vec3(1.), surfaceOf(${SURFACE.PLASTER}., vec2(u, v) / 2.3 + own, px / 2.3), fine); }
-  if (style < 6.5) {
+  if (style < 6.5 || style > 7.5) {
     // storeys and columns that fit the wall: no window is cut by a corner
-    float tall = style == 3. ? 3.5 : style == 5. ? H : style == 4. ? max(4.2, H) : style == 1. ? 3.3 : 2.85, floors = max(1., floor(H / tall + .35)), storey = H / floors, f = floor(v / storey), y = v - f * storey;
-    float wide = style == 0. ? 2.9 : style == 1. ? 2.35 : style == 2. ? 3.3 : style == 3. ? 1.9 : style == 4. ? 5.5 : style == 5. ? 5. : 2.05, columns = floor((L - 1.) / wide); if (columns < 1. && L > 2.4) columns = 1.;
+    float tall = style == 8. ? 2.7 : style == 3. ? 3.5 : style == 5. ? H : style == 4. ? max(4.2, H) : style == 1. ? 3.3 : 2.85, floors = max(1., floor(H / tall + .35)), storey = H / floors, f = floor(v / storey), y = v - f * storey;
+    float wide = style == 8. ? 2.75 : style == 0. ? 2.9 : style == 1. ? 2.35 : style == 2. ? 3.3 : style == 3. ? 1.9 : style == 4. ? 5.5 : style == 5. ? 5. : 2.05, columns = floor((L - 1.) / wide); if (columns < 1. && L > 2.4) columns = 1.;
     float c = (u - .5 * (L - columns * wide)) / wide, i = floor(c), x = (c - i - .5) * wide, h = chance(vec2(i + floor(L * 7.), f + seed * 91.));
-    vec2 half2 = style == 0. ? vec2(.56, .62) : style == 1. ? vec2(.52, .86) : style == 2. ? vec2(h < .45 ? 1.25 : .7, .74) : style == 3. ? vec2(.88, 1.05) : style == 4. ? vec2(2.2, .5) : style == 5. ? vec2(.62, H * .24) : vec2(.46, .74);
+    vec2 half2 = style == 8. ? vec2(.46, .76) : style == 0. ? vec2(.56, .62) : style == 1. ? vec2(.52, .86) : style == 2. ? vec2(h < .45 ? 1.25 : .7, .74) : style == 3. ? vec2(.88, 1.05) : style == 4. ? vec2(2.2, .5) : style == 5. ? vec2(.62, H * .24) : vec2(.46, .74);
     float middle = style == 4. ? storey - 1.4 : style == 5. ? H * .55 : style == 2. && h < .45 ? 1.05 : storey * .53, blank = step(chance(vec2(seed * 37., floor(L * 3.))), (style == 1. || style == 6.) && L > 9. ? .0 : style == 0. ? .10 : .16);
     if (style == 2. && h < .45) half2.y = 1.02;                                     // (a door to the balcony)
     float shop = (style == 1. || style == 6. || style == 3.) && f < .5 && floors > 2. && seed < .78 ? 1. : 0.;
@@ -86,11 +86,13 @@ const WALL = `
     float wood = style == 0. && seed < .52 && H < 9.5 && L < 19. ? smoothstep(H - storey - .02, H - storey + .02, seed < .24 ? v : v - storey) : 0.;
     vec3 board = mix(vec3(.20, .115, .06), vec3(.34, .22, .13), fract(seed * 7.)) * (1. - .28 * fine * step(.86, fract(u / .24))) * (.86 + .26 * chance(vec2(floor(u / .24), seed)));
     if (wood > .5) board *= surfaceOf(${SURFACE.BOARDS}., vec2(u, v) / 2.4 + own, px / 2.4); wall = mix(wall, board, wood);
+    // boards one over the other, or courses of brick
+    if (style == 8.) wall *= 1. - fine * (wall.r > wall.b * 1.45 ? .22 * step(.84, fract(v / .075)) : .26 * smoothstep(.72, 1., fract(v / .19)));
     // the socle, a line under the first floor in town, the eaves' shadow, and the street's dimness at the foot
     wall *= mix(1., .70, smoothstep(.62, .56, v) * (1. - wood)); if (style == 1. || style == 6.) { wall = mix(wall, wall * 1.22, panel(vec2(0., v - storey), vec2(1., .13), s) * step(1.5, floors)); wall = mix(wall, wall * 1.18, smoothstep(H - .42, H - .36, v) * step(v, H)); }
     wall *= mix(.70, 1., smoothstep(-.5, 4.5, v)); if (gable < .01) wall *= mix(1., .62, smoothstep(H - .75, H - .1, v) * step(style, 2.5));
     // shutters
-    float leaf = (style == 0. && fract(seed * 13.) < .5 || style == 6. && fract(seed * 13.) < .36) && shop < .5 ? panel(vec2(abs(x) - half2.x * 1.62, at.y), vec2(half2.x * .5, half2.y), s) * in2 : 0.;
+    float leaf = (style == 0. && fract(seed * 13.) < .5 || style == 6. && fract(seed * 13.) < .36 || style == 8. && fract(seed * 13.) < .42) && shop < .5 ? panel(vec2(abs(x) - half2.x * 1.62, at.y), vec2(half2.x * .5, half2.y), s) * in2 : 0.;
     vec3 paint = fract(seed * 29.) < .45 ? vec3(.055, .13, .075) : fract(seed * 29.) < .75 ? vec3(.17, .085, .045) : vec3(.20, .045, .04);
     // glass: dark, some of it with the sky in it, some with a curtain; a bar down the middle close to
     float sky = h * h; vec3 pane2 = mix(vec3(.030, .038, .046), vec3(.17, .23, .29), sky * .85); pane2 = mix(pane2, vec3(.42, .40, .36), step(.80, h) * .55 * (1. - shop)); pane2 = mix(pane2, vec3(.62), fine * (1. - shop) * step(abs(x), .035) * .9);
@@ -120,7 +122,7 @@ const ROOF = `
     tile = mix(tile, tile * 1.32, smoothstep(H - .30, H - .22, v) * .7); tile = mix(tile, vec3(.10, .10, .10), smoothstep(.22 + s, .14, v) * .75);          // the ridge's cap; the gutter
     // roof windows, and on some the sun's own panels
     float n = floor(L / 3.4), c = u / L * n, i = floor(c), h = chance(vec2(i + seed * 53., H)); float hatch = panel(vec2((c - i - .5) * L / max(1., n), v - H * .48), vec2(.42, .62), s) * step(h, .22) * step(3.4, H) * step(vSort.z, .05) * step(style, 6.5) * step(style * step(style, 5.5), 4.5) * step(.5, made);
-    float power = step(.93, fract(seed * 17.)) * step(4., H) * step(vSort.z, .05) * panel(vec2(u - .5 * L, v - H * .55), vec2(L * .36, H * .30), s) * step(.5, made), wire = 1. - .5 * rows * max(step(.94, fract(u / 1.)), step(.96, fract(v / 1.65)));
+    float power = step(style == 8. ? .985 : .93, fract(seed * 17.)) * step(4., H) * step(vSort.z, .05) * panel(vec2(u - .5 * L, v - H * .55), vec2(L * .36, H * .30), s) * step(.5, made), wire = 1. - .5 * rows * max(step(.94, fract(u / 1.)), step(.96, fract(v / 1.65)));
     float seen = 1. - smoothstep(.5, 1.4, px); shine = max(hatch * seen, power);
     diffuseColor.rgb = mix(mix(tile, vec3(.05, .065, .08), hatch * seen), vec3(.022, .032, .060) * wire, power);
   } else {
@@ -145,8 +147,8 @@ export function houseMaterial(night, city) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .22, shine);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += pane * uNightWindows;')
       // (what the sun does not reach has the sky's blue alone, and other houses' warm light with it in a town)
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n { float l = dot(reflectedLight.indirectDiffuse, vec3(.2126, .7152, .0722)), a = max(.001, dot(diffuseColor.rgb, vec3(.2126, .7152, .0722))); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb / a * l, .6); }');
-    lieSnow(sh, 0.45, 0.66); lightCity(sh, city);
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n { float l = dot(reflectedLight.indirectDiffuse, vec3(.2126, .7152, .0722)), a = max(.001, dot(diffuseColor.rgb, vec3(.2126, .7152, .0722))); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb / a * l, vSort.y > 7.5 ? .85 : .6) * (vSort.y > 7.5 && vSort.x > .5 ? 1.9 : 1.); }');       // (dull shingles take the light of the sky, not its blue)
+    lieSnow(sh, 0.45, 0.66); lightCity(sh, city, 0.5, city.area);
   };
   material.customProgramCacheKey = () => 'alps-houses'; return material;
 }

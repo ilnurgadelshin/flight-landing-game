@@ -265,9 +265,9 @@ export async function addWoodland(world,photo,approachPhoto) {
   // The approach from the west, over and above that budget: from either end only one of the two is in view.
   const field=(x,z)=>{const c=corridor?.sample(x,z);return !!c&&c[0]+c[1]>.35;};          // (reviewed as open)
   const west=westWoods({aspect:atlas.species.map(s=>s.aspect),sparser:low?1.12:1,
-    blocked:(x,z)=>world.approachBuildingExcludes?.(x,z)||world.approachRoadExcludes?.(x,z)||(x>-2110&&!westClear(x,z)&&protectedScenery(x,z,10))||field(x,z)||onTraced(x,z)});
+    blocked:(x,z)=>world.approachBuildingExcludes?.(x,z)||world.approachRoadExcludes?.(x,z)||(x>-2110&&!westClear(x,z)&&protectedScenery(x,z,10))||field(x,z)||onTraced(x,z)||world.country?.blocks(x,z,4)});
   west.push(...gardenTrees(world.approachBuildings?.footprints||[],{aspect:atlas.species.map(s=>s.aspect),share:low?.45:.75,
-    blocked:(x,z)=>world.approachBuildingExcludes?.(x,z)||world.approachRoadExcludes?.(x,z)||world.approachSiteExcludes?.(x,z)||(!westClear(x,z)&&protectedScenery(x,z,10))||field(x,z)||onTraced(x,z)}));
+    blocked:(x,z)=>world.approachBuildingExcludes?.(x,z)||world.approachRoadExcludes?.(x,z)||world.approachSiteExcludes?.(x,z)||(!westClear(x,z)&&protectedScenery(x,z,10))||field(x,z)||onTraced(x,z)||world.country?.blocks(x,z,4)}));
   world.westWoods={count:west.length};          // (the woods and the gardens: over and above the budget)
   for(const t of west){
     const key=`${Math.floor(t.x/(low?2000:1000))}:${Math.floor(t.z/(low?2000:1000))}`;

@@ -39,7 +39,7 @@ function drawnIn(ring, depth) {
   return out;
 }
 /** Triangles that fill an outline, turned to face up. */
-function filled(ring) {
+export function filled(ring) {
   if (ring.length === 4) return [[0, 1, 2], [0, 2, 3]];
   const v = ring.map(([x, z]) => new THREE.Vector2(x, z)), out = [];
   for (const t of THREE.ShapeUtils.triangulateShape(v, [])) { const [p, q, s] = t.map((k) => v[k]), turn = (q.x - p.x) * (s.y - p.y) - (q.y - p.y) * (s.x - p.x); out.push(turn < 0 ? t : [t[0], t[2], t[1]]); }
@@ -48,10 +48,11 @@ function filled(ring) {
 
 /** The vertices and triangles of a square's houses, filled one house after another. */
 export class Lot {
-  constructor(vertices, ox, oy, oz) { this.at = new Int16Array(vertices * 4); this.color = new Uint8Array(vertices * 4); this.face = new Uint16Array(vertices * 4); this.sort = new Uint8Array(vertices * 4); this.roof = new Uint8Array(vertices * 4); this.shown = [128, 128, 128]; this.index = []; this.v = 0; Object.assign(this, { ox, oy, oz }); }
+  /** @param unit metres in a step of a position (Westhaven's squares are larger: js/world/country.js) */
+  constructor(vertices, ox, oy, oz, unit = UNIT) { this.unit = unit; this.at = new Int16Array(vertices * 4); this.color = new Uint8Array(vertices * 4); this.face = new Uint16Array(vertices * 4); this.sort = new Uint8Array(vertices * 4); this.roof = new Uint8Array(vertices * 4); this.shown = [128, 128, 128]; this.index = []; this.v = 0; Object.assign(this, { ox, oy, oz }); }
   /** A corner at x, y, z (m), `u` along and `up` the face of L by H; the face's kind and style, a gable's rise. */
   put(x, y, z, c, u, up, L, H) {
-    const i = this.v * 4, cm = (m) => Math.max(0, Math.min(65535, Math.round(m * 50))); this.at[i] = Math.round((x - this.ox) / UNIT); this.at[i + 1] = Math.round((y - this.oy) / UNIT); this.at[i + 2] = Math.round((z - this.oz) / UNIT);
+    const i = this.v * 4, cm = (m) => Math.max(0, Math.min(65535, Math.round(m * 50))); this.at[i] = Math.round((x - this.ox) / this.unit); this.at[i + 1] = Math.round((y - this.oy) / this.unit); this.at[i + 2] = Math.round((z - this.oz) / this.unit);
     this.color[i] = c[0]; this.color[i + 1] = c[1]; this.color[i + 2] = c[2]; this.color[i + 3] = this.seed; this.face[i] = cm(u); this.face[i + 1] = cm(up + 4); this.face[i + 2] = cm(L); this.face[i + 3] = cm(H); this.sort[i] = this.kind; this.sort[i + 1] = this.style; this.sort[i + 2] = Math.min(255, this.rise * 10); this.roof.set(this.shown, i);
     return this.v++;
   }
@@ -65,10 +66,19 @@ export class Lot {
 /** One house into the lot, and its outline into the shade; beside the approach with the undersides of its eaves, and its small parts into `trims`. */
 export function build(lot, d, i, trims, shade) {
   const n = d.sides[i], f = d.first[i], X = d.x[i], Z = d.z[i], ring = Array.from({ length: n }, (_, k) => [X + d.dx[f + k] / 16, Z + d.dz[f + k] / 16]), ground = ring.map(([x, z]) => alpsHeight(x, z)), near = beside(X, Z);
-  const area = area2(d, f, n), h = Math.abs(Math.sin(X * 12.9898 + Z * 78.233) * 43758.5453) % 1, low = Math.min(...ground), top = Math.max(ground.reduce((a, b) => a + b, 0) / n, low + 1) + d.eaves[i] / 10; let rise = d.roof[i] / 10;
-  const style = styleOf(d.kind[i], X, Z, area, d.eaves[i] / 10, rise, h), plaster = wallColour(style, h, area), ridge = rise > 0 && n === 4 && area < 1100; let hip = null, deep = 0;
+  const area = area2(d, f, n), h = Math.abs(Math.sin(X * 12.9898 + Z * 78.233) * 43758.5453) % 1, low = Math.min(...ground), top = Math.max(ground.reduce((a, b) => a + b, 0) / n, low + 1) + d.eaves[i] / 10;
+  const style = styleOf(d.kind[i], X, Z, area, d.eaves[i] / 10, d.roof[i] / 10, h), plaster = wallColour(style, h, area), attached = style === STYLE.OLD || style === STYLE.TOWN, out = style === STYLE.SHED ? 0.25 : attached ? 0.45 : style === STYLE.ALPINE ? 0.95 : 0.6;
+  const { L, hip, deep, rise, ridge, tile, fill } = raise(lot, { at: [X, Z], ring, ground, top, rise: d.roof[i] / 10, area, h, style, plaster, tile: (flat) => roofColour(d.r[i], d.g[i], d.b[i], h, flat), shown: [d.r[i], d.g[i], d.b[i]], out, end: attached ? 0.08 : out * 0.85, near });
+  shade.add(ring, top - low + rise * 0.35, fill || filled(ring));
+  if (near) parts(trims, { ring, L, n, top, rise, ridge, hip, deep, low, style, h, plaster, tile, area });
+  return { x: X, z: Z, w: Math.sqrt(area), d: Math.sqrt(area), angle: Math.atan2(d.dz[f + 1] - d.dz[f], d.dx[f + 1] - d.dx[f]), height: top - low + rise };
+}
+
+/** The walls and the roof of a house: `at` its place, `ring` its corners (m), `ground` the land's height at each, `top` its eaves, `rise` its roof (0: flat), `out` how far that reaches over the walls and `end` over the gables, `near`: with the undersides. (Also Westhaven's: js/world/country.js) */
+export function raise(lot, { at: [X, Z], ring, ground, top, rise, area, h, style, plaster, tile: paint, shown, out, end, near }) {
+  const n = ring.length, ridge = rise > 0 && n === 4 && area < 1100; let hip = null, deep = 0;
   if (rise && !ridge) { deep = Math.min(7, Math.max(2.2, rise / 0.72)); while (deep > 1.1 && !(hip = drawnIn(ring, deep))) deep *= 0.78; if (!hip) rise = 0; else rise = Math.min(rise, deep * 1.25); }
-  const tile = roofColour(d.r[i], d.g[i], d.b[i], h, !rise); lot.shown = [d.r[i], d.g[i], d.b[i]]; lot.seed = Math.min(255, Math.floor(h * 256)); lot.style = style;
+  const tile = paint(!rise); lot.shown = shown; lot.seed = Math.min(255, Math.floor(h * 256)); lot.style = style;
   // the walls: each with its own corners, so that its windows can be laid out from its middle
   const L = ring.map((p, k) => Math.hypot(ring[(k + 1) % n][0] - p[0], ring[(k + 1) % n][1] - p[1])); lot.kind = FACE.WALL;
   for (let k = 0; k < n; k++) {
@@ -76,9 +86,9 @@ export function build(lot, d, i, trims, shade) {
     lot.quad(lot.put(a[0], foot - 1.5, a[1], plaster, 0, -1.5, L[k], H), lot.put(b[0], foot - 1.5, b[1], plaster, L[k], -1.5, L[k], H), lot.put(b[0], top, b[1], plaster, L[k], H, L[k], H), lot.put(a[0], top, a[1], plaster, 0, H, L[k], H));
     if (lot.rise) lot.index.push(lot.put(a[0], top, a[1], plaster, 0, H, L[k], H), lot.put(b[0], top, b[1], plaster, L[k], H, L[k], H), lot.put((a[0] + b[0]) / 2, top + rise, (a[1] + b[1]) / 2, plaster, L[k] / 2, H + rise, L[k], H));
   }
-  const attached = style === STYLE.OLD || style === STYLE.TOWN, out = style === STYLE.SHED ? 0.25 : attached ? 0.45 : style === STYLE.ALPINE ? 0.95 : 0.6; lot.rise = 0; let fill = null;
+  lot.rise = 0; let fill = null;
   if (ridge) {                                                 // two slopes, the ridge along the first side, reaching out over the walls
-    lot.kind = FACE.ROOF; const [a, b, c, e] = ring, along = [(b[0] - a[0]) / L[0], (b[1] - a[1]) / L[0]], w = L[3] / 2, over = [(e[0] - a[0]) / L[3], (e[1] - a[1]) / L[3]], fall = rise / w, end = attached ? 0.08 : out * 0.85, S = Math.hypot(w + out, rise + out * fall), R = L[0] + 2 * end;
+    lot.kind = FACE.ROOF; const [a, b, c, e] = ring, along = [(b[0] - a[0]) / L[0], (b[1] - a[1]) / L[0]], w = L[3] / 2, over = [(e[0] - a[0]) / L[3], (e[1] - a[1]) / L[3]], fall = rise / w, S = Math.hypot(w + out, rise + out * fall), R = L[0] + 2 * end;
     const m1 = [(b[0] + c[0]) / 2 + along[0] * end, (b[1] + c[1]) / 2 + along[1] * end], m0 = [(a[0] + e[0]) / 2 - along[0] * end, (a[1] + e[1]) / 2 - along[1] * end], eave = (p, s, t) => [p[0] + over[0] * out * s + along[0] * end * t, p[1] + over[1] * out * s + along[1] * end * t], y0 = top - out * fall + 0.06, y1 = top + rise + 0.06;
     for (const [p, q, r0, r1] of [[eave(a, -1, -1), eave(b, -1, 1), m1, m0], [eave(c, 1, 1), eave(e, 1, -1), m0, m1]]) {
       const v0 = lot.put(p[0], y0, p[1], tile, 0, 0, R, S), v1 = lot.put(q[0], y0, q[1], tile, R, 0, R, S), v2 = lot.put(r0[0], y1, r0[1], tile, R, S, R, S), v3 = lot.put(r1[0], y1, r1[1], tile, 0, S, R, S); lot.quad(v0, v1, v2, v3); if (near) lot.quad(v3, v2, v1, v0);
@@ -92,9 +102,7 @@ export function build(lot, d, i, trims, shade) {
   } else {
     lot.kind = FACE.FLAT; const c = Math.cos(h * 3), s = Math.sin(h * 3), first = lot.v; ring.forEach(([x, z]) => lot.put(x, top, z, tile, 200 + (x - X) * c + (z - Z) * s, 200 + (z - Z) * c - (x - X) * s, 0, 0)); fill = filled(ring); for (const t of fill) lot.index.push(first + t[0], first + t[1], first + t[2]);
   }
-  shade.add(ring, top - low + rise * 0.35, fill || filled(ring));
-  if (near) parts(trims, { ring, L, n, top, rise, ridge, hip, deep, low, style, h, plaster, tile, area });
-  return { x: X, z: Z, w: Math.sqrt(area), d: Math.sqrt(area), angle: Math.atan2(d.dz[f + 1] - d.dz[f], d.dx[f + 1] - d.dx[f]), height: top - low + rise };
+  return { L, hip, deep, rise, ridge, tile, fill };
 }
 
 /** Chimneys, dormers, balconies, bay windows, the rims of flat roofs and what stands on them. */

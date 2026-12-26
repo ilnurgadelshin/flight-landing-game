@@ -217,8 +217,8 @@ export class World {
       this.assetErrors.push(...results.filter(r=>r.status==='rejected').map(r=>String(r.reason)));
       if(this.sun.castShadow)this.sun.shadow.needsUpdate=true;
       const tod=this.tod;
-      for(const m of this.approachBuildings?.materials||[])m.emissiveIntensity=tod==='night'?.55:tod==='dusk'?.2:0;
-      this.approachBuildings?.updateShadows();this.houseLight?.cast();this.woodShade?.cast();
+      for(const m of [...(this.approachBuildings?.materials||[]),...(this.country?[this.country.glow]:[])])m.emissiveIntensity=tod==='night'?.55:tod==='dusk'?.2:0;
+      this.approachBuildings?.updateShadows();this.houseLight?.cast();this.woodShade?.cast();this.country?.cast();
     })();
   }
 
@@ -694,8 +694,8 @@ export class World {
     this.precipitation.reset();
     this.lightningEnabled = !!scenario.lightning;
     // building windows glow at night
-    for(const m of this.approachBuildings?.materials||[])m.emissiveIntensity=tod==='night'?.55:tod==='dusk'?.2:0;
-    this.approachBuildings?.updateShadows();this.houseLight?.cast();this.woodShade?.cast();
+    for(const m of [...(this.approachBuildings?.materials||[]),...(this.country?[this.country.glow]:[])])m.emissiveIntensity=tod==='night'?.55:tod==='dusk'?.2:0;
+    this.approachBuildings?.updateShadows();this.houseLight?.cast();this.woodShade?.cast();this.country?.cast();
     this.woodlandShadows?.update();
     this.airportArchitecture.setTimeOfDay(tod);
     // Day and night share surface albedo; illumination supplies the time of day.
@@ -741,7 +741,7 @@ export class World {
     this.time += dt;
     // (the opening behind the menu leaves the tiles of the first approach where they are: js/opening.js)
     if(!this.opening)this.groundDetail?.update(this.detailFocus(eye));
-    this.groundCover?.update(eye); this.hillWoods?.update(eye); this.leafyTrees?.update(eye); this.fields?.update(eye);
+    this.groundCover?.update(eye); this.hillWoods?.update(eye); this.leafyTrees?.update(eye); this.fields?.update(eye); this.country?.update(eye);
     if(this.quality==='high'&&!this.opening)this.requestNearTrees?.(eye);
     this.nearWoodland?.update(dt,eye);
     // Ordinary haze stays separate from cloud extinction along each viewing ray.
