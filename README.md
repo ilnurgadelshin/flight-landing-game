@@ -1074,7 +1074,7 @@ The visual assets are bundled locally and need no map service, account or API ke
   sharp edges and a verge, a headland, and rows, swaths and wheel tracks worked out for every pixel, each fading before it is finer than
   one; the narrow strips along the slopes follow their curves. Their outlines are traced from the photographs, farther out from finer
   ones of the same survey that are not bundled, their crops are those of
-  the USDA's crop map there (`tools/prepare-fields.py` → `assets/scenery/fields.json`, 340 KB on the way). Those seen only from a
+  the USDA's crop map there (`tools/prepare-fields.py` → `assets/scenery/fields.json`, 360 KB on the way). Those seen only from a
   kilometre and more go without verge and headland. Round bales lie on some,
   hedges stand along others. What looked like brown scrub between them are woods photographed without leaves: they are planted where
   the photographs show them, and the rough land keeps the photographs' light and dark under grass that is sharp (with the simple
@@ -1087,11 +1087,15 @@ The visual assets are bundled locally and need no map service, account or API ke
   not one rectangle become a main house and its wings, each with a gable. Streets and lawns are cut along the land's triangles like the
   fields; houses and trees cast their shade into a map of their own (`js/alps/shade.js` for any stretch). At night the lamps stand along
   the real streets. It costs nothing that could be measured.
-- **Roads, villages and farms** (the same file, 330 KB on the way): over 28 by 16 km the public roads of the census run where the photographs
+- **Roads, villages and farms** (the same file, 360 KB on the way): over 28 by 16 km the public roads of the census run where the photographs
   show them, cut off at the airport's fence, with lanes to the farms, and beside them stand 9,700 houses, barns, silos and sheds, by squares
   of 5 km, the largest first, so that far off only those are drawn. Driveways, lawns and sheds are there only in the towns and where one
   flies low. A house outside the town has a plain shade on the ground, laid anew for each sun. Cars drive the main roads, lamps burn at the
   houses. About 2 % of a frame on an approach.
+- **Creeks, ponds and the river** (the same file): 215 km of water where the census has it and the photographs show it, each named creek as wide
+  as it is. The water lies level whatever the land under it does, drifts slowly, is lighter and stony by its banks, and mirrors the trees
+  on them as far up as they stand over it, so that a creek is dark and a lake holds the sky. Banks lie beside it, not under it: two such
+  surfaces at one height are not to be told apart from afar. Trees stand along the creeks, none in them.
 - **Trees near the eye** (`js/world/leafy-trees.js`): within 420 m on a computer and 260 m on a phone a tree is no picture any
   more but a stem, a core and clumps of leaves, as in the Alps (`js/alps/forest.js`, shared); its picture shrinks away where the leafy one
   has grown, and in a dense wood they reach less far rather than leave gaps. Light goes through leaves (`js/alps/leaves.js`): against the

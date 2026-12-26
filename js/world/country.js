@@ -1,5 +1,5 @@
 // Westhaven's country: the town beside the way to and from runway 09, the villages and farms, their real houses, barns, streets, driveways,
-// yards and lawns, over 28 by 16 km (assets/scenery/country.json, made by tools/prepare-country.py). The houses are raised and drawn as Innsbruck's (js/alps/city.js, houses.js):
+// yards and lawns, the creeks and ponds, over 28 by 16 km (assets/scenery/country.json, made by tools/prepare-country.py). The houses are raised and drawn as Innsbruck's (js/alps/city.js, houses.js):
 // their walls and roofs have measures of their own, windows, boards and shingles are worked out in the material. What lies on
 // the ground is cut along the land's own triangles like the fields (fields.js), each kind a little before the last in depth.
 // In the town houses and trees cast their shade into one map, drawn from above for each sun (js/alps/shade.js); elsewhere a house has a plain one.
@@ -16,11 +16,11 @@ import { createWorkSlices } from './work-slices.js';
 /** The stretch whose houses and trees shade each other (m): its middle, how wide and how deep. */
 export const TOWN = { x: -5350, z: -1200, w: 3700, d: 3600 };
 export const HOUSE = { HOUSE: 0, SHED: 1, SHOP: 2, HALL: 3, SPIRE: 4, HOME: 5, BARN: 6, SILO: 7 };
-const GROUND = { LAWN: 0, YARD: 1, DRIVE: 2, PAVEMENT: 3, STREET: 4, MAIN: 5 }, SIDE = 5000, UNIT = 0.08, STREETS_TO = 6500;       // (positions are whole numbers of 8 cm; streets are drawn this far)
+const GROUND = { LAWN: 0, YARD: 1, DRIVE: 2, PAVEMENT: 3, STREET: 4, MAIN: 5, BANK: 6, WATER: 7 }, SHORE = 2.2, SIDE = 5000, UNIT = 0.08, STREETS_TO = 6500;       // (positions are whole numbers of 8 cm; streets are drawn this far)
 
 const steps = (list, from = 0) => { const out = []; let x = 0, z = 0; for (let i = from; i < list.length; i += 2) out.push([(x += list[i]) / 10, (z += list[i + 1]) / 10]); return out; };
 let asked = null;
-/** The file (read once), in metres: { houses: [{ kind, x, z, eaves, rise, roof, ring, w, d, angle }], streets: [{ kind, town, width, points }], drives, yards, lawns } */
+/** The file (read once), in metres: { houses: [{ kind, x, z, eaves, rise, roof, ring, w, d, angle }], streets: [{ kind, town, width, points }], drives, yards, lawns, creeks: [{ width, points }], ponds } */
 export const readCountry = () => (asked ??= fetch(new URL('../../assets/scenery/country.json', import.meta.url)).then((r) => { if (!r.ok) throw new Error(`Country: HTTP ${r.status}`); return r.json(); }).then(unpack));
 export function unpack(data) {
   const houses = data.houses.map(([kind, x, z, eaves, rise, colour, ...c]) => {
@@ -30,22 +30,25 @@ export function unpack(data) {
     const dx = ring[1][0] - ring[0][0], dz = ring[1][1] - ring[0][1], l = Math.hypot(dx, dz) || 1, u = ring.map(([px, pz]) => ((px - ring[0][0]) * dx + (pz - ring[0][1]) * dz) / l), v = ring.map(([px, pz]) => ((pz - ring[0][1]) * dx - (px - ring[0][0]) * dz) / l), w = Math.max(...u) - Math.min(...u), d = Math.max(...v) - Math.min(...v), mu = (Math.max(...u) + Math.min(...u)) / 2, mv = (Math.max(...v) + Math.min(...v)) / 2;
     return { kind, x: ring[0][0] + (dx * mu - dz * mv) / l, z: ring[0][1] + (dz * mu + dx * mv) / l, w, d, angle: Math.atan2(dz, dx), eaves: eaves / 10, rise: rise / 10, roof: [r, g, b], ring };
   });
-  return { houses, streets: data.streets.map((s) => ({ kind: s[0], town: !!s[1], width: s[2] / 10, points: steps(s, 3) })), drives: data.drives.map((d) => steps(d)), yards: data.yards.map((p) => p.map((r) => steps(r))), lawns: data.lawns.map((p) => p.map((r) => steps(r))) };
+  return { houses, streets: data.streets.map((s) => ({ kind: s[0], town: !!s[1], width: s[2] / 10, points: steps(s, 3) })), drives: data.drives.map((d) => steps(d)), yards: data.yards.map((p) => p.map((r) => steps(r))), lawns: data.lawns.map((p) => p.map((r) => steps(r))), creeks: (data.creeks || []).map((c) => ({ width: c[0] / 10, points: steps(c, 1) })), ponds: (data.ponds || []).map((p) => p.map((r) => steps(r))) };
 }
 
-/** Is there a house or a street within `margin` metres of a place? → (x, z, margin) => boolean */
-export function taken({ houses, streets }) {
+/** Is there a house, a street or water within `margin` metres of a place? → (x, z, margin) => boolean */
+export function taken({ houses, streets, creeks = [], ponds = [] }) {
+  const shores = ponds.flatMap((p) => p.map((r) => ({ width: 1, points: [...r, r[0]] })));
   const G = 60, grid = new Map(), put = (x0, x1, z0, z1, item) => { for (let i = Math.floor(x0 / G); i <= x1 / G; i++) for (let j = Math.floor(z0 / G); j <= z1 / G; j++) { const key = i * 4096 + j; if (!grid.has(key)) grid.set(key, []); grid.get(key).push(item); } }, REACH = 12;
   for (const b of houses) { const r = Math.hypot(b.w, b.d) / 2 + REACH; put(b.x - r, b.x + r, b.z - r, b.z + r, { x: b.x, z: b.z, w: b.w / 2, d: b.d / 2, c: Math.cos(b.angle), s: Math.sin(b.angle) }); }
-  for (const s of streets) for (let i = 1; i < s.points.length; i++) { const [a, b] = [s.points[i - 1], s.points[i]], r = s.width / 2 + REACH; put(Math.min(a[0], b[0]) - r, Math.max(a[0], b[0]) + r, Math.min(a[1], b[1]) - r, Math.max(a[1], b[1]) + r, { a, b, r: s.width / 2 }); }
-  return (x, z, margin = 3) => { for (const q of grid.get(Math.floor(x / G) * 4096 + Math.floor(z / G)) || []) {
+  for (const s of [...streets, ...creeks, ...shores]) for (let i = 1; i < s.points.length; i++) { const [a, b] = [s.points[i - 1], s.points[i]], r = s.width / 2 + REACH; put(Math.min(a[0], b[0]) - r, Math.max(a[0], b[0]) + r, Math.min(a[1], b[1]) - r, Math.max(a[1], b[1]) + r, { a, b, r: s.width / 2 }); }
+  const wide = ponds.map((p) => { const xs = p[0].map((q) => q[0]), zs = p[0].map((q) => q[1]); return { p, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });
+  const afloat = (x, z) => wide.some((w) => { if (x < w.x0 || x > w.x1 || z < w.z0 || z > w.z1) return false; let odd = false; for (const r of w.p) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) odd = !odd; return odd; });
+  return (x, z, margin = 3) => { if (afloat(x, z)) return true; for (const q of grid.get(Math.floor(x / G) * 4096 + Math.floor(z / G)) || []) {
     if (q.a) { const dx = q.b[0] - q.a[0], dz = q.b[1] - q.a[1], t = Math.max(0, Math.min(1, ((x - q.a[0]) * dx + (z - q.a[1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - q.a[0] - dx * t, z - q.a[1] - dz * t) < q.r + margin) return true; }
     else { const dx = x - q.x, dz = z - q.z; if (Math.abs(dx * q.c + dz * q.s) < q.w + margin && Math.abs(dz * q.c - dx * q.s) < q.d + margin) return true; }
   } return false; };
 }
 
-/** The trees of the gardens, and some along the streets: [x, z, how tall, how wide]. `free(x, z, margin)`: is there room? */
-export function gardens({ houses, streets }, blocked) {
+/** The trees of the gardens, some along the streets, and those on the banks of the creeks: [x, z, how tall, how wide]. `free(x, z, margin)`: is there room? */
+export function gardens({ houses, streets, creeks = [] }, blocked) {
   const rng = makeRng(60913), out = [], stand = (x, z, tall, wide) => { if (!blocked(x, z, 2.2 + wide * 0.16)) out.push([x, z, tall, wide]); };
   for (const b of houses) {
     if (b.kind === HOUSE.HALL || b.kind === HOUSE.SPIRE) continue; const n = b.kind === HOUSE.HOUSE ? 1 + Math.floor(rng() * 3.4) : rng() < 0.4 ? 1 : 0;
@@ -54,6 +57,10 @@ export function gardens({ houses, streets }, blocked) {
   for (const s of streets) if (s.town && s.kind < 2) for (let i = 1; i < s.points.length; i++) {
     const [ax, az] = s.points[i - 1], [bx, bz] = s.points[i], l = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / l, nz = (bx - ax) / l;
     for (let d = 9 * rng(); d < l; d += 13 + 22 * rng()) { const side = rng() < 0.5 ? 1 : -1, o = side * (s.width / 2 + 4.6), size = rng(), x = ax + (bx - ax) * d / l + nx * o, z = az + (bz - az) * d / l + nz * o; if (!blocked(x, z, 2.4)) out.push([x, z, 6 + 6 * size, 5 + 3.5 * size]); }
+  }
+  for (const s of creeks) if (s.width > 3) for (let i = 1; i < s.points.length; i++) {
+    const [ax, az] = s.points[i - 1], [bx, bz] = s.points[i], l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l, nz = (bx - ax) / l;
+    for (const side of [1, -1]) if (rng() < l / 11) { const d = rng() * l, o = side * (s.width / 2 + 3.4 + 7 * rng() ** 2), size = rng(), bush = rng() < 0.3, x = ax + (bx - ax) * d / l + nx * o, z = az + (bz - az) * d / l + nz * o; if (Math.sin(x / 210) + Math.sin(z / 170 + x / 390) > -0.9 && !blocked(x, z, 1.6)) out.push(bush ? [x, z, 1.8 + 2.4 * size, 3 + 2 * size] : [x, z, 7 + 8 * size, 6 + 5 * size]); }
   }
   return out;
 }
@@ -109,41 +116,51 @@ function house(lot, b, { ground, trims, shade }) {
 }
 
 /** What lies on the ground as triangles along the land's own, in squares of 5 km and by kinds: { x, z, position, normal, way (metres across from the middle, along, half its width, kind) }. */
-export async function buildGround({ streets, drives, yards, lawns }, low, pause = null) {
+export async function buildGround({ streets, drives, yards, lawns, creeks = [], ponds = [] }, low, pause = null) {
   const squares = new Map(); let position, way, index, known, grid = 0, mx = 0, mz = 0;
   const corner = (p, half, kind) => { const id = `${Math.round(p[0] * 50)}:${Math.round(p[1] * 50)}:${Math.round(p[2] * 20)}:${kind}:${grid}`; let n = known.get(id); if (n !== undefined) return n; n = position.length / 3; known.set(id, n); position.push(p[0], sceneryGroundHeight(p[0] + (mx - p[0]) * 1e-4, p[1] + (mz - p[1]) * 1e-4, low), p[1]); way.push(p[2], p[3], half, kind); return n; };
   const lay = (triangle, half, kind) => cutToPatches(triangle, low, (piece) => { mx = mz = 0; for (const p of piece) { mx += p[0] / piece.length; mz += p[1] / piece.length; } grid = sceneryGroundCell(mx, mz, low).step;
     const key = `${Math.floor(mx / SIDE)}:${Math.floor(mz / SIDE)}`; if (!squares.has(key)) squares.set(key, { x: (Math.floor(mx / SIDE) + 0.5) * SIDE, z: (Math.floor(mz / SIDE) + 0.5) * SIDE, position: [], way: [], index: [], known: new Map() }); ({ position, way, index, known } = squares.get(key));
     const at = piece.map((p) => corner(p, half, kind)); for (let k = 1; k < at.length - 1; k++) { const [a, b, c] = [piece[0], piece[k], piece[k + 1]], up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]); if (Math.abs(up) < 0.01) continue; index.push(at[0], ...(up > 0 ? [at[k], at[k + 1]] : [at[k + 1], at[k]])); } });
-  const fill = (rings, kind) => { const flat = rings.map((r) => r.map((p) => new THREE.Vector2(...p))), all = rings.flat().map(([x, z]) => [x, z, 0, 0]); for (const t of THREE.ShapeUtils.triangulateShape(flat[0], flat.slice(1))) lay(t.map((i) => all[i]), 0, kind); };
+  const fill = (rings, kind, half = 0) => { const flat = rings.map((r) => r.map((p) => new THREE.Vector2(...p))), all = rings.flat().map(([x, z]) => [x, z, 0, 0]); for (const t of THREE.ShapeUtils.triangulateShape(flat[0], flat.slice(1))) lay(t.map((i) => all[i]), half, kind); };
   const wait = async () => { const rest = pause?.checkpoint(); if (rest) await rest; };
   for (const p of lawns) { fill(p, GROUND.LAWN); await wait(); } for (const p of yards) { fill(p, GROUND.YARD); await wait(); } for (const p of drives) fill([p], GROUND.DRIVE);
-  for (const s of streets) {
-    await wait(); const kind = s.kind === 0 ? GROUND.MAIN : GROUND.STREET, half = s.width / 2, pts = s.points, first = pts[0], last = pts[pts.length - 1], n = pts.length;
+  for (const p of ponds) { fill([widened(p[0], SHORE), widened(p[0], -0.3)], GROUND.BANK, 60); fill(p, GROUND.WATER, 60); await wait(); }
+  for (const s of [...creeks, ...streets]) {
+    await wait(); const water = s.kind === undefined, kind = water ? GROUND.WATER : s.kind === 0 ? GROUND.MAIN : GROUND.STREET, half = s.width / 2, pts = s.points, first = pts[0], last = pts[pts.length - 1], n = pts.length;
     // (a little longer than it is: its end lies in the street it comes from)
     const line = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l1 = i ? [p[0] - a[0], p[1] - a[1]] : [b[0] - p[0], b[1] - p[1]], l2 = i < n - 1 ? [b[0] - p[0], b[1] - p[1]] : l1, u1 = l1.map((v) => v / Math.hypot(...l1)), u2 = l2.map((v) => v / Math.hypot(...l2)), m = [-(u1[1] + u2[1]), u1[0] + u2[0]], k = Math.min(1.6, 2 / Math.max(0.3, m[0] * m[0] + m[1] * m[1])); return { x: p[0], z: p[1], m: m.map((v) => v * k), u: u1 }; });
     line[0].x = first[0] - line[0].u[0] * half * 0.7; line[0].z = first[1] - line[0].u[1] * half * 0.7; line[n - 1].x = last[0] + line[n - 1].u[0] * half * 0.7; line[n - 1].z = last[1] + line[n - 1].u[1] * half * 0.7;
-    const ribbon = (wide, kind) => { let along = 0; for (let i = 1; i < n; i++) { const a = line[i - 1], b = line[i], next = along + Math.hypot(b.x - a.x, b.z - a.z), at = (q, side, t) => [q.x + q.m[0] * wide * side, q.z + q.m[1] * wide * side, wide * side, t], [p, q, r, t] = [at(a, -1, along), at(b, -1, next), at(b, 1, next), at(a, 1, along)]; lay([p, q, r], half, kind); lay([p, r, t], half, kind); along = next; } };
-    if (s.town && s.kind < 2) ribbon(half + 2.9, GROUND.PAVEMENT); ribbon(half, kind);
+    const ribbon = (from, to, kind) => { let along = 0; for (let i = 1; i < n; i++) { const a = line[i - 1], b = line[i], next = along + Math.hypot(b.x - a.x, b.z - a.z), at = (q, o, t) => [q.x + q.m[0] * o, q.z + q.m[1] * o, o, t], [p, q, r, t] = [at(a, from, along), at(b, from, next), at(b, to, next), at(a, to, along)]; lay([p, q, r], half, kind); lay([p, r, t], half, kind); along = next; } };
+    // (banks beside the water, not under it: two such large surfaces at one height are not to be told apart from afar)
+    if (water) { ribbon(-half - SHORE, 0.3 - half, GROUND.BANK); ribbon(half - 0.3, half + SHORE, GROUND.BANK); } else if (s.town && s.kind < 2) ribbon(-half - 2.9, half + 2.9, GROUND.PAVEMENT); ribbon(-half, half, kind);
   }
   return [...squares.values()];
 }
 
-/** The surface of all that: grass mown garden by garden, concrete, asphalt with its lines. */
-function groundMaterial(world) {
+/** An outline moved outwards (m). */
+function widened(ring, by) {
+  const n = ring.length, turn = Math.sign(ring.reduce((a, p, i) => { const q = ring[(i + 1) % n]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) || 1;
+  return ring.map((p, i) => { const a = ring[(i + n - 1) % n], b = ring[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [p[0] + dz / l * by * turn, p[1] - dx / l * by * turn]; });
+}
+
+// (what lies on what: the grass of the gardens under the fields, then banks, water, yards and the streets over them, each a little nearer in depth alone)
+const DEPTH = 'float before(float kind) { return kind < .5 ? 2.0e-4 : kind > 6.5 ? 1.02e-4 : kind > 5.5 ? 1.2e-4 : 1.2e-4 - 1.9e-5 * kind; }';
+/** The surface of all that: grass mown garden by garden, concrete, asphalt with its lines, water. `flow`: a uniform, the time (s). */
+function groundMaterial(world, flow) {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.96 }), u = world.groundUniforms;
   material.onBeforeCompile = (sh, renderer) => {
-    THREE.Material.prototype.onBeforeCompile.call(material, sh, renderer); for (const k of ['uGrass', 'uWet', 'uAlbedo', 'uWeave']) sh.uniforms[k] = u[k];
+    THREE.Material.prototype.onBeforeCompile.call(material, sh, renderer); for (const k of ['uGrass', 'uWet', 'uAlbedo', 'uWeave']) sh.uniforms[k] = u[k]; sh.uniforms.uFlow = flow;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 way; varying vec4 vWay; varying vec2 vXZ;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vWay = way; vXZ = (modelMatrix * vec4(position, 1.)).xz;')
       .replace('#include <logdepthbuf_vertex>', `#include <logdepthbuf_vertex>
         #ifndef USE_LOGARITHMIC_DEPTH_BUFFER
-          vec4 further = projectionMatrix * vec4(mvPosition.xyz * (way.w < .5 ? 1.0022 : 1.0013 - .0002 * way.w), 1.0); gl_Position.z = further.z / further.w * gl_Position.w;
+          vec4 further = projectionMatrix * vec4(mvPosition.xyz * (way.w < .5 ? 1.0022 : way.w > 6.5 ? 1.00113 : way.w > 5.5 ? 1.00133 : 1.0013 - .0002 * way.w), 1.0); gl_Position.z = further.z / further.w * gl_Position.w;
         #endif`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <logdepthbuf_fragment>', `#include <logdepthbuf_fragment>
       #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
-        gl_FragDepth += vWay.w < .5 ? 2.0e-4 : 1.2e-4 - 1.9e-5 * floor(vWay.w + .5);
+        gl_FragDepth += before(floor(vWay.w + .5));
       #endif`).replace('#include <common>', `#include <common>
-      varying vec4 vWay; varying vec2 vXZ; uniform sampler2D uGrass; uniform float uWet, uAlbedo, uWeave;
+      varying vec4 vWay; varying vec2 vXZ; uniform sampler2D uGrass; uniform float uWet, uAlbedo, uWeave, uFlow; vec2 ripple = vec2(0.); float wet_ = 0.; ${DEPTH}
       float hash_(vec2 p){ vec3 q = fract(p.xyx * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       float noise_(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(hash_(i), hash_(i + vec2(1., 0.)), f.x), mix(hash_(i + vec2(0., 1.)), hash_(i + 1.), f.x), f.y); }
       float stripe(float x, float half_, float w){ return clamp((half_ - abs(x)) / max(w, .02) + .5, 0., 1.) * min(1., 2. * half_ / max(w, .02) + .35); }`).replace('#include <map_fragment>', `
@@ -158,12 +175,28 @@ function groundMaterial(world) {
       else if (kind < 2.5) diffuseColor.rgb = mix(vec3(.17, .165, .155), vec3(.27, .25, .215), noise_(floor(vXZ / 17.) * 3.7)) * (.88 + .24 * noise_(vXZ * .7));
       else if (kind < 3.5) {                // between street and gardens: a strip of grass, then slabs
         float slab = smoothstep(half_ + 1.05 - w, half_ + 1.05 + w, across) * (1. - smoothstep(half_ + 2.5 - w, half_ + 2.5 + w, across)); vec3 stone = vec3(.30, .287, .262) * (.86 + .2 * noise_(vXZ * .4)) * (1. - .25 * fine * step(.95, fract(vWay.y / 1.5))); diffuseColor.rgb = mix(grass * grain, stone, slab * .9);
+      } else if (kind > 5.5) {              // a creek's banks: mud, stones and grass that hangs over; the water: dark, stony and lighter near them
+        float rim = half_ - across, bends = noise_(vXZ * .13) * 1.5 + noise_(vXZ * .5) * .7; bool pond = half_ > 50.;
+        if (kind < 6.5) { float mud = pond ? .5 : smoothstep(-2.0, -.5, rim - bends + .6); diffuseColor.rgb = mix(vec3(.052, .078, .026) * grain, mix(vec3(.105, .088, .058), vec3(.17, .16, .14), step(.72, noise_(vXZ * 1.7)) * fine), mud * .75); }
+        else {
+          float deep = pond ? 1. : smoothstep(.2, 2.6, rim); wet_ = pond ? 1. : smoothstep(-.1, .5, rim - bends * .35); vec2 p = pond ? vXZ : vec2(vWay.x, vWay.y - uFlow * 1.1), q = pond ? vXZ + 7. : vec2(vWay.x + 3.1, vWay.y - uFlow * .7);
+          ripple = ((textureGrad(uGrass, p / 19. + uFlow * .004, dx / 19., dy / 19.).ba + textureGrad(uGrass, q.yx / 31. - uFlow * .003, dx.yx / 31., dy.yx / 31.).ba) - 1.004) * (pond ? .22 : .5);
+          vec3 water = mix(vec3(.074, .078, .052), vec3(.027, .040, .032), deep) * (1. + .5 * (noise_(vXZ * .07) - .5)); float white = pond ? 0. : step(.86, noise_(vec2(vWay.x * .9, (vWay.y - uFlow * .9) * .35))) * (1. - deep) * fine; diffuseColor.rgb = mix(vec3(.105, .088, .058), water + white * .22, wet_);
+        }
       } else {                              // asphalt: worn where the wheels run, patched, its lines on the main ones
         float worn = noise_(vec2(vWay.y * .06, floor(vWay.x))) , patches = step(.80, noise_(vec2(vWay.y * .045 + 7., vWay.x * .3))); diffuseColor.rgb = vec3(.112, .112, .114) * (.88 + .18 * broad + .16 * worn) * (1. - .22 * patches) * (1. + .16 * stripe(across - half_ * .48, .5, w)) * (.93 + .14 * mix(.5, noise_(vXZ * 2.3), fine));
         if (kind > 4.5) { vec3 yellow = vec3(.56, .36, .055), white = vec3(.52); diffuseColor.rgb = mix(diffuseColor.rgb, yellow, .8 * stripe(across - .17, .055, w)); diffuseColor.rgb = mix(diffuseColor.rgb, white, .65 * stripe(across - half_ + (half_ > 4.6 ? 2.3 : .45), .055, w)); }
       }
       diffuseColor.rgb *= uAlbedo * mix(1., .66, uWet);
-    `).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, kind > .5 ? .42 : .8, uWet);').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectSpecular *= .4;');
+    `).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(mix(roughnessFactor, kind > .5 ? .42 : .8, uWet), .10, wet_);')
+      // (water lies level, whatever the land under it does)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (wet_ > .01) { vec3 up = (viewMatrix * vec4(0., 1., 0., 0.)).xyz; normal = normalize(mix(normal, normalize(up + (viewMatrix * vec4(ripple.x, 0., ripple.y, 0.)).xyz), wet_)); }')
+      // it mirrors the trees on its banks as far up as they stand over it, and above them the sky
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+        #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
+        if (wet_ > .01) { vec3 to = (vec4(reflect(-geometryViewDir, geometryNormal), 0.) * viewMatrix).xyz; float banks = clamp(9. / max(vWay.z * 2., 4.), .10, 1.1), wood = 1. - smoothstep(banks * .55, banks * 1.15, to.y); radiance = mix(radiance, iblIrradiance * RECIPROCAL_PI * vec3(.22, .29, .15), wood * .88); }
+        #endif`)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectSpecular *= mix(.4, 1., wet_);');
   };
   material.customProgramCacheKey = () => 'country-ground'; return material;
 }
@@ -183,7 +216,7 @@ export function plainShades(houses, sun, low) {
 export async function addCountry(world) {
   const data = await readCountry(), pause = createWorkSlices(), low = world.lowDetail || world.quality === 'low', ground = (x, z) => sceneryGroundHeight(x, z, world.groundLowDetail), night = { value: 0 };
   const light = { uShade: { value: null }, uShades: { value: 0 }, uLay: { value: null }, uLayOn: { value: 0 }, uClose: { value: null }, uCloseOn: { value: 0 }, area: TOWN }, shade = new Shade(world.lowDetail ? [1536, 1536] : world.quality === 'low' ? [1024, 1024] : [2048, 2048], TOWN);
-  const town = await buildHouses(data.houses, { low, smooth: world.quality === 'high', ground, night, light, shade, pause }), parts = await buildGround(data, world.groundLowDetail, pause), material = groundMaterial(world), floor = new THREE.Group(), floors = []; floor.name = 'Streets and gardens'; let triangles = 0;
+  const town = await buildHouses(data.houses, { low, smooth: world.quality === 'high', ground, night, light, shade, pause }), parts = await buildGround(data, world.groundLowDetail, pause), flow = { value: 0 }, material = groundMaterial(world, flow), floor = new THREE.Group(), floors = []; floor.name = 'Streets and gardens'; let triangles = 0;
   for (const p of parts) {
     const g = new THREE.BufferGeometry(); for (let i = 0; i < p.position.length; i += 3) { p.position[i] -= p.x; p.position[i + 2] -= p.z; } g.setAttribute('position', new THREE.Float32BufferAttribute(p.position, 3)); g.setAttribute('way', new THREE.Float32BufferAttribute(p.way, 4)); g.setIndex(p.index); g.computeVertexNormals(); g.computeBoundingSphere(); triangles += p.index.length / 3;
     const mesh = new THREE.Mesh(g, material); mesh.name = `Streets ${p.x}:${p.z}`; mesh.position.set(p.x, 0, p.z); mesh.receiveShadow = !low; mesh.renderOrder = 7; floor.add(mesh); floors.push({ mesh, x: p.x, z: p.z });       // (before the fields and the land, which they hide)
@@ -197,6 +230,6 @@ export async function addCountry(world) {
   }; cast();
   const blocks = taken(data), glow = { set emissiveIntensity(v) { night.value = v * 2.2; }, get emissiveIntensity() { return night.value / 2.2; } }; glow.emissiveIntensity = world.tod === 'night' ? 0.55 : world.tod === 'dusk' ? 0.2 : 0;
   world.country = { ...data, town, floor, blocks, gardens: gardens(data, blocks), light, shade, glow, cast, dark, triangles, ways: data.streets.filter((s) => s.kind === 0).map((s) => ({ points: s.points, width: s.width, name: 'Main road', speed: s.town ? 13 : 21, every: 900 })),
-    update(eye) { town.update(eye); for (const p of floors) p.mesh.visible = beside(p, eye) < STREETS_TO; } };
+    update(eye) { flow.value = world.time % 3000; town.update(eye); for (const p of floors) p.mesh.visible = beside(p, eye) < STREETS_TO; } };
   return world.country;
 }

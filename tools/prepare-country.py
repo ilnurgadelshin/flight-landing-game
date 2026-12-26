@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Westhaven's town, farms and roads: houses, barns, streets, driveways, paved yards and lawns: assets/scenery/country.json (read by
+"""Westhaven's town, farms, roads and waters: houses, barns, streets, driveways, paved yards, lawns, creeks and ponds: assets/scenery/country.json (read by
 js/world/country.js). The houses between the airport and the approach to runway 27 are those of approach-buildings.json.
 
 Houses: Microsoft Global ML Building Footprints (CDLA-Permissive-2.0), the file named in approach-buildings.json; streets:
@@ -17,7 +17,7 @@ from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); SCENERY = os.path.join(ROOT, 'assets', 'scenery')
 R, LAT, LON = 6378137, 40.828, -77.615; SCALE = math.cos(math.radians(LAT))
-TIGER = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer'; LAYERS = (2, 3, 6, 8); BOUNDS = '-77.765,40.748,-77.418,40.908'
+TIGER = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/%s/MapServer'; LAYERS = dict(Transportation=(2, 3, 6, 8), Hydro=(0, 1)); BOUNDS = '-77.765,40.748,-77.418,40.908'
 AREA = (-12000, 16000, -8000, 8000)                                # x from, to, z from, to (m from the airport's middle)
 OLD = box(-3500, -3800, 9900, 3800)                                 # where approach-buildings.json has the houses
 AIRPORT = shapely.union_all([box(-2112, -592, 2112, 832), box(1488, -192, 3412, 192), box(-2800, -160, -1488, 160)])      # (with its approach lights)
@@ -42,13 +42,13 @@ def ask(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'field-outlines/1.0'}), timeout=280) as r: return r.read()
 
 
-def roads_raw():
+def tiger(service):
     found = []
-    for layer in LAYERS:
+    for layer in LAYERS[service]:
         at = 0
         while True:
             q = dict(where='1=1', geometry=BOUNDS, geometryType='esriGeometryEnvelope', inSR=4326, outSR=4326, outFields='NAME,MTFCC', f='geojson', resultOffset=at, resultRecordCount=1000, geometryPrecision=6)
-            page = json.loads(ask(f'{TIGER}/{layer}/query?' + urllib.parse.urlencode(q)))['features']; at += len(page)
+            page = json.loads(ask(f'{TIGER % service}/{layer}/query?' + urllib.parse.urlencode(q)))['features']; at += len(page)
             for f in page: f['properties']['layer'] = layer
             found += page
             if len(page) < 1000: break
@@ -171,7 +171,7 @@ def houses(folder, area, streets, taken):
 # ---------------------------------------------------------------- streets
 def streets_of(folder, area):
     x0, x1, z0, z1 = area; frame = box(x0, z0, x1, z1); found = []
-    for f in json.load(open(fetched(folder, 'roads.json', roads_raw))):
+    for f in json.load(open(fetched(folder, 'roads.json', lambda: tiger('Transportation')))):
         kind = f['properties'].get('MTFCC'); lines = [f['geometry']['coordinates']] if f['geometry']['type'] == 'LineString' else f['geometry']['coordinates']
         if kind not in ('S1100', 'S1200', 'S1400', 'S1730', 'S1740', 'S1750', 'S1780'): continue
         name = f['properties'].get('NAME') or ''
@@ -187,6 +187,34 @@ def streets_of(folder, area):
         for q in (r['p'][0], r['p'][-1]): ends[tuple(np.round(q))] = ends.get(tuple(np.round(q)), 0) + 1
     loose = lambda r: sum(ends[tuple(np.round(q))] < 2 for q in (r['p'][0], r['p'][-1])) > 0; fence = AIRPORT.buffer(3)
     return [r for r in found if not (LineString(r['p']).length < 320 and loose(r) and (OLD.contains(LineString(r['p'])) or fence.intersects(LineString(r['p']))))]
+
+
+# ---------------------------------------------------------------- water
+BROAD = {'Penns Crk': 13, 'Sinking Crk': 7.5, 'Elk Crk': 7, 'Pine Crk': 6, 'Spring Crk': 6, 'Little Fishing Crk': 5.5, 'Muddy Crk': 5, 'Laurel Crk': 5, 'Potter Run': 4.5, 'Boal Gap Run': 4.5}        # metres; other named ones 3.6, the rest 2.4
+
+
+def rounded(points, closed, times=2):
+    """Corners cut, twice: water runs in curves."""
+    p = np.array(points, float)
+    for _ in range(times):
+        a, b = (p, np.roll(p, -1, 0)) if closed else (p[:-1], p[1:]); q = np.stack([a * .75 + b * .25, a * .25 + b * .75], 1).reshape(-1, 2); p = q if closed else np.concatenate([p[:1], q, p[-1:]])
+    return p
+
+
+def waters(folder):
+    """Creeks as (width, line), ponds and the river as polygons."""
+    frame = box(AREA[0], AREA[2], AREA[1], AREA[3]); creeks, ponds = [], []; seen = box(-9000, -3600, 12000, 3600)
+    for f in json.load(open(fetched(folder, 'water.json', lambda: tiger('Hydro')))):
+        g, name = f['geometry'], f['properties'].get('NAME') or ''
+        for part in [g['coordinates']] if g['type'] in ('LineString', 'Polygon') else g['coordinates']:
+            if 'Line' in g['type']:
+                line = LineString(rounded([place(*q[:2]) for q in part], False)).simplify(.7).intersection(frame).difference(AIRPORT)
+                creeks += [(BROAD.get(name, 3.6 if name else 2.4), q) for q in getattr(line, 'geoms', [line]) if q.geom_type == 'LineString' and q.length > 60 and (name or q.intersects(seen))]
+            else:
+                p = shapely.make_valid(Polygon(rounded([place(*q[:2]) for q in part[0]][:-1], True), [rounded([place(*q[:2]) for q in r][:-1], True) for r in part[1:]])).simplify(.8).intersection(frame).difference(AIRPORT)
+                ponds += [q for q in getattr(p, 'geoms', [p]) if q.geom_type == 'Polygon' and q.area > 300]
+    wet = shapely.union_all(ponds); creeks = [(w, q) for w, g in creeks for q in getattr(g.difference(wet), 'geoms', [g.difference(wet)]) if q.geom_type == 'LineString' and q.length > 40]
+    return creeks, ponds
 
 
 def rings(g): return [[list(r.coords[:-1]) for r in (q.exterior, *q.interiors)] for q in getattr(g, 'geoms', [g]) if q.geom_type == 'Polygon' and q.area > 60]
@@ -235,9 +263,11 @@ def main(folder):
             if not way.intersects(built): drives.append(way); break
     yards = shapely.union_all([s.buffer(15, join_style='mitre') for i, s in enumerate(shapes) if rows[i][0] in (2, 3) and s.area > 260] + [s.buffer(10, join_style='mitre') for i, s in enumerate(shapes) if rows[i][0] == 6]).difference(asphalt.buffer(1)).buffer(-3, join_style='mitre').buffer(3, join_style='mitre')
     lawns = shapely.union_all([s.buffer(36) for i, s in enumerate(shapes) if rows[i][0] not in (3, 7) and fine[i]]).buffer(-17).simplify(2.5)
-    note = dict(source='Microsoft Global ML Building Footprints (the file named in approach-buildings.json); U.S. Census Bureau TIGERweb roads; roof colours from USDA NAIP photographs', license='CDLA-Permissive-2.0 (houses: CDLA-Permissive-2.0.txt); public domain (roads, photographs)', modifications='Straightened into rectangles, storeys, roofs, steeples, driveways, yards and lawns interpreted',
-                unit='decimetres east and south of the airport', kinds=list(KIND), houses='kind, x, z, eaves, rise of the roof, its colour (5 bits each), then length, depth and turn of a rectangle (fifths of a degree) or corners from x, z', streets='kind (0 main, 1 street, 2 lane), in town, width; its points, each as its step from the one before', paved='outline, holes', area=[v * 10 for v in AREA])
-    data = dict(houses=rows, streets=[[0 if r['main'] else 2 if r['w'] <= 4 else 1, int(r['town']), round(r['w'] * 10), *flat(r['p'])] for r in streets], drives=[flat(d.exterior.coords[:-1]) for d in drives], yards=[[flat(q) for q in p] for p in cells(yards)], lawns=[[flat(q) for q in p] for p in cells(lawns)])
+    creeks, ponds = waters(folder)
+    note = dict(source='Microsoft Global ML Building Footprints (the file named in approach-buildings.json); U.S. Census Bureau TIGERweb roads and waters; roof colours from USDA NAIP photographs', license='CDLA-Permissive-2.0 (houses: CDLA-Permissive-2.0.txt); public domain (roads, waters, photographs)', modifications='Straightened into rectangles, storeys, roofs, steeples, driveways, yards and lawns interpreted',
+                unit='decimetres east and south of the airport', kinds=list(KIND), houses='kind, x, z, eaves, rise of the roof, its colour (5 bits each), then length, depth and turn of a rectangle (fifths of a degree) or corners from x, z', streets='kind (0 main, 1 street, 2 lane), in town, width; its points, each as its step from the one before', paved='outline, holes', creeks='width; its points, each as its step from the one before', ponds='outline, holes', area=[v * 10 for v in AREA])
+    data = dict(houses=rows, streets=[[0 if r['main'] else 2 if r['w'] <= 4 else 1, int(r['town']), round(r['w'] * 10), *flat(r['p'])] for r in streets], drives=[flat(d.exterior.coords[:-1]) for d in drives], yards=[[flat(q) for q in p] for p in cells(yards)], lawns=[[flat(q) for q in p] for p in cells(lawns)],
+                creeks=[[round(w * 10), *flat(g.coords)] for w, g in creeks], ponds=[[flat(q) for q in p] for g in ponds for p in rings(g)])
     file = os.path.join(SCENERY, 'country.json')
     with open(file, 'w') as f: f.write(json.dumps(note)[:-1] + ''.join(f', "{k}": [\n' + ',\n'.join(json.dumps(o, separators=(',', ':')) for o in v) + '\n]' for k, v in data.items()) + '}\n')
     print({k: len(v) for k, v in data.items()}, os.path.getsize(file) // 1024, 'KB', len(gzip.compress(open(file, 'rb').read())) // 1024, 'KB on the way')

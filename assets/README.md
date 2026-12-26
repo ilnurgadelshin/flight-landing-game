@@ -396,14 +396,15 @@ python3 tools/prepare-approach-scenery.py buildings.geojsonl.gz local-roads.geoj
 
 The converter requires Pillow, uses bundled imagery for roof colours, and runs offline.
 
-## The town, the villages, farms and roads
+## The town, the villages, farms, roads and waters
 
-`scenery/country.json` holds houses, barns, streets, driveways, yards and lawns over 28 by 16 km (between the airport and
+`scenery/country.json` holds houses, barns, streets, driveways, yards, lawns, creeks and ponds over 28 by 16 km (between the airport and
 the approach to runway 27 the houses are those of `approach-buildings.json` above), made by `tools/prepare-country.py`:
 
 - the footprints of the same pinned file of [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints)
   (**CDLA Permissive 2.0**, `scenery/CDLA-Permissive-2.0.txt`), straightened into rectangles, a main part and its wings;
-- the centrelines of **U.S. Census Bureau TIGERweb Transportation** (public domain), checked against the orthophotos;
+- the centrelines of **U.S. Census Bureau TIGERweb Transportation** and the lines and areas of its **Hydro** service (public domain),
+  checked against the orthophotos; the bends of the water are rounded, the widths of the creeks estimated;
 - the colour of each roof from the public-domain **USDA NAIP** photographs, which are not bundled.
 
 Storeys, pitches, walls, porches, steeples, silos, lanes, driveways, paved yards and lawns are interpretations, not surveyed. The tool keeps what
