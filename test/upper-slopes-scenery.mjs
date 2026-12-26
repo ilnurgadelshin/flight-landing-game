@@ -75,15 +75,18 @@ try{
     document.getElementById('hud').style.visibility='hidden';w.setPixelRatio(1);
     const eye=w.camera.getWorldPosition(new T.Vector3());w.update(0,{...s.state(),alt:eye.y},eye);await w.groundDetail.settle(eye);w.nearWoodland?.settle(eye);w.groundCover?.settle(eye);w.render();w.renderer.getContext().finish();
    },view);
-   const enabled=await page.screenshot({path:`test/output/${label}-${tier}-${view}.png`});
+   await page.screenshot({path:`test/output/${label}-${tier}-${view}.png`});
    // The material isolation below draws one extra frame. Match that count on
    // the baseline too, keeping subsequent cloud jitter phases comparable.
    if(baseline&&tier==='high'&&view.startsWith('upper-slopes-'))await page.evaluate(()=>{const w=window.__sim.world;w.render();w.renderer.getContext().finish()});
    if(!baseline&&tier==='high'&&view.startsWith('upper-slopes-')){
+    // (the ground itself: the woods and their shade over it hide nearly all of it now, js/world/west-hills.js, leafy-trees.js)
+    const bare=on=>page.evaluate(on=>{const w=window.__sim.world;for(const o of [w.hillWoods?.group,w.leafyTrees?.group,w.woodShade?.mesh])if(o)o.visible=!on;w.render();w.renderer.getContext().finish()},on);
+    await bare(true);const ground=await page.screenshot();
     await page.evaluate(()=>{const w=window.__sim.world;w.groundUniforms.uUpperSlopesReady.value=0;w.render();w.renderer.getContext().finish()});
-    const [a,b]=await Promise.all([enabled,await page.screenshot()].map(p=>sharp(p).removeAlpha().raw().toBuffer()));let delta=0;for(let i=0;i<a.length;i++)delta+=Math.abs(a[i]-b[i]);
+    const [a,b]=await Promise.all([ground,await page.screenshot()].map(p=>sharp(p).removeAlpha().raw().toBuffer()));let delta=0;for(let i=0;i<a.length;i++)delta+=Math.abs(a[i]-b[i]);
     reports.at(-1)[view+'Material']=delta/a.length;assert.ok(delta/a.length>.05,'New slope material contributes to real terrain rendering');
-    await page.evaluate(()=>window.__sim.world.groundUniforms.uUpperSlopesReady.value=1);
+    await page.evaluate(()=>window.__sim.world.groundUniforms.uUpperSlopesReady.value=1);await bare(false);
    }
   }
   assert.deepEqual(errors,[]);await page.close();
