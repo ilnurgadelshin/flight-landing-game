@@ -32,6 +32,12 @@ try {
   await both(fly, {});
   const [c1, c2] = await Promise.all([on, off].map((x, i) => x.page.evaluate(([part, stretch]) => crisp(look('cockpit', part, stretch)), [PANEL, i ? 4 / 3 : 1])));
   check('the autopilot panel\'s lettering is sharper', c1 > c2 * 1.1, `steps of ${c1.toFixed(0)} from one screen pixel to the next, ${c2.toFixed(0)} when stretched`);
+  // the average passes over small faults: where the knobs' white caps (parts of the model's lettering) stand before the panel's lines,
+  // which is where the picture changes when they hide nothing, it must be the old one
+  const KNOBS = [0.52, 0.56, 0.46, 0.13], row = (x, i) => x.page.evaluate(([part, stretch]) => { const { w, h, d } = look('cockpit', part, stretch), out = []; for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { let a = 0; for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) a += d[(y + j) * w + x + k]; out.push(a / 9); } return out; }, [KNOBS, i ? 4 / 3 : 1]);
+  const [now, old] = await Promise.all([row(on, 0), row(off, 1)]); await on.page.evaluate(() => window.__sim.world.cockpitScene.traverse((o) => { if (o.isMesh && /^Text/.test(o.name)) o.layers.disable(5); }));
+  const bare = await row(on, 0), caps = now.map((v, i) => i).filter((i) => Math.abs(now[i] - bare[i]) > 6), from_ = (q) => caps.reduce((a, i) => a + Math.abs(q[i] - old[i]), 0) / caps.length; await on.page.evaluate(() => window.__sim.world.sharp.sort());
+  check('the knobs hide the lines behind them', now.length === old.length && caps.length > 40 && from_(now) < 5 && from_(now) < from_(bare) * 0.4, `at ${caps.length} spots ${from_(now).toFixed(1)} from the old picture; ${from_(bare).toFixed(1)} when their caps hide nothing`);
   await on.page.screenshot({ path: 'test/output/sharp-screen-computer.png' });
   const back = await on.page.evaluate(() => { const s = window.__sim, w = s.world, c = w.renderer.domElement, out = []; s.scaler.reduceEffects(); look('cockpit'); out.push([c.width, w.quality, !!w.sharp.on, w.sharp.text.filter((o) => !(o.layers.mask & 1)).length]); s.scaler.reduceEffects(); look('cockpit'); out.push([c.width, w.quality, !!w.sharp.on]); return out; });
   check('when a computer cannot keep up it goes first, then the good graphics', JSON.stringify(back) === JSON.stringify([[1200, 'high', false, 0], [1200, 'low', false]]), JSON.stringify(back));

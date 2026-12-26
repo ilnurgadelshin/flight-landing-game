@@ -68,7 +68,7 @@ export class SharpScreen {
       if (o.isLight) { o.layers.enable(TEXT); return; } if (!o.isMesh || !o.material) return;
       const m = [].concat(o.material)[0];
       if (isText(o)) { this.text.push(o); o.layers.enable(TEXT); o.layers.disable(FRONT); if (m.transparent) (on ? o.layers.disable(0) : o.layers.enable(0)); }      // (see-through lettering once only: twice it would have a blurred rim)
-      else if (!m.transparent && !/^Text/.test(o.name)) o.layers.enable(FRONT);
+      else if (!m.transparent) o.layers.enable(FRONT);           // (in the full model the knobs' white caps belong to its lettering)
     });
   }
 
