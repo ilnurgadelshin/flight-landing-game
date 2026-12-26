@@ -1,12 +1,12 @@
 // Westhaven's fields. In the aerial photographs a field a few hundred metres ahead is a blur, however fine they are: a pixel
-// of the picture spans metres of ground seen so flat. So the fields, about nine hundred with their outlines and crops (assets/
+// of the picture spans metres of ground seen so flat. So the fields, about 2,400 with their outlines and crops (assets/
 // scenery/fields.json, traced by tools/prepare-fields.py), are laid on the land as surfaces of their own, cut along the land's
 // own triangles: a sharp edge with a verge, a headland ploughed along it, and rows, swaths and wheel tracks that are worked
 // out for every pixel and each fade before they are finer than one. The photograph keeps its say in the broad light and dark.
 import * as THREE from 'three';
 import { TERRAIN } from '../physics/terrain.js';
 import { makeRng } from '../physics/atmosphere.js';
-import { sceneryGroundHeight } from './scenery-ground.js';
+import { sceneryGroundCell, sceneryGroundHeight } from './scenery-ground.js';
 import { createWorkSlices } from './work-slices.js';
 import { GROUND_MATERIAL_GLSL } from './ground-materials.js';
 
@@ -45,15 +45,17 @@ export function layOut(field) {
     rings.forEach((r, k) => { for (const [x, z] of r) corners.push([x, z, (z - z0) * c - (x - x0) * s, (x - x0) * c + (z - z0) * s, edge(k)]); });
     for (const t of THREE.ShapeUtils.triangulateShape(flat[0], flat.slice(1))) index.push(...t.map((i) => i + from));
   };
+  if (field.f) { add(outline, () => BAND); return { corners, index }; }            // (far away: its rows, no headland)
   if (!inner.length) { add(outline, () => BAND / 2); return { corners, index }; }
   add([...outline, ...inner.map((r) => r[0])], (k) => (k < outline.length ? 0 : BAND));      // the headland round it
   for (const rings of inner) add(rings, () => BAND);
   return { corners, index };
 }
 
+/** The part of a shape on one side: `side` is above nought there. */
+const cut = (poly, side) => { const out = []; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], p = side(a), q = side(b); if (p >= 0) out.push(a); if ((p > 0 && q < 0) || (p < 0 && q > 0)) { const t = p / (p - q); out.push(a.map((v, k) => v + (b[k] - v) * t)); } } return out; };
 /** A triangle cut along the land's own (squares of `step` metres, each halved from its south-west to its north-east corner): `emit` gets each piece's corners. */
 export function cutToLand(triangle, step, emit) {
-  const cut = (poly, side) => { const out = []; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], p = side(a), q = side(b); if (p >= 0) out.push(a); if ((p > 0 && q < 0) || (p < 0 && q > 0)) { const t = p / (p - q); out.push(a.map((v, k) => v + (b[k] - v) * t)); } } return out; };
   const span = (poly, k) => { let lo = Infinity, hi = -Infinity; for (const p of poly) { lo = Math.min(lo, p[k]); hi = Math.max(hi, p[k]); } return [Math.floor(lo / step), Math.ceil(hi / step)]; };
   const [i0, i1] = span(triangle, 0);
   for (let i = i0; i < i1; i++) {
@@ -66,12 +68,19 @@ export function cutToLand(triangle, step, emit) {
   }
 }
 
+/** The same on the land as it is drawn: its squares are larger in the far patches (landscape.js, scenery-ground.js). */
+export function cutToPatches(triangle, low, emit) {
+  let rest = [triangle]; const west = (p) => p[0] + 10000, north = (p) => 5000 - p[1];
+  for (const side of [west, north]) rest = rest.flatMap((q) => (q.every((p) => side(p) >= 0) || q.every((p) => side(p) <= 0) ? [q] : [cut(q, side), cut(q, (p) => -side(p))]));
+  for (const q of rest) { if (q.length < 3) continue; let x = 0, z = 0; for (const p of q) { x += p[0] / q.length; z += p[1] / q.length; } cutToLand(q, sceneryGroundCell(x, z, low).step, emit); }
+}
+
 /** All fields, by squares: { x, z, position, normal, colour, field } with their triangles, and where round bales lie. */
 export async function buildFields(fields, low, pause = null) {
-  const step = low ? 156.25 : 62.5, squares = new Map(), rng = makeRng(40261), linear = (v) => (v / 255) ** 2.2, probe = 24, slope = new Map(), h = TERRAIN.heightAt, bales = [];
+  const squares = new Map(), rng = makeRng(40261), linear = (v) => (v / 255) ** 2.2, probe = 24, slope = new Map(), h = TERRAIN.heightAt, bales = [];
   const lean = (x, z) => { const key = `${x}:${z}`; let n = slope.get(key); if (!n) { const a = h(x - probe, z) - h(x + probe, z), b = h(x, z - probe) - h(x, z + probe), l = Math.hypot(a, 2 * probe, b); slope.set(key, n = [a / l, b / l]); } return n; };
   const normalAt = (x, z) => {                     // (as the land's: between its corners)
-    const x0 = Math.floor(x / step) * step, z0 = Math.floor(z / step) * step, u = (x - x0) / step, v = (z - z0) / step, b = lean(x0 + step, z0), d = lean(x0, z0 + step), a = u + v <= 1 ? lean(x0, z0) : lean(x0 + step, z0 + step), p = u + v <= 1 ? u : 1 - v, q = u + v <= 1 ? v : 1 - u;
+    const { x: x0, z: z0, step } = sceneryGroundCell(x, z, low), u = (x - x0) / step, v = (z - z0) / step, b = lean(x0 + step, z0), d = lean(x0, z0 + step), a = u + v <= 1 ? lean(x0, z0) : lean(x0 + step, z0 + step), p = u + v <= 1 ? u : 1 - v, q = u + v <= 1 ? v : 1 - u;
     return [a[0] + (b[0] - a[0]) * p + (d[0] - a[0]) * q, a[1] + (b[1] - a[1]) * p + (d[1] - a[1]) * q];
   };
   for (const field of fields) {
@@ -79,13 +88,14 @@ export async function buildFields(fields, low, pause = null) {
     const { corners, index } = layOut(field), [px, pz] = corners[0], key = `${Math.floor(px / SIDE)}:${Math.floor(pz / SIDE)}`;
     if (!squares.has(key)) squares.set(key, { x: (Math.floor(px / SIDE) + 0.5) * SIDE, z: (Math.floor(pz / SIDE) + 0.5) * SIDE, position: [], normal: [], colour: [], field: [], index: [] });
     const square = squares.get(key), known = new Map(), photo = field.c.map(linear), seed = rng(), own = 0.94 + 0.12 * rng(), colour = LOOK[field.k].map((v, i) => Math.min(1, (v * 0.55 + photo[i] * 0.45) * own));
+    let mx = 0, mz = 0, grid = 0;                  // the piece's middle, on whose side of a seam in the land its corners are
     const corner = (p) => {
-      const id = `${Math.round(p[0] * 50)}:${Math.round(p[1] * 50)}:${Math.round(p[4] * 10)}`; let n = known.get(id); if (n !== undefined) return n;
-      n = square.position.length / 3; known.set(id, n); const [nx, nz] = normalAt(p[0], p[1]);
-      square.position.push(p[0] - square.x, sceneryGroundHeight(p[0], p[1], low), p[1] - square.z); square.normal.push(nx, Math.sqrt(Math.max(0, 1 - nx * nx - nz * nz)), nz); square.colour.push(...colour); square.field.push(p[2], p[4], field.k + seed * 0.99); return n;
+      const id = `${Math.round(p[0] * 50)}:${Math.round(p[1] * 50)}:${Math.round(p[4] * 10)}:${grid}`; let n = known.get(id); if (n !== undefined) return n;
+      n = square.position.length / 3; known.set(id, n); const x = p[0] + (mx - p[0]) * 1e-4, z = p[1] + (mz - p[1]) * 1e-4, [nx, nz] = normalAt(x, z);
+      square.position.push(p[0] - square.x, sceneryGroundHeight(x, z, low), p[1] - square.z); square.normal.push(nx, Math.sqrt(Math.max(0, 1 - nx * nx - nz * nz)), nz); square.colour.push(...colour); square.field.push(p[2], p[4], field.k + seed * 0.99); return n;
     };
-    for (let i = 0; i < index.length; i += 3) cutToLand([corners[index[i]], corners[index[i + 1]], corners[index[i + 2]]], step, (piece) => {
-      const at = piece.map(corner); for (let k = 1; k < at.length - 1; k++) { const [a, b, c] = [piece[0], piece[k], piece[k + 1]], up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]); if (Math.abs(up) < 0.02) continue; square.index.push(at[0], ...(up > 0 ? [at[k], at[k + 1]] : [at[k + 1], at[k]])); }
+    for (let i = 0; i < index.length; i += 3) cutToPatches([corners[index[i]], corners[index[i + 1]], corners[index[i + 2]]], low, (piece) => {
+      mx = mz = 0; for (const p of piece) { mx += p[0] / piece.length; mz += p[1] / piece.length; } grid = sceneryGroundCell(mx, mz, low).step; const at = piece.map(corner); for (let k = 1; k < at.length - 1; k++) { const [a, b, c] = [piece[0], piece[k], piece[k + 1]], up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]); if (Math.abs(up) < 0.02) continue; square.index.push(at[0], ...(up > 0 ? [at[k], at[k + 1]] : [at[k + 1], at[k]])); }
     });
     // round bales, on the swaths, not yet carted
     if ((field.k === KIND.STRAW || field.k === KIND.HAY || field.k === KIND.MAIZE && seed < 0.3) && !field.s && rng() < 0.62) for (const rings of field.i || []) {
@@ -131,9 +141,11 @@ function fieldMaterial(world) {
       float tone = 1.; vec3 land = vec3(1.), earth = vec3(.128, .108, .068);
       // broad light and dark, wet and dry, as the photograph has it
       vec2 at = vFieldXZ / 8000. * vec2(1., -1.) + .5, on = vec2(.75, 0.);
-      if (uReady > 0. && vFieldXZ.x > -3900.) {
+      // (where the fine ones are)
+      float pictured = uReady * smoothstep(-3950., -3750., vFieldXZ.x) * (1. - smoothstep(9750., 9950., vFieldXZ.x)) * (1. - smoothstep(3750., 3950., abs(vFieldXZ.y)));
+      if (pictured > 0.) {
         vec3 photo = vFieldXZ.x < 3900. ? textureGrad(uAirport, at, vec2(max(texel, 14.) / 8000., 0.), vec2(0., max(texel, 14.) / 8000.)).rgb : textureGrad(uFinal, at - on, vec2(max(texel, 14.) / 8000., 0.), vec2(0., max(texel, 14.) / 8000.)).rgb;
-        tone *= clamp(.35 + .65 * dot(photo, vec3(.3, .59, .11)) / (kind < .5 || kind == 5. || kind == 1. ? .22 : .085), .62, 1.22);
+        tone *= mix(1., clamp(.35 + .65 * dot(photo, vec3(.3, .59, .11)) / (kind < .5 || kind == 5. || kind == 1. ? .22 : .085), .62, 1.22), pictured);
       }
       tone *= .90 + .20 * fieldNoise(vFieldXZ * .017 + own * 90.);
       vec3 crop = vec3(1.);

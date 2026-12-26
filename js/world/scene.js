@@ -138,7 +138,9 @@ export class World {
     // 'high': shadows, floating-point frame with MSAA and bloom. Compact low
     // uses the display framebuffer plus a bounded edge filter, without HDR.
     this.quality = opts.quality || (this.lowDetail ? 'low' : 'high');
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.antialias ?? !this.lowDetail, logarithmicDepthBuffer: opts.logDepth ?? !this.lowDetail, powerPreference: 'high-performance' });
+    // (a computer with a fine screen: the canvas has the screen's pixels, the four samples are in a frame of its own: sharp-screen.js)
+    const fine = opts.sharp && !this.lowDetail;
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.antialias ?? (!this.lowDetail && !fine), logarithmicDepthBuffer: opts.logDepth ?? !this.lowDetail, powerPreference: 'high-performance' });
     // the high tier needs floating-point render targets
     if (this.quality === 'high' && !renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) this.quality = 'low';
     const high = this.quality === 'high';
@@ -159,7 +161,7 @@ export class World {
       // hid the lights standing on the runway (a logarithmic depth ignores it): only the fixed part is used.
       const gl = renderer.getContext(), offset = gl.polygonOffset.bind(gl); gl.polygonOffset = (factor, units) => offset(0, units);
     }
-    this.sharp=opts.sharp&&this.lowDetail&&this.quality==='high'?new SharpScreen(this,window.devicePixelRatio||1):null;   // (a phone's own pixels for its last step)
+    this.sharp=fine||opts.sharp&&this.quality==='high'?new SharpScreen(this,window.devicePixelRatio||1,fine):null;   // (the screen's own pixels for the last step)
     this.edgeFilter=this.lowDetail?new EdgeFilter():null;   // (on high too: the flight deck is drawn without MSAA there)
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
@@ -216,7 +218,7 @@ export class World {
       if(this.sun.castShadow)this.sun.shadow.needsUpdate=true;
       const tod=this.tod;
       for(const m of this.approachBuildings?.materials||[])m.emissiveIntensity=tod==='night'?.55:tod==='dusk'?.2:0;
-      this.approachBuildings?.updateShadows();this.houseLight?.cast();
+      this.approachBuildings?.updateShadows();this.houseLight?.cast();this.woodShade?.cast();
     })();
   }
 
@@ -294,7 +296,7 @@ export class World {
   /** Drop expensive effects without restarting a flight or moving its camera. */
   reduceQuality() {
     if(this.quality==='low'){this.edgeFilter?.dispose();this.edgeFilter=null;return;}
-    this.quality='low';if(this.sharp){this.sharp.enabled=false;this.sharp.sort();this.sharp.dispose();this.sharp=null;this.resize();}this.renderer.shadowMap.enabled=false;this.groundCover?.reduceQuality();this.windshield?.reduceQuality();this.precipitation?.reduceQuality();
+    this.quality='low';if(this.sharp?.smooth)this.resize();else if(this.sharp){this.sharp.enabled=false;this.sharp.sort();this.sharp.dispose();this.sharp=null;this.resize();}this.renderer.shadowMap.enabled=false;this.leafyTrees?.drop();if(this.groundUniforms?.uWeaveReach)this.groundUniforms.uWeaveReach.value=0;this.groundCover?.reduceQuality();this.windshield?.reduceQuality();this.precipitation?.reduceQuality();
     for(const light of [this.sun,this.cockpitSun]){
       light.castShadow=false;light.shadow.map?.dispose();light.shadow.map=null;
     }
@@ -558,6 +560,8 @@ export class World {
     // are drawn afterwards and keep their exact colours): a little more contrast and colour
     this.grade = new ShaderPass(GRADE_SHADER); this.grade.uniforms.uGrade.value = this.atmo.uniforms.worldGrade.value;
     this.composer.addPass(this.grade);
+    // (on a computer with a fine screen into a texture instead of the screen: renderSmooth)
+    if (this.sharp?.smooth) { const g = this.grade, own = g.render.bind(g); g.render = (renderer, write, read, dt, mask) => { g.renderToScreen = false; own(renderer, this.sharp.outside, read, dt, mask); }; }
   }
 
   // ------------------------------------------------------------------ scenario
@@ -691,7 +695,7 @@ export class World {
     this.lightningEnabled = !!scenario.lightning;
     // building windows glow at night
     for(const m of this.approachBuildings?.materials||[])m.emissiveIntensity=tod==='night'?.55:tod==='dusk'?.2:0;
-    this.approachBuildings?.updateShadows();this.houseLight?.cast();
+    this.approachBuildings?.updateShadows();this.houseLight?.cast();this.woodShade?.cast();
     this.woodlandShadows?.update();
     this.airportArchitecture.setTimeOfDay(tod);
     // Day and night share surface albedo; illumination supplies the time of day.
@@ -737,7 +741,7 @@ export class World {
     this.time += dt;
     // (the opening behind the menu leaves the tiles of the first approach where they are: js/opening.js)
     if(!this.opening)this.groundDetail?.update(this.detailFocus(eye));
-    this.groundCover?.update(eye); this.hillWoods?.update(eye); this.fields?.update(eye);
+    this.groundCover?.update(eye); this.hillWoods?.update(eye); this.leafyTrees?.update(eye); this.fields?.update(eye);
     if(this.quality==='high'&&!this.opening)this.requestNearTrees?.(eye);
     this.nearWoodland?.update(dt,eye);
     // Ordinary haze stays separate from cloud extinction along each viewing ray.
@@ -839,6 +843,7 @@ export class World {
     r.autoClear = true;
     this.deckSurfaces.render(this.camera);
     if (this.plainDepth) { this.renderPlain(); return; }
+    if (this.sharp) { this.renderSmooth(); return; }
     r.toneMappingExposure = this.exposure || 1;
     if (this.composer) this.composer.render();
     else r.render(this.scene, this.camera);
@@ -855,6 +860,21 @@ export class World {
     if (shadow) shadow.after(this.cockpitRoot);
     r.autoClear = true;
     if(!this.displayFocused)this.edgeFilter?.render(r,this.camera);
+  }
+
+  /** The same on a computer with a fine screen: the picture in a frame of its own, the last step in the screen's own pixels (sharp-screen.js). */
+  renderSmooth() {
+    const r = this.renderer, cam = this.camera, s = this.sharp, deck = this.drawCockpit !== false; r.toneMappingExposure = this.exposure || 1;
+    const inside = (draw) => { r.toneMappingExposure = this.cabinExposure || 1; draw(); };
+    if (this.composer) { this.composer.render(); if (deck) s.lay(); }          // (its last pass draws into s.outside: buildPost)
+    else { r.setRenderTarget(s.frame); r.render(this.scene, cam); }
+    if (deck) {
+      this.windshield?.captureOutside(r, cam, this.composer ? s.outside.texture : null);
+      r.setRenderTarget(s.frame); r.autoClear = false; r.clearDepth(); const shadow = this.cockpitRoot ? this.cabinShadow : null;
+      if (shadow) shadow.before(this.cockpitRoot, this.lightDir, this.cockpitSunTarget.position, this.cabinParts || []);
+      inside(() => r.render(this.cockpitScene, cam)); if (shadow) shadow.after(this.cockpitRoot);
+    }
+    r.setRenderTarget(null); s.finish(cam, deck, inside); r.autoClear = true;
   }
 
   /**

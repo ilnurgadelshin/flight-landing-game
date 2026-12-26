@@ -10,6 +10,7 @@ import { lightHouses } from './house-light.js';
 import { westWoods, gardenTrees, westClear } from './west-woods.js';
 import { onTraced } from './cars.js';
 import {createWorkSlices} from './work-slices.js';
+import {LEAFY_GLSL,leafyUniforms} from './leafy-trees.js';
 
 function groveNoise(x,z) {
   const ix=Math.floor(x),iz=Math.floor(z),fx=x-ix,fz=z-iz;
@@ -61,15 +62,18 @@ export async function addWoodland(world,photo,approachPhoto) {
   material.onBeforeCompile=shader=>{
     THREE.Material.prototype.onBeforeCompile.call(material,shader);
     Object.assign(shader.uniforms,lighting.uniforms,{treeLightResponse:{value:lighting.responseMap}});
+    // (a phone: leafy trees stand for these near the eye, leafy-trees.js)
+    const close=world.lowDetail&&world.quality==='high';if(close)Object.assign(shader.uniforms,leafyUniforms);
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute vec2 treeUvOffset; attribute float treeYaw; attribute vec2 treeFrame;
       varying vec2 vTreeViews; varying float vTreeBlend; varying vec2 vTreeUV;
       varying float vTreeElevation; varying float vTreeRow; varying float vTreeScale;
-      varying vec2 vTreeRotation;`)
+      varying vec2 vTreeRotation;${close?LEAFY_GLSL:''}`)
       .replace('#include <project_vertex>',`
         vec3 treeCenter=(modelMatrix*instanceMatrix*vec4(0.0,0.0,0.0,1.0)).xyz;
         float treeHeight=length(instanceMatrix[1].xyz);
         float treeWidth=length(instanceMatrix[0].xyz)/treeFrame.y;
+        ${close?'float treePictured=pictured(treeCenter);treeHeight*=treePictured;treeWidth*=treePictured;':''}
         treeCenter.y+=treeHeight*.5;
         vec3 treeToEye=cameraPosition-treeCenter;
         vec2 treeFacing=normalize(treeToEye.xz+vec2(.00001));
@@ -298,6 +302,7 @@ export async function addWoodland(world,photo,approachPhoto) {
   geometry.dispose();
   await addWoodlandShadows(world,patches,atlas,texture,checkpoint);
   await lightHouses(world,world.approachBuildings?.footprints||[],[...patches.values()].flat());
+  world.woodlandTrees=[...patches.values()].flat();world.woodlandSpecies=atlas.species.map(s=>s.name);
   world.scene.add(group);world.woodland=group;world.woodlandMaterial=material;world.woodlandForms=forms;
   canvas.width=canvas.height=0;
   world.woodlandPreparation=work.finish();

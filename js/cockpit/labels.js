@@ -46,3 +46,15 @@ export function filterForwardLabels(scene){
     material.customProgramCacheKey=()=>key+'|filtered-forward-labels-v1';material.needsUpdate=true;
   }
 }
+
+/** The full model has these letters as solid shapes: those the picture stands for are taken out of it (each group of the picture knows which: tools/prepare-cockpit-labels.mjs). */
+export function replaceForwardLetters(model,labels){
+  let taken=0;
+  for(const label of labels.children){
+    const {source,remove,indexCount}=label.userData,mesh=model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(source||'')),index=mesh?.geometry?.index;
+    if(!index||index.count!==indexCount){label.visible=false;continue;}      // (another model: its own letters stay)
+    const keep=[];let next=0;for(const [start,count]of remove){for(;next<start;next++)keep.push(index.getX(next));next=start+count;taken+=count/3;}for(;next<index.count;next++)keep.push(index.getX(next));
+    mesh.geometry.setIndex(keep);
+  }
+  model.userData.forwardLabels.replaced=taken;return taken;
+}

@@ -12,6 +12,12 @@ function drawn(paint) { const c = document.createElement('canvas'); c.width = TI
 /** Red: how light; alpha: where there is a leaf. */
 /** In a material's shader: what of a picture is not drawn. `within`: above nought inside its outline. `smooth`: where a pixel has four samples (the high setting) the outline covers as many of them as it should (the material: alphaToCoverage), or it would be the one hard edge in the picture. */
 export const cut = (within, smooth) => (smooth ? `float in_ = ${within}; diffuseColor.a = clamp(in_ / max(fwidth(in_), 1e-4) + .5, 0., 1.); if (diffuseColor.a < .12) discard;` : `if (${within} < 0.) discard;`);
+/** After the lights of a crown: they also shine through it. Against the sun a tree is not black with a pale sheen on top, its leaves glow, the most where the crown is thin. `thin`: 0 in the middle of it to 1 at its edge. */
+export const through = (thin) => `
+  #if NUM_DIR_LIGHTS > 0
+  { float behind = max(0., .30 - dot(normal, directionalLights[0].direction)) / 1.30; reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.18, 1.10, .50) * directionalLights[0].color * RECIPROCAL_PI * behind * (.34 + .50 * ${thin}); }
+  #endif
+  reflectedLight.directSpecular *= .12; reflectedLight.indirectSpecular *= .62;`;
 let kept = null;
 /** (drawn once, for the valley's trees and the mountainsides') */
 export const leafTexture = () => (kept ??= drawLeaves());
