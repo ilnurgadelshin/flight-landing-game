@@ -20,6 +20,7 @@ import {addHillWoods,groundWeave,wooded} from './west-hills.js';
 import {ROOF} from '../alps/wild.js';
 import {addFields} from './fields.js';
 import { addCountry } from './country.js';
+import { landCorner } from './scenery-ground.js';
 import {addLeafyTrees,addWoodShade} from './leafy-trees.js';
 
 const source = (name) => new URL(`../../assets/scenery/${name}.${/^(region|approach|airport|final-approach)(-low|-preview)?$/.test(name)?'webp':'jpg'}`, import.meta.url).href;
@@ -150,13 +151,16 @@ export function buildLandscape(world) {
       if(vWooded>.02&&wild*uReady>.0)ridge=smoothstep(.34,.62,vWooded+.34*(airportPatch(vGroundXZ*.011+5.)-.5))*wild*uReady;
       if(ridge>.01){
         // (the roof of a wood: its crowns, each with the way it faces, js/alps/wild.js; the far ridges have its stands only)
-        float fine=(1.-smoothstep(5.,16.,texel))*uWeave,middle=1.-smoothstep(14.,60.,texel);
+        // (a slope across a valley is seen flat: a pixel is long on it, not wide, and its crowns are still there to see)
+        float span=sqrt(length(groundDx)*length(groundDy)),fine=(1.-smoothstep(5.5,15.,span))*uWeave,middle=1.-smoothstep(14.,60.,span);
         vec3 crowns=vec3(.37,.502,.502);
         if(fine>0.)crowns=mix(crowns,textureGrad(uGrass,vGroundXZ/${ROOF}.,groundDx/${ROOF}.,groundDy/${ROOF}.).gba,fine);
         roofTilt=(crowns.gb-.502)*1.9*ridge;
         float stands=airportPatch(vGroundXZ*.0173+2.7),slopes=airportPatch(vGroundXZ*.0042+8.1);
         vec3 forest=mix(vec3(.026,.046,.018),vec3(.052,.064,.021),clamp(stands*.6+slopes*.7-.2,0.,1.));
-        forest*=(.42+1.15*crowns.r)*1.55*(1.+middle*.7*(stands-.5));
+        // (each crown a little lighter or darker than the next, as the trees that stand on it nearer by: from the picture's own smaller ones, so that it is still in flight)
+        float own=.37;if(fine>.01)own=textureLod(uGrass,mat2(.73,-.68,.68,.73)*vGroundXZ/${(ROOF*2.6).toFixed(1)},log2(max(1.,(span+texel)*${(256/(ROOF*2.6)).toFixed(3)}))).g;
+        forest*=(.40+1.25*crowns.r)*1.62*(1.+middle*.55*(stands-.5))*(1.+fine*.95*(own-.37));
         land=mix(land,forest,ridge*.92);
       }
       // The rough land between the fields (js/world/fields.js), blurred in the photographs where it is seen flat: they keep
@@ -237,6 +241,8 @@ export function buildLandscape(world) {
         vec2 legacyNormal=legacySurface.rg*2.-1.;
         normal=normalize(normal+(groundX*legacyNormal.x-groundZ*legacyNormal.y)*.48*max(surfaceMask,airfield)*closeSurface*(1.0-materialReach)*uGroundMaterialsReady);
         normal=normalize(normal+(groundX*groundSurface.x+groundZ*groundSurface.y)*materialReach*.65);
+        // (a wood's roof is round crowns: whichever way the slope faces, some of each faces up)
+        normal=normalize(mix(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz,.5*ridge));
         normal=normalize(normal+groundX*roofTilt.x-groundZ*roofTilt.y);`)
       // (against the sun a wood has no sheen)
       .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n        reflectedLight.indirectSpecular*=1.-.75*ridge; reflectedLight.directSpecular*=1.-ridge;')
@@ -257,7 +263,7 @@ export function buildLandscape(world) {
     const geometry = new THREE.PlaneGeometry(10000, 10000, segments, segments);
     geometry.rotateX(-Math.PI/2); geometry.translate(x+5000,0,z+5000);
     const p = geometry.attributes.position;
-    for (let i=0;i<p.count;i++) p.setY(i,TERRAIN.heightAt(p.getX(i),p.getZ(i))-0.05);
+    for (let i=0;i<p.count;i++) p.setY(i,landCorner(p.getX(i),p.getZ(i),low,nearby)-0.05);
     // Sample the same normal on both sides of a patch boundary. Deriving it
     // independently from differently sized edge triangles leaves visible seams.
     const normals=geometry.attributes.normal,probe=24,woods=new Float32Array(p.count);

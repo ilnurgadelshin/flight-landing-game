@@ -63,6 +63,8 @@ console.log('\n[V4] Fields, hedges and the woods between them');
   let bad = 0, whole = 0; const across = [[-10310, 4700, 0, 0, 0], [-9650, 4760, 0, 0, 0], [-9900, 5390, 0, 0, 0]]; for (const low of [false, true]) cutToPatches(across, low, (p) => {
     const mid = [0, 1].map((k) => p.reduce((q, v) => q + v[k], 0) / p.length), c = sceneryGroundCell(...mid, low); for (let i = 1; i < p.length - 1; i++) whole += tri(p[0], p[i], p[i + 1]); if (p.some((v) => v[0] < c.x - 0.01 || v[0] > c.x + c.step + 0.01 || v[1] < c.z - 0.01 || v[1] > c.z + c.step + 0.01)) bad++; });
   check('and where the land\'s squares change size', bad === 0 && Math.abs(whole - 2 * tri(...across)) < 0.01, `${bad} pieces across`);
+  let crack = 0; for (const low of [false, true]) for (let t = -9990; t < 19990; t += 61) for (const [x, z, dx, dz] of [[t, 5000, 0, 1], [t, -15000, 0, 1], [-10000, Math.max(-14990, Math.min(4990, t)), 1, 0]]) { crack = Math.max(crack, Math.abs(sceneryGroundHeight(x + dx * 0.01, z + dz * 0.01, low) - sceneryGroundHeight(x - dx * 0.01, z - dz * 0.01, low))); }
+  check('and the land itself has no crack there', crack < 0.05, `${crack.toFixed(3)} m at the most`);
   const outer = fields.filter((f) => { const [x, z] = points(f.p ? f.p[0] : f.s[0])[0]; return x < -4000 || x > 10000 || Math.abs(z) > 4000; });
   check('farmland goes on beyond the fine photographs, on every side', outer.length > 1000 && [(x) => x < -9000, (x) => x > 11000, (x, z) => z < -6000, (x, z) => z > 4500].every((side) => outer.filter((f) => side(...points(f.p ? f.p[0] : f.s[0])[0])).length > 20), `${outer.length} of ${fields.length}`);
   const spots = fields.flatMap((f) => (f.p ? points(f.p[0]) : f.s.flatMap(points))), at = coverMap(cover), hedges = hedgesOf(fields);
