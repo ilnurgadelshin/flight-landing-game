@@ -40,7 +40,7 @@ function trimMaterial(night, city, smooth) {
           diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(.5), r.x * r.y * .6), vec3(.04, .052, .066), q.x * q.y); pane = vec3(1., .72, .40) * q.x * q.y * step(.55, seed);
         } else if (kind == 3. && top) diffuseColor.rgb = vec3(.035);`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += pane * uNightWindows;');
-    lieSnow(sh, 0.45, 0.66); lightCity(sh, city);
+    lieSnow(sh, 0.45, 0.66); lightCity(sh, city, 0.5, city.area);
   };
   material.customProgramCacheKey = () => `alps-trims-${smooth}`; return material;
 }

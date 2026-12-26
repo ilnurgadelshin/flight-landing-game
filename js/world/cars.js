@@ -37,7 +37,7 @@ export function carAt(car, road, width, time) {
 }
 
 export function addCars(world) {
-  const roads = [...(world.approachRoads?.roads || []), ...(ALPS ? [] : TRACED)], ways = roads.map((r) => measured(r.points)), cars = carsFor(roads), paint = world.rampMaterial, group = new THREE.Group(); group.name = 'Cars'; world.scene.add(group);
+  const roads = [...(world.approachRoads?.roads || []), ...(ALPS ? [] : TRACED), ...(world.country?.ways || [])], ways = roads.map((r) => measured(r.points)), cars = carsFor(roads), paint = world.rampMaterial, group = new THREE.Group(); group.name = 'Cars'; world.scene.add(group);
   const kinds = { sedan, pickup, van: (k) => van(k, 0xffffff) }, meshes = {}, slot = {};
   for (const kind in kinds) { const list = cars.filter((c) => c.kind === kind); if (!list.length) continue; const k = new Kit(); kinds[kind](k); const m = meshes[kind] = new THREE.InstancedMesh(k.build(), paint, list.length); m.name = `Cars ${kind}`; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); list.forEach((c, i) => { c.slot = i; m.setColorAt(i, new THREE.Color(kind === 'pickup' ? 0xffffff : c.paint)); }); group.add(m); }
   // two white lamps ahead and two red behind for each: they are seen from miles away

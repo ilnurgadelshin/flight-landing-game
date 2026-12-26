@@ -19,6 +19,7 @@ import {compressedPhotos} from './compressed-photos.js';
 import {addHillWoods,groundWeave,wooded} from './west-hills.js';
 import {ROOF} from '../alps/wild.js';
 import {addFields} from './fields.js';
+import { addCountry } from './country.js';
 import {addLeafyTrees,addWoodShade} from './leafy-trees.js';
 
 const source = (name) => new URL(`../../assets/scenery/${name}.${/^(region|approach|airport|final-approach)(-low|-preview)?$/.test(name)?'webp':'jpg'}`, import.meta.url).href;
@@ -162,9 +163,10 @@ export function buildLandscape(world) {
       // their broad light and dark, their tracks and yards; the grass itself, short and tall, green and dry, is the scan's in three sizes.
       float roughland=sward*(1.-ridge);
       if(roughland>.01){
-        vec3 calm;
+        vec3 calm;float plain=1.;
         if(vGroundXZ.x>-3900.&&vGroundXZ.x<9900.&&abs(vGroundXZ.y)<3900.)calm=vGroundXZ.x<3950.?textureGrad(uAirport,airportUV,vec2(.0036,0.),vec2(0.,.0036)).rgb:textureGrad(uFinal,finalUV,vec2(.0036,0.),vec2(0.,.0036)).rgb;
-        else{                               // (farther out the coarser photographs, as they are laid)
+        else{                               // (farther out the coarser photographs, as they are laid; what is paved there is a pale smear in them: country.js has it)
+          plain=.3;
           float wider=coverage(approach);calm=vec3(0.);
           if(wider>0.)calm+=textureGrad(uApproach,approach,vec2(.0012,0.),vec2(0.,.0012)).rgb*wider;
           if(wider<1.)calm+=textureGrad(uRegion,region,vec2(.0005,0.),vec2(0.,.0005)).rgb*(1.-wider);
@@ -172,7 +174,7 @@ export function buildLandscape(world) {
         calm*=vec3(.96,1.05,.92);
         float lit=dot(calm,vec3(.3,.59,.11)),here=dot(surveyedAlbedo,vec3(.3,.59,.11));
         float made=smoothstep(.045,.12,here-lit)+smoothstep(.20,.30,lit);          // (roads, roofs, yards, bare soil stay as they are)
-        roughland*=1.-clamp(made,0.,1.);
+        roughland*=1.-clamp(made,0.,1.)*plain;
         if(roughland>.01){
         // (three sizes of the scan across each other, from the picture's own smaller ones where they are farther off: sharp and still)
         const mat2 skew=mat2(.6,.8,-.8,.6),turn=mat2(.77,-.64,.64,.77);
@@ -328,6 +330,7 @@ export function buildLandscape(world) {
     // Load footprints before planting: crowns must not grow through the houses.
     const buildings=addApproachBuildings(world);
     const roads=addApproachRoads(world);
+    const country=addCountry(world);
     const detail=loadGroundDetail(world,uniforms,fallback);
     const corridor=loadApproachCorridor(world);
     const full=reader?compressed().catch(error=>{console.warn('Compressed ground photographs unavailable:',error);return photos('-low');}):photos(low?'-low':'');
@@ -336,7 +339,7 @@ export function buildLandscape(world) {
       await addWoodland(world,airport.image,final.image);
     });
     const grass=load('grass-color',true,true).then(t=>{uniforms.uGrassPhoto.value=t;const weave=groundWeave(t.image);weave.anisotropy=world.maxAniso;uniforms.uGrass.value=weave;uniforms.uWeave.value=1;});
-    const jobs=[buildings,roads,ready,detail,corridor,grass,loadGroundMaterials(world)];
+    const jobs=[buildings,roads,country,ready,detail,corridor,grass,loadGroundMaterials(world)];
     // One surface set is shared by all pavement. World-space mapping keeps the size of
     // aggregate constant on a runway, a connector, and the apron.
     jobs.push(Promise.all([load('asphalt-color',true,true),load('asphalt-normal',false,true),load('asphalt-rough',false,true)])
@@ -347,9 +350,9 @@ export function buildLandscape(world) {
         for(const mat of [world.runwayMat,...world.pavementMats,world.approachRoadMaterial].filter(Boolean)) detailPavement(mat,world.pavementTextures,{painted:!!mat.map,wet:uniforms.uWet});
       }));
     jobs.push(Promise.allSettled([buildings,roads,corridor,grass]).then(()=>addGroundCover(world)));
-    const hills=Promise.allSettled([buildings,roads,corridor]).then(()=>addHillWoods(world));
+    const hills=Promise.allSettled([buildings,roads,corridor,country]).then(()=>addHillWoods(world));
     jobs.push(hills,addFields(world),hills.then(()=>addWoodShade(world)),Promise.allSettled([hills,ready]).then(()=>addLeafyTrees(world)));
-    jobs.push(Promise.allSettled([buildings,roads]).then(()=>{addNightLights(world);addCars(world);}));
+    jobs.push(Promise.allSettled([buildings,roads,country]).then(()=>{addNightLights(world);addCars(world);}));
     const progress=world.sceneryProgress;progress.total+=jobs.length;   // the loading screen's finer steps
     const results=await Promise.allSettled(jobs.map(job=>job.finally(()=>progress.done++)));
     if(world.valleyRoadMaterial&&world.pavementTextures)detailPavement(world.valleyRoadMaterial,world.pavementTextures,{wet:uniforms.uWet});

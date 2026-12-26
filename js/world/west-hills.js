@@ -86,7 +86,7 @@ export async function hillTrees(free, share = 1, pause = null, area = AREA, cove
 export async function addHillWoods(world) {
   // (not where the reviewed cover has a field; in its woods, which have few trees far from the approach, between those)
   const field = (x, z) => { const c = world.approachCorridor?.sample(x, z); return c ? c[0] + c[1] : 0; };
-  const free = (x, z) => field(x, z) < 0.3 && !world.approachBuildingExcludes?.(x, z) && !world.approachRoadExcludes?.(x, z) && !world.approachSiteExcludes?.(x, z);
+  const free = (x, z) => field(x, z) < 0.3 && !world.approachBuildingExcludes?.(x, z) && !world.approachRoadExcludes?.(x, z) && !world.approachSiteExcludes?.(x, z) && !world.country?.blocks(x, z, 2.2);
   const known = await readFields().catch(() => null), cover = known ? coverMap(known.cover) : undefined;
-  world.hillWoods = woodsOf(world, await hillTrees(free, world.lowDetail && world.quality !== 'high' ? 0.6 : 1, createWorkSlices(), world.lowDetail ? LESS : AREA, cover, known ? hedgesOf(known.fields) : []), SIDE, 'Woods on the ridges', [1.24, 1.10, 1.02], 6800, { glsl: LEAFY_GLSL, uniforms: leafyUniforms }); return world.hillWoods;
+  world.hillWoods = woodsOf(world, await hillTrees(free, world.lowDetail && world.quality !== 'high' ? 0.6 : 1, createWorkSlices(), world.lowDetail ? LESS : AREA, cover, [...(known ? hedgesOf(known.fields) : []), ...(world.country?.gardens || [])]), SIDE, 'Woods on the ridges', [1.24, 1.10, 1.02], 6800, { glsl: LEAFY_GLSL, uniforms: leafyUniforms }); return world.hillWoods;
 }

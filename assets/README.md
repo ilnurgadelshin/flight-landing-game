@@ -396,6 +396,22 @@ python3 tools/prepare-approach-scenery.py buildings.geojsonl.gz local-roads.geoj
 
 The converter requires Pillow, uses bundled imagery for roof colours, and runs offline.
 
+## The town west of the airport
+
+`scenery/country.json` holds the houses, streets, driveways, yards and lawns of the town, made by `tools/prepare-country.py`:
+
+- the footprints of the same pinned file of [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints)
+  (**CDLA Permissive 2.0**, `scenery/CDLA-Permissive-2.0.txt`), straightened into rectangles, a main part and its wings;
+- the centrelines of **U.S. Census Bureau TIGERweb Transportation** (public domain), checked against the orthophotos;
+- the colour of each roof from the public-domain **USDA NAIP** photographs, which are not bundled.
+
+Storeys, pitches, walls, porches, four steeples, driveways, paved yards and lawns are interpretations, not surveyed. The tool keeps what
+it fetches in the folder it is given:
+
+```sh
+python3 tools/prepare-country.py /tmp/westhaven
+```
+
 ## Authored approach facades — CC0
 
 Forty nearby buildings on high quality, sixteen on low, use four selected modules from each
