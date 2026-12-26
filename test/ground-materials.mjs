@@ -44,9 +44,11 @@ try{
     stats.contribution=await page.evaluate(()=>{
      const w=window.__sim.world,u=w.groundUniforms,c=document.createElement('canvas');c.width=480;c.height=300;
      const g=c.getContext('2d',{willReadFrequently:true}),grass=w.groundCover?.mesh,visible=grass?.visible;if(grass)grass.visible=false;
+     // (the ground itself: the eye may stand in the crown of a tree, js/world/west-hills.js, leafy-trees.js)
+     const trees=[w.hillWoods?.group,w.leafyTrees?.group].filter(Boolean);for(const t of trees)t.visible=false;
      const grab=()=>{w.render();w.renderer.getContext().finish();g.drawImage(w.renderer.domElement,0,0,480,300);return g.getImageData(0,0,480,300).data;};
      const after=grab();u.uGroundMaterialsInfluence.value=0;const before=grab();u.uGroundMaterialsInfluence.value=1;
-     if(grass)grass.visible=visible;w.render();
+     if(grass)grass.visible=visible;for(const t of trees)t.visible=true;w.render();
      let delta=0,lit=0,n=0,changed=0;for(let y=160;y<290;y++)for(let x=30;x<450;x++){
       let d=0;for(let k=0;k<3;k++){const i=(y*480+x)*4+k;d+=Math.abs(after[i]-before[i]);lit+=after[i];n++;}
       delta+=d;if(d>12)changed++;
