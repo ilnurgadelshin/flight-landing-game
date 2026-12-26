@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Westhaven's town: houses, streets, driveways, paved yards and lawns: assets/scenery/country.json (read by js/world/country.js).
+"""Westhaven's town, farms and roads: houses, barns, streets, driveways, paved yards and lawns: assets/scenery/country.json (read by
+js/world/country.js). The houses between the airport and the approach to runway 27 are those of approach-buildings.json.
 
 Houses: Microsoft Global ML Building Footprints (CDLA-Permissive-2.0), the file named in approach-buildings.json; streets:
 U.S. Census Bureau TIGERweb (public domain); the colour of each roof: the USDA's aerial photographs (public domain), as
@@ -17,8 +18,12 @@ from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); SCENERY = os.path.join(ROOT, 'assets', 'scenery')
 R, LAT, LON = 6378137, 40.828, -77.615; SCALE = math.cos(math.radians(LAT))
 TIGER = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer'; LAYERS = (2, 3, 6, 8); BOUNDS = '-77.765,40.748,-77.418,40.908'
-TOWN = (-7250, -3500, -3000, 620)                                  # x from, to, z from, to (m from the airport's middle)
-KIND = dict(house=0, shed=1, shop=2, hall=3, spire=4, home=5)       # (home: one that came on wheels)
+AREA = (-12000, 16000, -8000, 8000)                                # x from, to, z from, to (m from the airport's middle)
+OLD = box(-3500, -3800, 9900, 3800)                                 # where approach-buildings.json has the houses
+AIRPORT = shapely.union_all([box(-2112, -592, 2112, 832), box(1488, -192, 3412, 192), box(-2800, -160, -1488, 160)])      # (with its approach lights)
+NEAR = shapely.union_all([box(-9000, -1500, -3500, 1500), box(-7250, -3000, -3500, 620)])      # flown over low: with sheds, driveways and lawns everywhere, elsewhere only in the towns
+HAVE = ('Upper Georges Valley Rd', 'Lower Georges Valley Rd')       # these are in approach-roads.json
+KIND = dict(house=0, shed=1, shop=2, hall=3, spire=4, home=5, barn=6, silo=7)       # (home: one that came on wheels)
 mercator = lambda lat: R * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))
 
 
@@ -60,7 +65,7 @@ def footprints(folder, area):
             x, z = place(*g['coordinates'][0][0][:2])
             if not (x0 < x < x1 and z0 < z < z1) or f['properties'].get('confidence', 1) < .7: continue
             p = shapely.make_valid(Polygon([place(*q[:2]) for q in g['coordinates'][0]]))
-            if p.geom_type == 'Polygon' and p.area > 22: yield p, f['properties'].get('height') or -1
+            if p.geom_type == 'Polygon' and p.area > 22 and not OLD.contains(p.centroid): yield p, f['properties'].get('height') or -1
 
 
 def straightened(p):
@@ -96,6 +101,9 @@ def turned(ring):
     s = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1])); return ring if s < 0 else [ring[1], ring[0], *ring[:1:-1]]
 
 
+def turned8(ring): return ring if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1])) < 0 else ring[::-1]
+
+
 class Photo:
     def __init__(self, folder): self.folder, self.open = os.path.join(folder, 'naip'), {}
     def colour(self, p):
@@ -113,32 +121,40 @@ class Photo:
 
 
 def houses(folder, area, streets, taken):
-    """[kind, x, z, eaves, rise, r, g, b, then its corners from x, z]: lengths in decimetres."""
+    """[kind, x, z, eaves, rise, colour, then length, depth and turn (fifths of a degree) of a rectangle, or the corners from x, z]: lengths in decimetres."""
     photo, out, shapes, rng = Photo(folder), [], [], np.random.default_rng(77); main = shapely.union_all([LineString(r['p']) for r in streets if r['main'] and r['town']] or [Point(1e6, 0)]); centre = shapely.union_all([LineString(r['p']) for r in streets if r['town']] or [Point(1e6, 0)])
     big = []
     for p, h in sorted(footprints(folder, area), key=lambda q: q[0].centroid.x):
         if shapely.intersects(taken, p): continue
+        country = centre.distance(p) > 90
+        if p.area < 62 and country and not NEAR.contains(p.centroid): continue
         roof, size, chance = photo.colour(p), p.area, rng.random(); pale = min(roof) > 150; frame = np.array(p.minimum_rotated_rectangle.exterior.coords); sides = sorted(np.hypot(*(frame[i + 1] - frame[i])) for i in (0, 1)); d = main.distance(p); town = centre.distance(p) < 60
         kind = 'shed' if size < 62 else 'home' if sides[0] < 6.4 and sides[1] > 11 and size < 130 else 'house' if size < (330 if d < 60 else 560) and not (pale and size > 260 and not town) else 'shop' if d < 90 or (town and size < 1500) else 'hall'
         if size > 1500: kind = 'hall'
+        if country and size >= 62 and kind != 'home': kind = 'house' if size < 270 else 'hall' if size > 1500 or sides[1] > 58 else 'barn'
         if kind == 'shop' and not pale and max(roof) < 120 and size < 700: kind = 'house'
         parts = straightened(p) if kind != 'shop' or size < 420 else None
-        rise_of = lambda w: dict(shed=.30, home=.10, house=.40, hall=.16, shop=0)[kind] * w
-        eaves = dict(shed=2.4, home=2.7, house=5.5 if (d < 45 and chance < .85) or h > 3.75 or chance < .28 else 2.9, hall=5.2 + min(3, size / 900), shop=4.4 if chance < .5 else 6.8)[kind]
+        rise_of = lambda w: dict(shed=.30, home=.10, house=.40, hall=.16, shop=0, barn=.34)[kind] * w
+        eaves = dict(shed=2.4, home=2.7, house=5.5 if (d < 45 and chance < .85) or h > 3.75 or chance < .28 else 2.9, hall=(3.4 if country else 5.2) + min(3, size / 900), barn=5.2 + 1.6 * chance, shop=4.4 if chance < .5 else 6.8)[kind]
         if parts:
             for i, ring in enumerate(parts):
-                ring = turned(ring); w = math.dist(ring[1], ring[2]); low = eaves if i == 0 else max(2.4, eaves - (0 if chance < .5 else 2.4)); rise = 0 if w > 34 else min(rise_of(w), 5.5)
+                ring = turned(ring); w = math.dist(ring[1], ring[2]); low = eaves if i == 0 else max(2.4, eaves - (0 if chance < .5 else 2.4)); rise = 0 if w > 34 else min(rise_of(w), 6.5 if kind == 'barn' else 5.5)
                 out.append((kind, ring, low, rise, roof)); shapes.append(Polygon(ring))
         else:
             ring = turned([list(q) for q in p.simplify(.7).exterior.coords[:-1]])
             if len(ring) > 24: continue
             out.append((kind, ring, eaves, 0 if kind in ('shop', 'hall') else 1.8, roof)); shapes.append(p)
+        if kind == 'barn' and size > 330 and chance < .62:           # a silo or two at its end
+            a, b, c, e = map(np.array, (parts[0] if parts else p.minimum_rotated_rectangle.exterior.coords[:4])); u = (b - a) / math.dist(a, b); r = 2.5 + chance
+            for k in range(1 + (chance < .2)):
+                m = b + (c - b) * .3 + u * (r + .8 + k * (2 * r + .7)); silo = [(m + r * np.array([math.cos(q * math.pi / 4), math.sin(q * math.pi / 4)])).tolist() for q in range(8)]
+                if not any(shapely.intersects(q, Polygon(silo)) for q in shapes[-6:]): out.append(('silo', turned8(silo), 11 + 7 * chance, 1.8, [150, 150, 146] if chance > .22 else [70, 88, 112])); shapes.append(Polygon(silo))
         if kind in ('house', 'shop') and 190 < size < 520 and sides[1] > 1.5 * sides[0] and town: big.append((d + 200 * (chance > .5), len(out) - (len(parts) if parts else 1), p))
-    # churches: some of the larger houses by the main street, well apart, have a steeple
+    # churches: some of the larger houses by a main street, well apart, have a steeple
     towers = []
     for d, i, p in sorted(big, key=lambda q: q[0]):
-        if len(towers) >= 4: break
-        if any(p.distance(q) < 260 for q in towers): continue
+        if len(towers) >= 14: break
+        if any(p.distance(q) < (260 if len(towers) < 4 else 900) for q in towers): continue
         towers.append(p); kind, ring, eaves, rise, roof = out[i]; w = math.dist(ring[1], ring[2])
         if len(ring) != 4 or w < 6: towers.pop(); continue
         out[i] = ('house', ring, max(eaves, 5.6), max(rise, w * .55), roof); a, b, c, e = map(np.array, ring); end = (a + e) / 2; u = (b - a) / math.dist(a, b); v = (e - a) / math.dist(a, e); s = 2.1; m = end + u * 1.2
@@ -146,7 +162,9 @@ def houses(folder, area, streets, taken):
     rows = []
     for kind, ring, eaves, rise, roof in out:
         x, z = (sum(q[k] for q in ring) / len(ring) for k in (0, 1)); X, Z = round(x * 10), round(z * 10)
-        rows.append([KIND[kind], X, Z, round(eaves * 10), round(rise * 10), *roof, *[v for q in ring for v in (round(q[0] * 10) - X, round(q[1] * 10) - Z)]])
+        colour = sum((min(255, v) >> 3) << s for v, s in zip(roof, (10, 5, 0))); row = [KIND[kind], X, Z, round(eaves * 10), round(rise * 10), colour]
+        if len(ring) == 4 and abs(math.dist(ring[0], ring[2]) - math.dist(ring[1], ring[3])) < .3: rows.append(row + [round(math.dist(ring[0], ring[1]) * 10), round(math.dist(ring[1], ring[2]) * 10), round(math.degrees(math.atan2(ring[1][1] - ring[0][1], ring[1][0] - ring[0][0])) * 5) % 1800])
+        else: rows.append(row + [v for q in ring for v in (round(q[0] * 10) - X, round(q[1] * 10) - Z)])
     return rows, shapes
 
 
@@ -156,17 +174,25 @@ def streets_of(folder, area):
     for f in json.load(open(fetched(folder, 'roads.json', roads_raw))):
         kind = f['properties'].get('MTFCC'); lines = [f['geometry']['coordinates']] if f['geometry']['type'] == 'LineString' else f['geometry']['coordinates']
         if kind not in ('S1100', 'S1200', 'S1400', 'S1730', 'S1740', 'S1750', 'S1780'): continue
+        name = f['properties'].get('NAME') or ''
         for line in lines:
-            g = LineString([place(*q[:2]) for q in line]).intersection(frame)
+            g = LineString([place(*q[:2]) for q in line]).intersection(frame).difference(AIRPORT)
+            if name in HAVE and g.intersects(OLD): continue
+            if OLD.contains(g) and kind not in ('S1100', 'S1200', 'S1400'): continue
             for part in getattr(g, 'geoms', [g]):
-                if part.geom_type == 'LineString' and part.length > 12: found.append(dict(p=list(part.simplify(.6).coords), main=kind in ('S1100', 'S1200'), kind=kind, name=f['properties'].get('NAME') or ''))
-    return found
+                if part.geom_type == 'LineString' and part.length > 12: found.append(dict(p=list(part.simplify(.6).coords), main=kind in ('S1100', 'S1200'), kind=kind, name=name))
+    # short dead ends among the old houses are not always where the photographs have them, and a stub at the airport's fence leads nowhere
+    ends = {}
+    for r in found:
+        for q in (r['p'][0], r['p'][-1]): ends[tuple(np.round(q))] = ends.get(tuple(np.round(q)), 0) + 1
+    loose = lambda r: sum(ends[tuple(np.round(q))] < 2 for q in (r['p'][0], r['p'][-1])) > 0; fence = AIRPORT.buffer(3)
+    return [r for r in found if not (LineString(r['p']).length < 320 and loose(r) and (OLD.contains(LineString(r['p'])) or fence.intersects(LineString(r['p']))))]
 
 
 def rings(g): return [[list(r.coords[:-1]) for r in (q.exterior, *q.interiors)] for q in getattr(g, 'geoms', [g]) if q.geom_type == 'Polygon' and q.area > 60]
 
 
-def cells(g, size=250):
+def cells(g, size=500):
     """In squares, so that each is small and easily filled."""
     g = shapely.make_valid(g); out = []; x0, z0, x1, z1 = g.bounds
     for i in range(math.floor(x0 / size), math.ceil(x1 / size)):
@@ -180,27 +206,37 @@ def flat(ring):
 
 
 def main(folder):
-    old = json.load(open(os.path.join(SCENERY, 'approach-buildings.json')))['buildings']; taken = shapely.union_all([Polygon([(b['x'] + x, b['z'] + z) for x, z in b['outline']]).buffer(1) for b in old if b['x'] < TOWN[1] + 60 and len(b['outline']) > 2])
-    streets = streets_of(folder, TOWN); near = [p for p, _ in footprints(folder, TOWN)]; tree = shapely.STRtree(near)
+    old = [Polygon([(b['x'] + x, b['z'] + z) for x, z in b['outline']]) for b in json.load(open(os.path.join(SCENERY, 'approach-buildings.json')))['buildings'] if len(b['outline']) > 2]; taken = shapely.union_all([shapely.make_valid(b).buffer(1) for b in old if not OLD.buffer(-60).contains(b)]); shapely.prepare(taken)
+    streets = streets_of(folder, AREA); near = [p for p, _ in footprints(folder, AREA)] + old; tree = shapely.STRtree(near)
     for r in streets:
         g = LineString(r['p']); r['town'] = len(tree.query(g, 'dwithin', 38)) / max(1, g.length / 100) > 2.2
-        r['w'] = 10.4 if r['main'] and r['town'] else 7.6 if r['main'] else 4 if r['kind'] in ('S1730', 'S1740', 'S1750', 'S1780') else 6.6 if r['town'] else 5.8
-    rows, shapes = houses(folder, TOWN, streets, taken); print(len(rows), 'parts of houses', {k: sum(r[0] == v for r in rows) for k, v in KIND.items()})
-    asphalt = shapely.union_all([LineString(r['p']).buffer(r['w'] / 2) for r in streets]); built = shapely.union_all([s.buffer(.4) for s in shapes])
+        r['w'] = 10.4 if r['main'] and r['town'] else 7.6 if r['main'] else 3.4 if r['kind'] == 'S1740' and not r['town'] else 4 if r['kind'] in ('S1730', 'S1740', 'S1750', 'S1780') else 6.6 if r['town'] else 5.8
+    rows, shapes = houses(folder, AREA, streets, taken); print(len(rows), 'parts of houses', {k: sum(r[0] == v for r in rows) for k, v in KIND.items()})
+    asphalt = shapely.union_all([LineString(r['p']).buffer(r['w'] / 2) for r in streets]); built = shapely.union_all([s.buffer(.4) for s in shapes]); shapely.prepare(built)
+    # a lane from the road to a farm that stands back from it: the largest building first, those near it share it
+    ways = [LineString(r['p']) for r in streets]; by_road, by_house, lanes = shapely.STRtree(ways), shapely.STRtree(shapes), []
+    for i, s in sorted(enumerate(shapes), key=lambda q: -q[1].area):
+        if rows[i][0] in (1, 4, 7) or s.area < 90: continue
+        road = ways[by_road.nearest(s)]
+        if not 55 < road.distance(s) < 330 or any(g.distance(s) < 55 for g in lanes): continue
+        way = LineString([road.interpolate(road.project(s.centroid)), shapely.shortest_line(s, road.interpolate(road.project(s.centroid))).coords[0]])
+        if any(k != i and shapes[k].distance(s) > 1 for k in by_house.query(way.buffer(1.5), 'intersects')): continue
+        lanes.append(way); streets.append(dict(p=list(way.coords), main=False, kind='lane', name='', town=False, w=3.2))
     # a way from the street to each house, beside it
+    centre = shapely.union_all([LineString(r['p']) for r in streets if r['town']]); shapely.prepare(centre); fine = [NEAR.contains(s.centroid) or centre.distance(s) < 90 for s in shapes]
     drives, lines, tree = [], [LineString(r['p']) for r in streets if r['kind'] != 'S1730'], shapely.STRtree(shapes); street = shapely.STRtree(lines)
     for i, s in enumerate(shapes):
-        if rows[i][0] not in (0, 5) or not 50 < s.area < 340: continue
+        if rows[i][0] not in (0, 5) or not 50 < s.area < 340 or not fine[i]: continue
         k = street.nearest(s); line = lines[k]; c = s.centroid; at = line.interpolate(line.project(c)); d = s.distance(line)
         if not 5 < d < 60: continue
         u = np.array([c.x - at.x, c.y - at.y]); n = np.hypot(*u); u = u / n; v = np.array([-u[1], u[0]]); half = max(abs((np.array(q) - [c.x, c.y]) @ v) for q in s.exterior.coords) + 2.1
         for side in ((1, -1) if i % 2 else (-1, 1)):
             a = np.array(at.coords[0]) + v * half * side; way = LineString([a, a + u * min(n + 1, d + 9)]).buffer(1.6, cap_style='flat')
             if not way.intersects(built): drives.append(way); break
-    yards = shapely.union_all([s.buffer(15, join_style='mitre') for i, s in enumerate(shapes) if rows[i][0] in (2, 3) and s.area > 260]).difference(asphalt.buffer(1)).buffer(-3, join_style='mitre').buffer(3, join_style='mitre')
-    lawns = shapely.union_all([s.buffer(36) for i, s in enumerate(shapes) if rows[i][0] != 3]).buffer(-17).simplify(2.5)
+    yards = shapely.union_all([s.buffer(15, join_style='mitre') for i, s in enumerate(shapes) if rows[i][0] in (2, 3) and s.area > 260] + [s.buffer(10, join_style='mitre') for i, s in enumerate(shapes) if rows[i][0] == 6]).difference(asphalt.buffer(1)).buffer(-3, join_style='mitre').buffer(3, join_style='mitre')
+    lawns = shapely.union_all([s.buffer(36) for i, s in enumerate(shapes) if rows[i][0] not in (3, 7) and fine[i]]).buffer(-17).simplify(2.5)
     note = dict(source='Microsoft Global ML Building Footprints (the file named in approach-buildings.json); U.S. Census Bureau TIGERweb roads; roof colours from USDA NAIP photographs', license='CDLA-Permissive-2.0 (houses: CDLA-Permissive-2.0.txt); public domain (roads, photographs)', modifications='Straightened into rectangles, storeys, roofs, steeples, driveways, yards and lawns interpreted',
-                unit='decimetres east and south of the airport', kinds=list(KIND), houses='kind, x, z, eaves, rise of the roof, its colour (3), corners from x, z', streets='kind (0 main, 1 street, 2 lane), in town, width; its points, each as its step from the one before', paved='outline, holes', town=[v * 10 for v in TOWN])
+                unit='decimetres east and south of the airport', kinds=list(KIND), houses='kind, x, z, eaves, rise of the roof, its colour (5 bits each), then length, depth and turn of a rectangle (fifths of a degree) or corners from x, z', streets='kind (0 main, 1 street, 2 lane), in town, width; its points, each as its step from the one before', paved='outline, holes', area=[v * 10 for v in AREA])
     data = dict(houses=rows, streets=[[0 if r['main'] else 2 if r['w'] <= 4 else 1, int(r['town']), round(r['w'] * 10), *flat(r['p'])] for r in streets], drives=[flat(d.exterior.coords[:-1]) for d in drives], yards=[[flat(q) for q in p] for p in cells(yards)], lawns=[[flat(q) for q in p] for p in cells(lawns)])
     file = os.path.join(SCENERY, 'country.json')
     with open(file, 'w') as f: f.write(json.dumps(note)[:-1] + ''.join(f', "{k}": [\n' + ',\n'.join(json.dumps(o, separators=(',', ':')) for o in v) + '\n]' for k, v in data.items()) + '}\n')

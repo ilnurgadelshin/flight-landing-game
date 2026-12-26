@@ -218,7 +218,7 @@ export class World {
       if(this.sun.castShadow)this.sun.shadow.needsUpdate=true;
       const tod=this.tod;
       for(const m of [...(this.approachBuildings?.materials||[]),...(this.country?[this.country.glow]:[])])m.emissiveIntensity=tod==='night'?.55:tod==='dusk'?.2:0;
-      this.approachBuildings?.updateShadows();this.houseLight?.cast();this.woodShade?.cast();
+      this.approachBuildings?.updateShadows();this.houseLight?.cast();this.woodShade?.cast();this.country?.cast();
     })();
   }
 
@@ -695,7 +695,7 @@ export class World {
     this.lightningEnabled = !!scenario.lightning;
     // building windows glow at night
     for(const m of [...(this.approachBuildings?.materials||[]),...(this.country?[this.country.glow]:[])])m.emissiveIntensity=tod==='night'?.55:tod==='dusk'?.2:0;
-    this.approachBuildings?.updateShadows();this.houseLight?.cast();this.woodShade?.cast();
+    this.approachBuildings?.updateShadows();this.houseLight?.cast();this.woodShade?.cast();this.country?.cast();
     this.woodlandShadows?.update();
     this.airportArchitecture.setTimeOfDay(tod);
     // Day and night share surface albedo; illumination supplies the time of day.

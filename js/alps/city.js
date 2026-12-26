@@ -48,10 +48,11 @@ export function filled(ring) {
 
 /** The vertices and triangles of a square's houses, filled one house after another. */
 export class Lot {
-  constructor(vertices, ox, oy, oz) { this.at = new Int16Array(vertices * 4); this.color = new Uint8Array(vertices * 4); this.face = new Uint16Array(vertices * 4); this.sort = new Uint8Array(vertices * 4); this.roof = new Uint8Array(vertices * 4); this.shown = [128, 128, 128]; this.index = []; this.v = 0; Object.assign(this, { ox, oy, oz }); }
+  /** @param unit metres in a step of a position (Westhaven's squares are larger: js/world/country.js) */
+  constructor(vertices, ox, oy, oz, unit = UNIT) { this.unit = unit; this.at = new Int16Array(vertices * 4); this.color = new Uint8Array(vertices * 4); this.face = new Uint16Array(vertices * 4); this.sort = new Uint8Array(vertices * 4); this.roof = new Uint8Array(vertices * 4); this.shown = [128, 128, 128]; this.index = []; this.v = 0; Object.assign(this, { ox, oy, oz }); }
   /** A corner at x, y, z (m), `u` along and `up` the face of L by H; the face's kind and style, a gable's rise. */
   put(x, y, z, c, u, up, L, H) {
-    const i = this.v * 4, cm = (m) => Math.max(0, Math.min(65535, Math.round(m * 50))); this.at[i] = Math.round((x - this.ox) / UNIT); this.at[i + 1] = Math.round((y - this.oy) / UNIT); this.at[i + 2] = Math.round((z - this.oz) / UNIT);
+    const i = this.v * 4, cm = (m) => Math.max(0, Math.min(65535, Math.round(m * 50))); this.at[i] = Math.round((x - this.ox) / this.unit); this.at[i + 1] = Math.round((y - this.oy) / this.unit); this.at[i + 2] = Math.round((z - this.oz) / this.unit);
     this.color[i] = c[0]; this.color[i + 1] = c[1]; this.color[i + 2] = c[2]; this.color[i + 3] = this.seed; this.face[i] = cm(u); this.face[i + 1] = cm(up + 4); this.face[i + 2] = cm(L); this.face[i + 3] = cm(H); this.sort[i] = this.kind; this.sort[i + 1] = this.style; this.sort[i + 2] = Math.min(255, this.rise * 10); this.roof.set(this.shown, i);
     return this.v++;
   }

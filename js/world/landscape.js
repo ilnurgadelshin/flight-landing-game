@@ -335,7 +335,7 @@ export function buildLandscape(world) {
     const corridor=loadApproachCorridor(world);
     const full=reader?compressed().catch(error=>{console.warn('Compressed ground photographs unavailable:',error);return photos('-low');}):photos(low?'-low':'');
     const ready=full.then(async([region,approach,airport,final])=>{
-      await Promise.allSettled([buildings,roads,corridor]); // imagery still works if vector data is missing
+      await Promise.allSettled([buildings,roads,corridor,country]); // imagery still works if vector data is missing
       await addWoodland(world,airport.image,final.image);
     });
     const grass=load('grass-color',true,true).then(t=>{uniforms.uGrassPhoto.value=t;const weave=groundWeave(t.image);weave.anisotropy=world.maxAniso;uniforms.uGrass.value=weave;uniforms.uWeave.value=1;});

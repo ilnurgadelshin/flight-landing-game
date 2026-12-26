@@ -6,7 +6,7 @@ import { makeRng } from '../physics/atmosphere.js';
 import { Kit, van, pickup } from './ramp.js';
 import { sceneryGroundHeight } from './scenery-ground.js';
 
-/** Roads that are only in the photographs: under the approach to runway 09 (m, fitted to the photograph). */
+/** A road under the approach to runway 09 (m, fitted to the photograph): where the country's own (country.js) could not be read. */
 export const TRACED = [{ name: 'Road west of the airport', width: 7, points: [[-3906.0, 24.5], [-3822.3, 84.6], [-3743.1, 150.9], [-3702.1, 179.4], [-3610.7, 256.4], [-3474.0, 363.9], [-3429.1, 393.0], [-3347.4, 453.0], [-3194.6, 560.1], [-3104.5, 626.8], [-2997.0, 698.3], [-2849.2, 849.3], [-2676.0, 1021.1], [-2616.3, 1076.1], [-2555.3, 1128.1], [-2373.4, 1289.1], [-2254.1, 1403.2], [-2225.2, 1432.7], [-2143.7, 1527.3], [-2115.3, 1557.4]] }];
 
 /** Is a place on (or within `margin` metres of) one of them? Nothing is planted there. */
@@ -37,7 +37,7 @@ export function carAt(car, road, width, time) {
 }
 
 export function addCars(world) {
-  const roads = [...(world.approachRoads?.roads || []), ...(ALPS ? [] : TRACED), ...(world.country?.ways || [])], ways = roads.map((r) => measured(r.points)), cars = carsFor(roads), paint = world.rampMaterial, group = new THREE.Group(); group.name = 'Cars'; world.scene.add(group);
+  const roads = [...(world.approachRoads?.roads || []), ...(world.country?.ways || (ALPS ? [] : TRACED))], ways = roads.map((r) => measured(r.points)), cars = carsFor(roads), paint = world.rampMaterial, group = new THREE.Group(); group.name = 'Cars'; world.scene.add(group);
   const kinds = { sedan, pickup, van: (k) => van(k, 0xffffff) }, meshes = {}, slot = {};
   for (const kind in kinds) { const list = cars.filter((c) => c.kind === kind); if (!list.length) continue; const k = new Kit(); kinds[kind](k); const m = meshes[kind] = new THREE.InstancedMesh(k.build(), paint, list.length); m.name = `Cars ${kind}`; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); list.forEach((c, i) => { c.slot = i; m.setColorAt(i, new THREE.Color(kind === 'pickup' ? 0xffffff : c.paint)); }); group.add(m); }
   // two white lamps ahead and two red behind for each: they are seen from miles away

@@ -11,7 +11,7 @@ export const placeOf = (lon, lat) => [(lon - ORIGIN[0]) * METRES[0], -(lat - ORI
 /** name, longitude, latitude, lamps, radius (m), how the streets run (deg), glow (0: none) */
 export const TOWNS = [
   ['State College', -77.8600, 40.7934, 1700, 3700, 40, 1], ['Bellefonte', -77.7783, 40.9134, 560, 1500, 20, 0.35], ['Boalsburg', -77.7925, 40.7756, 190, 1000, 35, 0],
-  ['Pleasant Gap', -77.7467, 40.8681, 170, 950, 50, 0], ['Spring Mills', -77.5672, 40.8534, 70, 500, 60, 0],
+  ['Spring Mills', -77.5672, 40.8534, 70, 500, 60, 0],
   ['Millheim', -77.4769, 40.8912, 100, 600, 65, 0], ['Aaronsburg', -77.4539, 40.8998, 70, 650, 65, 0], ['Rebersburg', -77.4419, 40.9434, 45, 700, 60, 0],
   ['Potters Mills', -77.6250, 40.8003, 30, 420, 55, 0], ['Milroy', -77.5906, 40.7139, 130, 800, 40, 0], ['Reedsville', -77.5955, 40.6642, 110, 700, 40, 0],
   ['Burnham', -77.5686, 40.6387, 210, 900, 40, 0], ['Lewistown', -77.5714, 40.5992, 620, 1700, 25, 0.35], ['Belleville', -77.7250, 40.6051, 130, 900, 45, 0],
@@ -41,8 +41,8 @@ export function countryLamps(buildings, ground, town = null) {
   }
   // street lamps where houses stand close together: a little way off a house, not at each one
   for (const list of cells.values()) if (list.length >= 4) for (let i = 0; i < list.length; i += 3) { const b = list[i], a = rng() * 6.28, r = Math.max(b.w, b.d) / 2 + 9; lamp(b.x + Math.cos(a) * r, b.z + Math.sin(a) * r, 7.5, rng() < 0.6 ? SODIUM : LED, 0.95); }
-  if (town) for (const s of town.streets) if (s.town || s.kind === 0) {
-    const apart = s.town ? (s.kind === 0 ? 38 : 62) : 400; let left = apart * rng(), side = 1;
+  if (town) for (const s of town.streets) if (s.town && s.kind < 2) {
+    const apart = s.kind === 0 ? 38 : 62; let left = apart * rng(), side = 1;
     for (let i = 1; i < s.points.length; i++) { const [ax, az] = s.points[i - 1], [bx, bz] = s.points[i], l = Math.hypot(bx - ax, bz - az), o = s.width / 2 + 0.9; for (; left < l; left += apart * (0.85 + 0.3 * rng())) { side = -side; lamp(ax + ((bx - ax) * left - (bz - az) * o * side) / l, az + ((bz - az) * left + (bx - ax) * o * side) / l, 7.8, s.kind === 0 ? LED : rng() < 0.55 ? SODIUM : LED, s.kind === 0 ? 1 : 0.85); } left -= l; }
   }
   const near = lamps.length;

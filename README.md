@@ -1080,11 +1080,16 @@ The visual assets are bundled locally and need no map service, account or API ke
   squares of 3 km instead of 1: 540 draws a frame on short final instead of 840, which more than pays for all this.
 - **The town west of the airport** (`js/world/country.js`): where one takes off to the west or comes in from there lay a town as a blurred
   photograph. Now its 1,277 real buildings stand there, with streets, driveways, yards and gardens (`tools/prepare-country.py` →
-  `assets/scenery/country.json`, 64 KB on the way). They are drawn as Innsbruck's: walls and roofs with measures of their own, whose
+  `assets/scenery/country.json`). They are drawn as Innsbruck's: walls and roofs with measures of their own, whose
   boards, bricks, windows and shingles are worked out in the material (a style of its own there, `js/alps/houses.js`). Footprints that are
   not one rectangle become a main house and its wings, each with a gable. Streets and lawns are cut along the land's triangles like the
   fields; houses and trees cast their shade into a map of their own (`js/alps/shade.js` for any stretch). At night the lamps stand along
   the real streets. It costs nothing that could be measured.
+- **Roads, villages and farms** (the same file, 330 KB on the way): over 28 by 16 km the public roads of the census run where the photographs
+  show them, cut off at the airport's fence, with lanes to the farms, and beside them stand 9,700 houses, barns, silos and sheds, by squares
+  of 5 km, the largest first, so that far off only those are drawn. Driveways, lawns and sheds are there only in the towns and where one
+  flies low. A house outside the town has a plain shade on the ground, laid anew for each sun. Cars drive the main roads, lamps burn at the
+  houses. About 2 % of a frame on an approach.
 - **Trees near the eye** (`js/world/leafy-trees.js`): within 420 m on a computer and 260 m on a phone a tree is no picture any
   more but a stem, a core and clumps of leaves, as in the Alps (`js/alps/forest.js`, shared); its picture shrinks away where the leafy one
   has grown, and in a dense wood they reach less far rather than leave gaps. Light goes through leaves (`js/alps/leaves.js`): against the
