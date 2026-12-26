@@ -45,11 +45,11 @@ async function boot() {
   await new Promise((r) => setTimeout(r, 30));
   const canvas = document.getElementById('gl');
   const world = new World(canvas, { lowDetail, quality: phoneQuality ? 'high' : quality, pixelRatio: selfTest?1:autoQuality?1:touchFirst ? Math.min(window.devicePixelRatio || 1, 1.5) : undefined,
-    sharp: touchFirst&&!selfTest&&params.get('sharp')!=='0', logDepth: params.has('depth')?params.get('depth')!=='plain':undefined, antialias: params.has('msaa')||undefined });   // (both only for the self-test to compare)
+    sharp: (touchFirst?lowDetail:devicePixelRatio>=1.7)&&!selfTest&&params.get('sharp')!=='0', logDepth: params.has('depth')?params.get('depth')!=='plain':undefined, antialias: params.has('msaa')||undefined });   // (both only for the self-test to compare)
   world.autoQuality=autoQuality||phoneQuality;
   ui.hideLoading('Loading flight deck…');
   await new Promise((r) => setTimeout(r, 10));
-  const cockpit = new Cockpit(world.camera, { lowDetail: world.lowDetail || world.quality === 'low', phone, fine: world.quality === 'high' });
+  const cockpit = new Cockpit(world.camera, { lowDetail: world.lowDetail || world.quality === 'low', phone, fine: world.quality === 'high', atlas: !!world.sharp?.smooth });
   await Promise.all([world.assetsReady, cockpit.assetsReady]);
   world.setupCockpit(cockpit.root,cockpit.eyeLocal,cockpit.windshield,cockpit.levers());
   // the cockpit's part-fitted finish arrives with the scenery, behind the menu

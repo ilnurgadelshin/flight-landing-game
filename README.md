@@ -1080,11 +1080,13 @@ The visual assets are bundled locally and need no map service, account or API ke
   has grown, and in a dense wood they reach less far rather than leave gaps. Light goes through leaves (`js/alps/leaves.js`): against the
   sun a crown glows at its edge instead of turning black under a pale sheen, in both places. The woods' shade lies on the land as one
   sheet, drawn from above for each sun (`js/alps/shade.js`), and dense woods are darker at the foot.
-- **A phone's last step** (`js/world/sharp-screen.js`): the 3D picture is drawn with about half of a phone's pixels each way, as every one
+- **The last step to a fine screen** (`js/world/sharp-screen.js`): the 3D picture is drawn with about half of a phone's pixels each way, as every one
   of them is dear, and the browser stretched it over the screen; the panels' lettering, five pixels high, could not be read. Now the
   canvas has the screen's full resolution: the picture is enlarged with a filter that keeps it crisp (Catmull-Rom, without rims),
   and what is text (lettering, number windows, displays) is drawn once more over it in the screen's own pixels, behind the
-  knobs and levers that hide it. A phone that cannot keep up loses this first, then the good graphics. `?sharp=0` switches it off.
+  knobs and levers that hide it. A device that cannot keep up loses this first, then the good graphics. `?sharp=0` switches it off.
+  A computer with a Retina screen has it too. There the picture has four samples to a pixel and is drawn into a frame of its own,
+  so that the canvas needs none, and the forward panels' 211,000 triangles of solid letters give way to the phone's picture of them.
 - **The other airliners** (`js/world/airliner-paint.js`): the models had good shapes and a small picture of plain colours. Now every
   triangle knows what it is a part of (body, wing, tail, fin, engine) and where it lies on the airframe in metres, and is painted
   from that for each pixel, sharp at any distance: cabin windows with some blinds down, doors, holds and overwing exits, flight deck

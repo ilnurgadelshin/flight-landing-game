@@ -175,11 +175,13 @@ export class Windshield {
    for(let k=0;k<2;k++){const a=points[k],b=points[k+1],m=parts[k],dir=b.clone().sub(a);m.position.copy(a).add(b).multiplyScalar(.5);m.scale.y=dir.length();m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());}
   }
  }
- captureOutside(renderer,camera){
+ /** @param picture the world as already drawn into a texture (a computer's fine screen: js/world/sharp-screen.js), or it is copied from the screen */
+ captureOutside(renderer,camera,picture=null){
   if(this.lowDetail||this.wet<=.001||!this.group.visible||this.viewVisible===false)return;
   this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   if(!this.rainMeshes.some(mesh=>this.frustum.intersectsObject(mesh)))return;
   renderer.getDrawingBufferSize(this.size);
+  if(picture){this.uniforms.uOutside.value=picture;this.uniforms.uResolution.value.copy(this.size);this.uniforms.uDpr.value=renderer.getPixelRatio();return;}
   if(!this.outside||this.outside.image.width!==this.size.x||this.outside.image.height!==this.size.y){
    this.outside?.dispose();this.outside=new THREE.FramebufferTexture(this.size.x,this.size.y);this.outside.minFilter=this.outside.magFilter=THREE.LinearFilter;
    this.uniforms.uOutside.value=this.outside;

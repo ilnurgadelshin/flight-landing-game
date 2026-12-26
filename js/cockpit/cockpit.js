@@ -37,7 +37,9 @@ export class DisplayTurns {
 
 export class Cockpit {
   /** @param phone its displays are seen on a phone: fewer redraws */
-  constructor(camera, { lowDetail = false, phone = false, fine = true } = {}) {
+  /** `atlas`: the forward panels' lettering as a picture on a computer too (its last step is in the screen's own pixels, without four samples: js/world/sharp-screen.js) */
+  constructor(camera, { lowDetail = false, phone = false, fine = true, atlas = false } = {}) {
+    this.atlas = atlas;
     this.lowDetail = lowDetail; this.fine = fine;
     this.camera = camera;
     this.turns = new DisplayTurns(DISPLAY_HZ[phone ? 'phone' : 'computer']);
