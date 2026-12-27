@@ -118,6 +118,13 @@ console.log('\n[V5] Leafy trees near the eye');
   check('none from high above: the pictures alone', high === 0);
 }
 
+console.log('\n[V9] The colour of a field');
+{
+  const { lookOf, KIND } = await import('../js/world/fields.js'), { fields } = read('fields'), linear = (v) => (v / 255) ** 2.2, light = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, of = (k) => fields.filter((f) => f.k === k).map((f) => [f.c.map(linear), lookOf(k, f.c.map(linear), 1)]);
+  check('a pasture has the photograph\'s own, as the rough grass round it', of(KIND.PASTURE).length > 300 && of(KIND.PASTURE).every(([photo, c]) => c.every((v, i) => v === photo[i])));
+  const grain = of(KIND.GRAIN).map(([, c]) => c); check('young grain is green, and nowhere darker than the meadows', grain.length > 400 && grain.every((c) => light(c) > 0.111 && c[1] > c[0] && c[1] > c[2] * 1.5), `from ${Math.min(...grain.map(light)).toFixed(3)}`);
+}
+
 console.log('\n[V8] Bridges');
 {
   const { unpack, buildBridge } = await import('../js/world/country.js'), { streets, creeks, drives, bridges } = unpack(read('country')), valley = read('approach-roads').roads.map((r) => ({ points: r.points, width: 6.2 }));

@@ -11,7 +11,7 @@ import { GROUND_DETAIL_GLSL, groundDetailUniforms, loadGroundDetail } from './gr
 import {addGroundCover} from './ground-cover.js';
 import {CORRIDOR_GLSL,corridorUniforms,loadApproachCorridor} from './approach-corridor.js';
 import {GROUND_MATERIAL_GLSL,groundMaterialUniforms,loadGroundMaterials} from './ground-materials.js';
-import {AIRPORT_GROUND_GLSL} from './airport-ground.js';
+import {AIRPORT_GROUND_GLSL,ROUGH_GRASS} from './airport-ground.js';
 import {detailPavement,wearTexture} from './pavement.js';
 import {addNightLights} from './night-lights.js';
 import {addCars} from './cars.js';
@@ -60,11 +60,10 @@ export function buildLandscape(world) {
       uniform sampler2D uRegion, uApproach, uAirport, uFinal, uGrass;
       uniform float uReady, uWet, uAlbedo, uSurfaceDetail, uWeave, uWeaveReach;
       // (how light the grass is: its root is kept, the finer steps where it is dark)
-      float grassAt(vec2 at,vec2 dx,vec2 dy){float g=textureGrad(uGrass,at,dx,dy).r;return g*g;}
       ${GROUND_DETAIL_GLSL}
       ${CORRIDOR_GLSL}
       ${GROUND_MATERIAL_GLSL}
-      ${AIRPORT_GROUND_GLSL}
+      ${AIRPORT_GROUND_GLSL}${ROUGH_GRASS}
       vec2 aerialUV(vec2 center, float span) { return (vGroundXZ-center)*vec2(1.0,-1.0)/span+0.5; }
       float coverage(vec2 uv) { return 1.0-smoothstep(0.43,0.49,max(abs(uv.x-0.5),abs(uv.y-0.5))); }
       // One photograph under the sharper ones already laid: read only where some of it still shows.
@@ -168,7 +167,7 @@ export function buildLandscape(world) {
       float roughland=sward*(1.-ridge);
       if(roughland>.01){
         // (what is paved is a pale smear in the photographs: drives, yards and lanes are drawn, js/world/country.js)
-        vec3 calm;float plain=.42;
+        vec3 calm;float plain=.24;
         if(vGroundXZ.x>-3900.&&vGroundXZ.x<9900.&&abs(vGroundXZ.y)<3900.)calm=vGroundXZ.x<3950.?textureGrad(uAirport,airportUV,vec2(.0036,0.),vec2(0.,.0036)).rgb:textureGrad(uFinal,finalUV,vec2(.0036,0.),vec2(0.,.0036)).rgb;
         else{                               // (farther out the coarser photographs, as they are laid)
           plain=.3;
@@ -181,11 +180,7 @@ export function buildLandscape(world) {
         float made=smoothstep(.045,.12,here-lit)+smoothstep(.20,.30,lit);          // (roads, roofs, yards, bare soil stay as they are)
         roughland*=1.-clamp(made,0.,1.)*plain;
         if(roughland>.01){
-        // (three sizes of the scan across each other, from the picture's own smaller ones where they are farther off: sharp and still)
-        const mat2 skew=mat2(.6,.8,-.8,.6),turn=mat2(.77,-.64,.64,.77);
-        float patches=airportPatch(vGroundXZ*.019+31.),fine=texel<1.?grassAt(vGroundXZ/9.,groundDx/9.,groundDy/9.)*7.5:1.,middle=grassAt(skew*vGroundXZ/31.,skew*groundDx/31.,skew*groundDy/31.)*7.5,wide=grassAt(turn*vGroundXZ/113.,turn*groundDx/113.,turn*groundDy/113.)*7.5;
-        float tussock=clamp(.5+.30*(middle-1.)+.55*(wide-1.),0.,1.);
-        vec3 grown=mix(vec3(.074,.100,.034),vec3(.182,.162,.070),clamp(patches*.55+tussock*.75-.18,0.,1.))*(.50+lit*5.6)*clamp(.62+.38*fine,.5,1.5)*clamp(.45+.55*wide,.45,1.6);
+        vec3 grown=roughGrass(vGroundXZ,groundDx,groundDy,texel,lit,0.);
         land=mix(land,grown,roughland*.92);
         }
       }

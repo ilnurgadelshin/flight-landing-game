@@ -1103,6 +1103,9 @@ The visual assets are bundled locally and need no map service, account or API ke
 - **Bridges** where roads cross the creeks, 218 of them (`bridges` in the same file, found by the tool; `buildBridge` in `js/world/country.js`):
   a wall and a steel rail on the main roads, a wall of concrete, stone or brick with its coping on the streets, two low walls on the lanes, each over the water alone and clear of
   side roads and driveways (`test/country.test.mjs`). They are parts like the chimneys (`js/alps/trims.js`), drawn with them.
+- **Pastures** are the rough grass of the land round them, greener the farther in (`roughGrass` in `js/world/airport-ground.js`, the same for `landscape.js` and
+  `fields.js`), so no line shows where one becomes the other; one of them lies right under the last stretch of the approach to runway 27. Young grain,
+  nearly black in the April photographs, is never darker than the meadows (`lookOf` in `js/world/fields.js`).
 - **Creeks, ponds and the river** (the same file): 215 km of water where the census has it and the photographs show it, each named creek as wide
   as it is. The water lies level whatever the land under it does, drifts slowly, is lighter and stony by its banks, and mirrors the trees
   on them as far up as they stand over it, so that a creek is dark and a lake holds the sky. Banks lie beside it, not under it: two such
