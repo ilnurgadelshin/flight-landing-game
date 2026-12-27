@@ -5,6 +5,14 @@ import {HANGAR_APRON,TAXIWAY_CONNECTORS} from '../airport-layout.js';
 import {TAXI} from '../taxi-route.js';
 
 const {xMin,xMax,zMin,zMax}=HANGAR_APRON;
+// How far from the pavement the grass is mown (m); beyond it is left to grow.
+export const MOWN=46;
+/** Metres from the nearest pavement, as airportVergeDistance() has it in the ground's shader. */
+export function vergeDistance(x,z){
+ const box=(px,pz,w,d)=>{const a=Math.abs(px)-w,b=Math.abs(pz)-d;return Math.hypot(Math.max(a,0),Math.max(b,0))+Math.min(Math.max(a,b),0);};
+ return Math.min(box(x,z,RUNWAY.length/2+RUNWAY.padLength,RUNWAY.width/2+6),box(x,z-135,RUNWAY.length/2,15),box(x,z-285,700,135),
+  box(x-(xMin+xMax)/2,z-(zMin+zMax)/2,(xMax-xMin)/2,(zMax-zMin)/2),...TAXIWAY_CONNECTORS.map(c=>box(x-c,z-86.25,15,63.75)));
+}
 const nearestConnector=TAXIWAY_CONNECTORS.map(x=>`abs(p.x-(${x}.0))`).reduce((a,b)=>`min(${a},${b})`);
 
 // FAA AIM 2-3-4 gives taxiway centreline widths of 0.15–0.30 m. The old three
@@ -64,18 +72,47 @@ export const AIRPORT_GROUND_GLSL=/* glsl */`
     dot(i+vec2(0,1),vec2(127.1,311.7)),dot(i+vec2(1,1),vec2(127.1,311.7))))*43758.5453);
   return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
  }
+ // Mown (1) near the pavement, left to grow (0) beyond: an uneven line, as the mower drove.
+ const float MOWN=${MOWN}.;
+ float airportMown(vec2 p,float d,float pixel){
+  float line=d-MOWN-2.6*(airportPatch(p*.021+4.)-.5)-.7*(airportPatch(p*.17)-.5);
+  return 1.-smoothstep(-.35-pixel,.35+pixel,line);
+ }
+ // Two wheel ruts, 'across' metres from their middle, some of them grown over.
+ float airportRuts(float across,float along,float w){
+  float a=abs(abs(across)-.95);return clamp((.24-a)/max(w,.06)+.5,0.,1.)*min(1.,.48/max(w,.06)+.2)*smoothstep(.12,.45,airportPatch(vec2(along*.045,across*.02+3.)));
+ }
  vec3 airportTurf(vec3 turf,vec2 p,float reach){
-  float d=airportVergeDistance(p),pixel=max(.25,fwidth(d));
+  float d=airportVergeDistance(p),pixel=max(.25,fwidth(d)),w=max(fwidth(p.y),.02);
   if(reach<=0.)return turf;
-  float moisture=airportPatch(p*.007+vec2(13.8,4.1));
+  float moisture=airportPatch(p*.007+vec2(13.8,4.1)),mown=airportMown(p,d,min(pixel,4.));
+  vec3 maintained=turf*mix(.90,1.10,moisture);
+  // To and fro along the runway: the blades lie away from the mower, so a strip is light looking the way it
+  // drove and dark against it, and hardly to be told from the next from the side.
+  vec2 look=p-cameraPosition.xz;float lean=.30+.70*abs(look.x)/max(length(look),1.),swath=7.5;
+  float strip=clamp(sin(3.14159265*(p.y+.5*airportPatch(vec2(p.x*.011,2.)))/swath)*swath/(3.14159265*w),-1.,1.)*(1.-smoothstep(1.8,5.,w));
+  maintained*=1.+strip*lean*.20*mown;
+  // Damp hollows, clover and dry crowns, some car lengths wide and longer along the runway: what the ground is seen to
+  // rush past by. Gone before one is finer than a pixel is long.
+  float far=max(length(dFdx(p)),length(dFdy(p))),near_=1.-smoothstep(5.,14.,far);
+  if(near_>0.){
+    float small=airportPatch(p*vec2(.21,.27)+11.)-.5,where=airportPatch(p*.0093+77.);
+    float lush=smoothstep(.50,.92,airportPatch(p*vec2(.052,.085)+31.)+.22*small+.30*(.5-where)),burnt=smoothstep(.56,1.,airportPatch(p*vec2(.041,.073)+57.)+.30*small+.42*(where-.5));
+    maintained*=mix(vec3(1.),mix(vec3(1.),vec3(.70,.84,.70),lush)*mix(vec3(1.),vec3(1.34,1.19,1.06),burnt)*(1.+.34*small*(1.-smoothstep(1.5,4.,far))),near_);
+  }
+  // Beyond it stands long, with dry stalks; where it begins it throws a little shade.
+  vec3 tall=maintained*mix(vec3(1.04,.98,.88),vec3(1.62,1.24,.98),airportPatch(p*.026+21.)*.75+.25*airportPatch(p*.11));
+  tall*=1.-.38*(1.-smoothstep(.1,1.3,d-MOWN))*(1.-smoothstep(.5,2.5,pixel));
+  maintained=mix(tall,maintained,mown);
   // Uneven dry clippings/soil outside the pavement, with a smooth footprint when
   // the thin verge becomes smaller than a screen pixel. No geometric trench.
-  float edge=(1.-smoothstep(1.5-pixel,5.0+pixel,d))*smoothstep(-pixel,pixel,d);
-  float worn=edge>0.?edge*mix(.18,.70,airportPatch(p*.031+vec2(7.2,30.4))):0.;
-  vec3 maintained=turf*mix(.90,1.10,moisture);
-  maintained=mix(maintained,maintained*vec3(1.24,1.02,.73),worn);
-  // Subdued mowing follows the islands, rather than uniform stripes everywhere.
-  float cut=.985+.015*cos(max(d,0.)*.44)*exp(-max(d,0.)*.025);
-  return mix(turf,maintained*cut,reach);
+  float edge=(1.-smoothstep(1.2-pixel,6.5+pixel,d+2.2*(airportPatch(p*.23+8.)-.5)))*smoothstep(-pixel,pixel,d);
+  float worn=edge>0.?edge*mix(.22,.92,airportPatch(p*.031+vec2(7.2,30.4))):0.;
+  maintained=mix(maintained,mix(maintained*vec3(1.24,1.02,.73),vec3(.150,.122,.078)*(.35+5.2*dot(turf,vec3(.3,.59,.11))),.45),worn);
+  // The service track along the far side of the runway, and that beside the approach lights.
+  float ruts=airportRuts(p.y+66.,p.x,w)*step(abs(p.x),1540.);
+  if(abs(p.x)>1530.)ruts=max(ruts,airportRuts(p.y-15.,p.x,w));
+  if(ruts>0.)maintained=mix(maintained,vec3(.148,.132,.096)*(.45+4.4*dot(turf,vec3(.3,.59,.11))),ruts*.72);
+  return mix(turf,maintained,reach);
  }
 `;

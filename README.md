@@ -1096,6 +1096,10 @@ The visual assets are bundled locally and need no map service, account or API ke
   and lanes (the same tool; farms with grounds of their own keep them), what is paved in the photographs is no pale smear any more, the
   farms' gravel is grey and not red earth, and the photographed trees have the hue of those that stand for whole woods
   (`TREE_HUE_GLSL` in `js/world/near-trees.js`): two woods side by side are one.
+- **The airport's grass** (`airportTurf` in `js/world/airport-ground.js`, for both places) is mown in stripes of 7.5 m along the runway as far
+  as 46 m from the pavement (`MOWN`), light looking the way the mower drove and dark against it, and stands long and dry beyond. Damp hollows and dry crowns some
+  car lengths wide are what the ground is seen to rush past by; along the pavement it is worn, and the service track has its two ruts. Each of these fades
+  out before it is finer than a pixel. The tufts near the eye (computers, `ground-cover.js`) take the colour of the turf they stand in and its height.
 - **Creeks, ponds and the river** (the same file): 215 km of water where the census has it and the photographs show it, each named creek as wide
   as it is. The water lies level whatever the land under it does, drifts slowly, is lighter and stony by its banks, and mirrors the trees
   on them as far up as they stand over it, so that a creek is dark and a lake holds the sky. Banks lie beside it, not under it: two such
