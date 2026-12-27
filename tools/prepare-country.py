@@ -233,6 +233,34 @@ def flat(ring):
     p = np.round(np.array(ring) * 10).astype(int); return np.concatenate([p[:1], np.diff(p, axis=0)]).ravel().tolist()
 
 
+def bridges(streets, valley, creeks, drives, built):
+    """Where a road crosses a creek: the way it runs there, and on either side the stretch over the water where a railing
+    can stand, clear of other roads, driveways and houses. Two roads side by side (the photographs' and the Census') share one."""
+    ways = sorted([(0 if r['main'] else 2 if r['w'] <= 4 else 1, r['town'], r['w'] / 2, LineString(r['p'])) for r in streets] + [(1, False, 3.1, g) for g in valley], key=lambda r: (r[0], -r[2]))
+    water, roads, paths, houses = shapely.STRtree([g for _, g in creeks]), shapely.STRtree([r[3] for r in ways]), shapely.STRtree(drives), built.buffer(.4); found = []
+    def along(g, p):
+        s = g.project(p); a, b = np.array(g.interpolate(max(0, s - 2)).coords[0]), np.array(g.interpolate(min(g.length, s + 2)).coords[0]); return (b - a) / (np.hypot(*(b - a)) or 1)
+    for kind, town, half, g in ways:
+        for c in water.query(g, 'intersects'):
+            cross = g.intersection(creeks[c][1])
+            for p in (q for q in getattr(cross, 'geoms', [cross]) if q.geom_type == 'Point'):
+                at, u, v = np.array([p.x, p.y]), along(g, p), along(creeks[c][1], p); slant = abs(u[0] * v[1] - u[1] * v[0])
+                if slant < .34 or any(np.hypot(*(at - f['at'])) < 11 and abs(u @ f['u']) > .9 for f in found): continue
+                wet = shapely.union_all([creeks[k][1].buffer(creeks[k][0] / 2 + 1.4) for k in water.query(p.buffer(50), 'intersects')]); near = [ways[k] for k in roads.query(p.buffer(50), 'intersects')]; m = np.array([-u[1], u[0]]); sides = []
+                for side in (-1, 1):
+                    out = half + (2.75 if town and kind < 2 else .45)
+                    for _, _, other, line in near:
+                        q = line.interpolate(line.project(p)); aside = (np.array([q.x, q.y]) - at) @ m * side
+                        if abs(along(line, q) @ u) > .97 and abs(aside) < 4.5 and q.distance(p) < 5: out = max(out, aside + other + .45)
+                    base = at + m * side * out; line = LineString([base - u * 30, base + u * 30]); over = line.intersection(wet); parts = [q for q in getattr(over, 'geoms', [over]) if q.length > .5]
+                    if not parts: sides.append((out, 0, 0)); continue
+                    part = min(parts, key=lambda q: q.distance(Point(base))); t = [(np.array(q) - base) @ u for q in (part.coords[0], part.coords[-1])]; t = [min(t) - .8, max(t) + .8]
+                    rail = LineString([base + u * t[0], base + u * t[1]]).difference(shapely.union_all([r[3].buffer(r[2] + .3) for r in near] + [drives[k].buffer(.3) for k in paths.query(line, 'intersects')] + [houses.intersection(p.buffer(45))]))
+                    rail = max(getattr(rail, 'geoms', [rail]), key=lambda q: q.length); ends = sorted((np.array(q) - base) @ u for q in rail.coords) if rail.length > 2.4 and t[1] - t[0] < 42 else (0, 0); sides.append((out, (ends[0] + ends[1]) / 2, ends[1] - ends[0]))
+                if any(s[2] for s in sides): found.append(dict(kind=kind, town=town, at=at, u=u, half=half, sides=sides))
+    return [[f['kind'], int(f['town']), round(f['at'][0] * 10), round(f['at'][1] * 10), round(math.atan2(f['u'][1], f['u'][0]) * 900 / math.pi), round(f['half'] * 10), *(round(v * 10) for s in f['sides'] for v in s)] for f in found]
+
+
 def main(folder):
     old = [Polygon([(b['x'] + x, b['z'] + z) for x, z in b['outline']]) for b in json.load(open(os.path.join(SCENERY, 'approach-buildings.json')))['buildings'] if len(b['outline']) > 2]; taken = shapely.union_all([shapely.make_valid(b).buffer(1) for b in old if not OLD.buffer(-60).contains(b)]); shapely.prepare(taken)
     streets = streets_of(folder, AREA); near = [p for p, _ in footprints(folder, AREA)] + old; tree = shapely.STRtree(near)
@@ -271,9 +299,9 @@ def main(folder):
     lawns = shapely.union_all([s.buffer(36) for i, s in enumerate(shapes) if kinds[i] not in (3, 7) and fine[i]]).buffer(-17).simplify(2.5).difference(AIRPORT)
     creeks, ponds = waters(folder)
     note = dict(source='Microsoft Global ML Building Footprints (the file named in approach-buildings.json); U.S. Census Bureau TIGERweb roads and waters; roof colours from USDA NAIP photographs', license='CDLA-Permissive-2.0 (houses: CDLA-Permissive-2.0.txt); public domain (roads, waters, photographs)', modifications='Straightened into rectangles, storeys, roofs, steeples, driveways, yards and lawns interpreted',
-                unit='decimetres east and south of the airport', kinds=list(KIND), houses='kind, x, z, eaves, rise of the roof, its colour (5 bits each), then length, depth and turn of a rectangle (fifths of a degree) or corners from x, z', streets='kind (0 main, 1 street, 2 lane), in town, width; its points, each as its step from the one before', paved='outline, holes', creeks='width; its points, each as its step from the one before', ponds='outline, holes', area=[v * 10 for v in AREA])
+                unit='decimetres east and south of the airport', kinds=list(KIND), houses='kind, x, z, eaves, rise of the roof, its colour (5 bits each), then length, depth and turn of a rectangle (fifths of a degree) or corners from x, z', streets='kind (0 main, 1 street, 2 lane), in town, width; its points, each as its step from the one before', paved='outline, holes', bridges='kind of road, in town, x, z, the way it runs (900ths of half a turn), half its width; for its left and its right side how far out a railing stands, its middle along the road, its length (0: none)', creeks='width; its points, each as its step from the one before', ponds='outline, holes', area=[v * 10 for v in AREA])
     data = dict(houses=rows, streets=[[0 if r['main'] else 2 if r['w'] <= 4 else 1, int(r['town']), round(r['w'] * 10), *flat(r['p'])] for r in streets], drives=[flat(d.exterior.coords[:-1]) for d in drives], yards=[[flat(q) for q in p] for p in cells(yards)], lawns=[[flat(q) for q in p] for p in cells(lawns)],
-                creeks=[[round(w * 10), *flat(g.coords)] for w, g in creeks], ponds=[[flat(q) for q in p] for g in ponds for p in rings(g)])
+                creeks=[[round(w * 10), *flat(g.coords)] for w, g in creeks], ponds=[[flat(q) for q in p] for g in ponds for p in rings(g)], bridges=bridges(streets, valley, creeks, drives, built))
     file = os.path.join(SCENERY, 'country.json')
     with open(file, 'w') as f: f.write(json.dumps(note)[:-1] + ''.join(f', "{k}": [\n' + ',\n'.join(json.dumps(o, separators=(',', ':')) for o in v) + '\n]' for k, v in data.items()) + '}\n')
     print({k: len(v) for k, v in data.items()}, os.path.getsize(file) // 1024, 'KB', len(gzip.compress(open(file, 'rb').read())) // 1024, 'KB on the way')

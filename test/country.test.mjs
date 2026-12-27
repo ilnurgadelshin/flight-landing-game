@@ -118,5 +118,19 @@ console.log('\n[V5] Leafy trees near the eye');
   check('none from high above: the pictures alone', high === 0);
 }
 
+console.log('\n[V8] Bridges');
+{
+  const { unpack, buildBridge } = await import('../js/world/country.js'), { streets, creeks, drives, bridges } = unpack(read('country')), valley = read('approach-roads').roads.map((r) => ({ points: r.points, width: 6.2 }));
+  const off = (w, x, z) => { let best = 1e9; for (let i = 1; i < w.points.length; i++) { const [a, b] = [w.points[i - 1], w.points[i]]; if (x < Math.min(a[0], b[0]) - 60 || x > Math.max(a[0], b[0]) + 60 || z < Math.min(a[1], b[1]) - 60 || z > Math.max(a[1], b[1]) + 60) continue; const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); best = Math.min(best, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t)); } return best; };
+  const inside = (r, x, z) => { let odd = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) odd = !odd; return odd; };
+  let dry = 0, onRoad = 0, onDrive = 0, rails = 0; for (const b of bridges) for (const r of b.rails) { rails++; let wet = false;
+    for (let t = -0.5; t <= 0.501; t += 0.05) { const x = r.x + b.u[0] * r.long * t, z = r.z + b.u[1] * r.long * t; if (creeks.some((c) => off(c, x, z) < c.width / 2 + 1.6)) wet = true; if ([...streets, ...valley].some((s) => off(s, x, z) < s.width / 2)) onRoad++; if (drives.some((d) => Math.abs(d[0][0] - x) < 80 && Math.abs(d[0][1] - z) < 80 && inside(d, x, z))) onDrive++; } if (!wet) dry++; }
+  check('a bridge where a road crosses a creek, on both sides of most', bridges.length > 180 && bridges.length < 320 && rails > bridges.length * 1.8, `${bridges.length}, ${rails} railings`);
+  check('each railing over the water, none on a road or a driveway', dry === 0 && onRoad === 0 && onDrive === 0, `${dry}, ${onRoad}, ${onDrive}`);
+  let bare = 0; for (const s of [...streets, ...valley]) for (const c of creeks) for (let i = 1; i < s.points.length; i++) for (let j = 1; j < c.points.length; j++) { const [a, b, p, q] = [s.points[i - 1], s.points[i], c.points[j - 1], c.points[j]]; if (Math.max(a[0], b[0]) < Math.min(p[0], q[0]) || Math.max(p[0], q[0]) < Math.min(a[0], b[0]) || Math.max(a[1], b[1]) < Math.min(p[1], q[1]) || Math.max(p[1], q[1]) < Math.min(a[1], b[1])) continue; const r = [b[0] - a[0], b[1] - a[1]], v = [q[0] - p[0], q[1] - p[1]], k = r[0] * v[1] - r[1] * v[0], t = ((p[0] - a[0]) * v[1] - (p[1] - a[1]) * v[0]) / k, u = ((p[0] - a[0]) * r[1] - (p[1] - a[1]) * r[0]) / k; if (t >= 0 && t <= 1 && u >= 0 && u <= 1 && Math.abs(k) / Math.hypot(...r) / Math.hypot(...v) > 0.4 && !bridges.some((o) => Math.hypot(o.x - a[0] - r[0] * t, o.z - a[1] - r[1] * t) < 13)) bare++; }
+  check('hardly a crossing without one', bare <= 14, `${bare}`);
+  const boxes = []; for (const b of bridges) buildBridge(b, { add: (...a) => boxes.push(a) }, (x, z) => 100 + x * 0.03); check('built of few parts, their foot in the ground on a slope', boxes.length < 2600 && boxes.every((b) => b.slice(1, 8).every(Number.isFinite) && b[4] > 0 && b[5] > 0 && b[6] > 0) && bridges.every((b) => b.rails.length), `${boxes.length} parts`);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

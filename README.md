@@ -1100,6 +1100,9 @@ The visual assets are bundled locally and need no map service, account or API ke
   as 46 m from the pavement (`MOWN`), light looking the way the mower drove and dark against it, and stands long and dry beyond. Damp hollows and dry crowns some
   car lengths wide are what the ground is seen to rush past by; along the pavement it is worn, and the service track has its two ruts. Each of these fades
   out before it is finer than a pixel. The tufts near the eye (computers, `ground-cover.js`) take the colour of the turf they stand in and its height.
+- **Bridges** where roads cross the creeks, 218 of them (`bridges` in the same file, found by the tool; `buildBridge` in `js/world/country.js`):
+  a wall and a steel rail on the main roads, a wall of concrete, stone or brick with its coping on the streets, two low walls on the lanes, each over the water alone and clear of
+  side roads and driveways (`test/country.test.mjs`). They are parts like the chimneys (`js/alps/trims.js`), drawn with them.
 - **Creeks, ponds and the river** (the same file): 215 km of water where the census has it and the photographs show it, each named creek as wide
   as it is. The water lies level whatever the land under it does, drifts slowly, is lighter and stony by its banks, and mirrors the trees
   on them as far up as they stand over it, so that a creek is dark and a lake holds the sky. Banks lie beside it, not under it: two such
