@@ -352,10 +352,10 @@ buildings inside the fictional airport or approach-light clearance are excluded.
 are rounded to 10 cm. Source height estimates are capped and missing heights get defaults;
 these are not surveyed elevations. The original polygon outlines are retained. Roof colour
 is sampled from the public-domain photo; roof pitch and most facades/windows/eaves are
-procedural interpretations. Selected nearby walls use the authored CC0 kits described below. Ground shadows approximate the building silhouette in the sun's
+interpretations (`older` in `scenery/country.json`, made by `tools/prepare-country.py`). Ground shadows approximate the building silhouette in the sun's
 direction, with terrain-following triangles and a roughly 0.6–1.8 m feathered edge. Contrast
 is reduced under overcast; they supplement existing photographic shadows rather than removing them.
-Twelve original facade bays share one atlas: house fronts, upper floors, sparse side walls,
+(Until December 2026:) twelve original facade bays shared one atlas: house fronts, upper floors, sparse side walls,
 barn doors and loading bays. Building dimensions select residential or agricultural layouts;
 bay widths and storey counts keep openings at plausible sizes. Doors stay on the ground
 floor, houses get one entrance bay, and gables remain solid. High quality adds beveled
@@ -398,7 +398,7 @@ The converter requires Pillow, uses bundled imagery for roof colours, and runs o
 
 ## The town, the villages, farms, roads and waters
 
-`scenery/country.json` holds houses, barns, streets, driveways, yards, lawns, creeks, ponds and bridges over 28 by 16 km (between the airport and
+`scenery/country.json` holds houses, barns, streets, driveways, yards, lawns, creeks, ponds and bridges, and the older houses of the approach, over 28 by 16 km (between the airport and
 the approach to runway 27 the houses are those of `approach-buildings.json` above), made by `tools/prepare-country.py`:
 
 - the footprints of the same pinned file of [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints)
@@ -414,7 +414,9 @@ it fetches in the folder it is given:
 python3 tools/prepare-country.py /tmp/westhaven
 ```
 
-## Authored approach facades — CC0
+## Authored approach facades — CC0 (no longer loaded)
+
+The houses of `scenery/country.json` stand in their place since December 2026; the files are still here.
 
 Forty nearby buildings on high quality, sixteen on low, use four selected modules from each
 of these **CC0** Poly Haven kits, both by **James Ray Cock**:

@@ -856,8 +856,7 @@ then appears complete, about 0.3 s later and far ahead; the tiles on screen stay
 The tiles prepared behind the menu are the short final's (the one start inside them), and the
 menu brings them back after a flight; a jump of more than a kilometre (a new flight elsewhere,
 a reposition) copies its tiles at once, as the view changes anyway.
-Scenario changes and the first cabin reflection capture can still stall. Preparation includes the authored facade kits and all
-five nearby-tree models on high quality.
+Scenario changes and the first cabin reflection capture can still stall. Preparation includes all five nearby-tree models on high quality.
 
 Shadows are drawn only when they change. The airport's large sun shadow map is static; it is
 redrawn when scenery arrives and when nearby 3D trees or their fades change, at most once a second for tree updates.
@@ -946,14 +945,11 @@ The visual assets are bundled locally and need no map service, account or API ke
   soil and crop variation, including the upper valley's curved crop strips. Unmapped
   countryside retains photographic surfaces and planting.
 
-- **2,160 individual approach buildings** follow openly licensed Microsoft footprints,
-  with pitched/flat roofs, twelve facade layouts, eaves, foundations and night windows.
-  Houses have a principal entrance bay; nearby high-quality windows have beveled frames,
-  smoother panes and matching ledges. Wall roughness and siding relief separate the
-  materials. Roof gables remain solid, and projected ground shadows have feathered edges.
-  Selected close-approach buildings (24 high / 8 low) use CC0 Poly Haven wall modules
-  with authored textures, recessed windows and doors, merged into spatial batches. Roofs
-  and unselected buildings retain their procedural forms.
+- **2,160 individual approach buildings** follow openly licensed Microsoft footprints. They are raised by the tool that made the new town
+  (`older` in `tools/prepare-country.py`: houses, barns and sheds with their wings, eaves and pitched roofs) and drawn as its houses are
+  (`js/world/approach-buildings.js` with `buildHouses` of `country.js`): boards and brick, windows that light up at night, chimneys and porches.
+  Until December 2026 they had walls from an atlas of twelve facades and, near by, from two imported kits; without those a frame takes a
+  hundred draws less, and 2.5 MB (high) or 0.7 MB (low) need not be fetched. Projected ground shadows have feathered edges.
   Six additional roofs traced from the public-domain imagery fill prominent gaps
   in the source footprints, with interpreted corrugated roofs and agricultural facades.
   Eighty-four building placements across eleven sites use complete original models: timber
@@ -2488,8 +2484,8 @@ are in [`test/PLAYTEST-FINDINGS.md`](test/PLAYTEST-FINDINGS.md).
 woodland separation from buildings/roads, both graphics tiers and missing-data fallback.
 It saves captain, village, close-building, ground-level and night views in `test/output/approach-*.png`.
 
-`npm run test:scenery` checks the imported facade kits on both tiers, their geometry budgets
-and missing-kit fallback, and captures airport, building and woodland views. The Node asset
+`npm run test:scenery` checks the raised houses and the farms with models of their own on both tiers, their budgets
+and what is left without either's data, and captures airport, building and woodland views. The Node asset
 suite checks wall bounds/recess depth, payload budgets and leaf alpha masks in all five tree GLBs.
 `node test/streaming-flight.mjs current` runs a real-time autoland with normal scenery streaming
 and a cold browser resource cache through the real Start handler, recording the preparation

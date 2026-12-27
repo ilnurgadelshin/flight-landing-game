@@ -33,13 +33,17 @@ try{
       s.setDrawing(false);s.start({startId:'short',scenarioId:'clear',seed:5});s.setTimeScale(0);
       s.game.state='menu'; // Stop live camera updates while awaiting offline review tiles.
       const buildings=w.approachBuildings;let triangles=0,downwardRoofVertices=0;
-      let batches=0,windowSurfaces=0,softShadowVertices=0,transparentShadowVertices=0;
+      let batches=0,roofFaces=0,softShadowVertices=0,transparentShadowVertices=0;
       buildings.shadows.traverse(m=>{if(!m.isMesh)return;const c=m.geometry.attributes.color;
         for(let i=0;i<c.count;i++){const a=c.getW(i);if(a>0&&a<1)softShadowVertices++;if(a===0)transparentShadowVertices++;}
       });
-      buildings.group.traverse(m=>{if(!m.isMesh)return;if(m.userData.sceneryPart==='window')windowSurfaces++;batches++;triangles+=m.geometry.attributes.position.count/3;
+      buildings.group.traverse(m=>{if(!m.isMesh)return;batches++;triangles+=(m.geometry.index?.count||m.geometry.attributes.position.count)/3;
         if(m.userData.sceneryPart==='roof'){const n=m.geometry.attributes.normal;for(let i=0;i<n.count;i++)if(n.getY(i)<0)downwardRoofVertices++;}
       });
+      // (the houses raised by the tool: every roof has its tiles upwards; slivers flattened by the whole numbers of 8 cm aside, m²)
+      for(const {mesh} of buildings.town.squares){const p=mesh.geometry.attributes.position,sort=mesh.geometry.attributes.sort,index=mesh.geometry.index.array;
+        for(let i=0;i<index.length;i+=3){const [a,b,c]=[index[i],index[i+1],index[i+2]];if(sort.getX(a)<.5)continue;roofFaces++;
+          const n=(p.getZ(b)-p.getZ(a))*(p.getX(c)-p.getX(a))-(p.getX(b)-p.getX(a))*(p.getZ(c)-p.getZ(a));if(n*mesh.scale.x**2/2<-.25)downwardRoofVertices++;}}
       let intrudingTrees=0,trees=0;const mat=new T.Matrix4(),p=new T.Vector3();
       for(const m of w.woodland.children)if(m.material===w.woodlandMaterial)for(let i=0;i<m.count;i++){
         if(m.geometry.index.count!==6)throw new Error('Distant tree should have one camera-facing quad');
@@ -71,24 +75,24 @@ try{
         }
         near.settle(new T.Vector3(2530,18,352));
       }
-      return {count:buildings.count,infillCount:buildings.infillCount,batches,triangles,windowSurfaces,softShadowVertices,transparentShadowVertices,downwardRoofVertices,intrudingTrees,trees,
+      return {count:buildings.count,infillCount:buildings.infillCount,batches,triangles,parts:buildings.town.count,roofFaces,softShadowVertices,transparentShadowVertices,downwardRoofVertices,intrudingTrees,trees,
         nearForms:near?.pools.length||0,nearCount:near?.count||0,nearTriangles:near?.triangles||0,
         fadedCards:near?[...near.active.values()].filter(s=>s.t.fade.getX(s.t.index)>.1).length:0,
-        treeForms:w.woodlandForms,facadeProfiles:buildings.profileCounts,largestCache,detailErrors:[...detail.errors],
+        treeForms:w.woodlandForms,largestCache,detailErrors:[...detail.errors],
         residentTiles:[...detail.cache.values()].map(e=>[e.texture.image.width,e.texture.image.height]),
         roadSections:w.approachRoads.roads.length,groundError:Math.max(...groundErrors),minimumRoadNormal:Math.min(...roadVertices),roadsFaceUp:roadVertices.every(y=>y>.8),assetErrors:w.assetErrors};
     });
     console.log(tier,stats);
     assert.equal(stats.count,data.buildings.length+infill.buildings.length);assert.equal(stats.infillCount,6);assert.equal(stats.downwardRoofVertices,0);
     if(tier==='high'){
-      assert.ok(stats.windowSurfaces>5);assert.equal(stats.nearForms,9);assert.ok(stats.nearCount>5&&stats.nearCount<=48);assert.ok(stats.nearTriangles>10000&&stats.nearTriangles<=2400000);assert.ok(stats.fadedCards>5);
+      assert.equal(stats.nearForms,9);assert.ok(stats.nearCount>5&&stats.nearCount<=48);assert.ok(stats.nearTriangles>10000&&stats.nearTriangles<=2400000);assert.ok(stats.fadedCards>5);
       assert.equal(treeRequests.length,5);
     }else {assert.equal(stats.nearForms,0);assert.equal(treeRequests.length,0);}
     assert.ok(stats.softShadowVertices>100&&stats.transparentShadowVertices>100);assert.equal(stats.intrudingTrees,0);assert.deepEqual(stats.assetErrors,[]);assert.ok(stats.trees>5000);
     assert.equal(stats.roadSections,3);assert.ok(stats.roadsFaceUp);
     assert.ok(stats.groundError<.001,'Scenery must meet the actual rendered terrain on this tier');
     assert.equal(stats.treeForms.length,9);assert.ok(stats.treeForms.every(n=>n>50));
-    assert.equal(stats.facadeProfiles.length,12);assert.ok(stats.facadeProfiles.every(n=>n>0));
+    assert.ok(stats.parts>2600&&stats.parts<2818,'All footprints but those of the farms with models of their own are raised');assert.ok(stats.roofFaces>(tier==='high'?5000:4000));
     assert.ok(stats.largestCache<=4);assert.deepEqual(stats.detailErrors,[]);
     assert.equal(stats.residentTiles.length,4);assert.ok(stats.residentTiles.every(([x,y])=>x===(tier==='high'?2064:1032)&&y===x));
     for(const shot of ['captain','village','nearby','ground','night',...(tier==='high'?['woodland']:[])]){

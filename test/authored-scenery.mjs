@@ -32,12 +32,12 @@ try{
         const yard=farm.getObjectByName('Valley farm gravel yard'),p=yard.geometry.attributes.position;
         for(let i=0;i<p.count;i++)if(Math.abs(p.getY(i)-sceneryGroundHeight(p.getX(i),p.getZ(i),w.groundLowDetail)-.022)>.001)throw new Error('Farm yard does not follow rendered terrain');
       }
-      return {authored:w.approachBuildings.authored,farm:w.approachBuildings.farm,roofHeights,forms:w.woodlandForms,errors:w.assetErrors,
+      return {older:w.approachBuildings.town.count,kits:performance.getEntriesByType('resource').filter(r=>/modular_/.test(r.name)).length,farm:w.approachBuildings.farm,roofHeights,forms:w.woodlandForms,errors:w.assetErrors,
         bytes:performance.getEntriesByType('resource').reduce((sum,r)=>sum+r.encodedBodySize,0)};
     });
     if(!process.env.REVIEW_ROOT){
-      // Complete models replace some of the limited facade-kit candidates.
-      assert.equal(status.authored.buildings,tier==='high'?24:8);assert.ok(status.authored.triangles<700000);
+      // The complete models stand in place of the raised houses; the facade kits these replaced are not fetched.
+      assert.ok(status.older>2600&&status.older<2818);assert.equal(status.kits,0);
       assert.equal(status.farm.buildings,84);assert.equal(status.farm.sites,11);assert.ok(status.farm.batches<=120,'Adjacent complete buildings share material draws');assert.ok(status.farm.triangles<170000);
     }
     assert.deepEqual(status.errors,[]);reports.push({tier,...status});console.log(tier,status);
@@ -89,15 +89,15 @@ try{
   }
   if(!process.env.REVIEW_ROOT){
     const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await page.route('**/modular_urban_apartments_facade.glb',r=>r.fulfill({status:503,body:'Unavailable'}));
+    await page.route('**/country.json',r=>r.fulfill({status:503,body:'Unavailable'}));
     await page.goto(url+'/?quality=high');await page.waitForFunction(()=>window.__sim,null,{timeout:scaledTimeout(120000)});
     const fallback=await page.evaluate(async()=>{
       const s=window.__sim;s.setDrawing(false);await s.world.loadScenery();s.drawNow();
-      return {count:s.world.approachBuildings.count,authored:s.world.approachBuildings.authored,errors:s.world.assetErrors};
+      return {count:s.world.approachBuildings.count,older:s.world.approachBuildings.town.count,farm:s.world.approachBuildings.farm?.buildings,errors:s.world.assetErrors};
     });
-    assert.equal(fallback.count,2166);assert.equal(fallback.authored,null);
-    assert.ok(fallback.errors.some(e=>e.includes('modular_urban_apartments_facade')));assert.deepEqual(errors,[]);
-    await page.close();console.log('Missing authored kit retains complete procedural buildings');
+    assert.equal(fallback.count,2166);assert.equal(fallback.older,0);assert.equal(fallback.farm,84);
+    assert.ok(fallback.errors.some(e=>e.includes('Country')));assert.deepEqual(errors,[]);
+    await page.close();console.log('Missing country keeps the farms and the footprints that hold the woods off');
     for(const unavailable of ['valley-farm.glb','farm-gravel-normal.webp','valley-site.json']){
       const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
       await page.route('**/'+unavailable,r=>r.fulfill({status:503,body:'Unavailable'}));
@@ -105,9 +105,9 @@ try{
       const fallback=await page.evaluate(async()=>{
         const s=window.__sim;s.setDrawing(false);await s.world.loadScenery();s.drawNow();
         const b=s.world.approachBuildings;
-        return {count:b.count,farm:b.farm,authored:b.authored.buildings,errors:s.world.assetErrors,partial:!!b.group.getObjectByName('Authored valley farm')};
+        return {count:b.count,farm:b.farm,older:b.town.count,errors:s.world.assetErrors,partial:!!b.group.getObjectByName('Authored valley farm')};
       });
-      assert.equal(fallback.count,2166);assert.equal(fallback.farm,null);assert.equal(fallback.authored,40);assert.equal(fallback.partial,false);
+      assert.equal(fallback.count,2166);assert.equal(fallback.farm,null);assert.equal(fallback.older,2818);assert.equal(fallback.partial,false);
       assert.equal(fallback.errors.length,1);assert.deepEqual(errors,[]);await page.close();
       console.log('Missing '+unavailable+' retains all original farm and roadside buildings');
     }

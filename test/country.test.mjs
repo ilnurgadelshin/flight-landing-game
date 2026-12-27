@@ -118,6 +118,15 @@ console.log('\n[V5] Leafy trees near the eye');
   check('none from high above: the pictures alone', high === 0);
 }
 
+console.log('\n[V10] The older houses');
+{
+  const { unpack, HOUSE } = await import('../js/world/country.js'), { older } = unpack(read('country')), listed = [...read('approach-buildings').buildings, ...read('approach-infill').buildings], parts = listed.map(() => []); for (const h of older) parts[h.of].push(h);
+  check('every one of their footprints is raised, some with wings', parts.every((p) => p.length) && parts.filter((p) => p.length > 1).length > 300, `${listed.length} as ${older.length}`);
+  const area = (r) => Math.abs(r.reduce((a, p, i) => { const q = r[(i + 1) % r.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2, off = listed.filter((b, i) => { const [m] = parts[i], own = area(b.outline), all = parts[i].reduce((a, h) => a + area(h.ring), 0); return Math.hypot(m.x - b.x, m.z - b.z) > Math.hypot(b.w, b.d) / 2 + 1 || all < own * 0.75 || all > own * 1.6 + 12; }).length;
+  check('each where its footprint is, and as large', off <= listed.length * 0.01, `${off} are not`);
+  const pitched = older.filter((h) => h.rise > 0.5).length, kinds = new Set(older.map((h) => h.kind)); check('with roofs and heights of houses, barns and sheds', pitched > older.length * 0.9 && older.every((h) => h.eaves >= 2.4 && h.eaves < 9 && h.rise < 7) && [HOUSE.HOUSE, HOUSE.BARN, HOUSE.SHED].every((k) => kinds.has(k)), `${pitched} pitched`);
+}
+
 console.log('\n[V9] The colour of a field');
 {
   const { lookOf, KIND } = await import('../js/world/fields.js'), { fields } = read('fields'), linear = (v) => (v / 255) ** 2.2, light = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, of = (k) => fields.filter((f) => f.k === k).map((f) => [f.c.map(linear), lookOf(k, f.c.map(linear), 1)]);

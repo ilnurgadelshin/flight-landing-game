@@ -23,14 +23,14 @@ let asked = null;
 /** The file (read once), in metres: { houses: [{ kind, x, z, eaves, rise, roof, ring, w, d, angle }], streets: [{ kind, town, width, points }], drives, yards, lawns, creeks: [{ width, points }], ponds } */
 export const readCountry = () => (asked ??= fetch(new URL('../../assets/scenery/country.json', import.meta.url)).then((r) => { if (!r.ok) throw new Error(`Country: HTTP ${r.status}`); return r.json(); }).then(unpack));
 export function unpack(data) {
-  const houses = data.houses.map(([kind, x, z, eaves, rise, colour, ...c]) => {
+  const house = ([kind, x, z, eaves, rise, colour, ...c]) => {
     const ring = [], r = (colour >> 10) * 8 + 4, g = (colour >> 5 & 31) * 8 + 4, b = (colour & 31) * 8 + 4;
     if (c.length === 3) { const a = c[2] * Math.PI / 900, ux = Math.cos(a) * c[0] / 20, uz = Math.sin(a) * c[0] / 20, vx = Math.sin(a) * c[1] / 20, vz = -Math.cos(a) * c[1] / 20; for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) ring.push([x / 10 + ux * s + vx * t, z / 10 + uz * s + vz * t]); }
     else for (let i = 0; i < c.length; i += 2) ring.push([(x + c[i]) / 10, (z + c[i + 1]) / 10]);
     const dx = ring[1][0] - ring[0][0], dz = ring[1][1] - ring[0][1], l = Math.hypot(dx, dz) || 1, u = ring.map(([px, pz]) => ((px - ring[0][0]) * dx + (pz - ring[0][1]) * dz) / l), v = ring.map(([px, pz]) => ((pz - ring[0][1]) * dx - (px - ring[0][0]) * dz) / l), w = Math.max(...u) - Math.min(...u), d = Math.max(...v) - Math.min(...v), mu = (Math.max(...u) + Math.min(...u)) / 2, mv = (Math.max(...v) + Math.min(...v)) / 2;
     return { kind, x: ring[0][0] + (dx * mu - dz * mv) / l, z: ring[0][1] + (dz * mu + dx * mv) / l, w, d, angle: Math.atan2(dz, dx), eaves: eaves / 10, rise: rise / 10, roof: [r, g, b], ring };
-  });
-  return { houses, streets: data.streets.map((s) => ({ kind: s[0], town: !!s[1], width: s[2] / 10, points: steps(s, 3) })), drives: data.drives.map((d) => steps(d)), yards: data.yards.map((p) => p.map((r) => steps(r))), lawns: data.lawns.map((p) => p.map((r) => steps(r))), creeks: (data.creeks || []).map((c) => ({ width: c[0] / 10, points: steps(c, 1) })), ponds: (data.ponds || []).map((p) => p.map((r) => steps(r))), bridges: (data.bridges || []).map(bridge) };
+  };
+  return { houses: data.houses.map(house), older: (data.older || []).map(([of, ...row]) => ({ of, ...house(row) })), streets: data.streets.map((s) => ({ kind: s[0], town: !!s[1], width: s[2] / 10, points: steps(s, 3) })), drives: data.drives.map((d) => steps(d)), yards: data.yards.map((p) => p.map((r) => steps(r))), lawns: data.lawns.map((p) => p.map((r) => steps(r))), creeks: (data.creeks || []).map((c) => ({ width: c[0] / 10, points: steps(c, 1) })), ponds: (data.ponds || []).map((p) => p.map((r) => steps(r))), bridges: (data.bridges || []).map(bridge) };
 }
 /** One bridge: where its road crosses the water, the way that runs (`u`), and its railings: { x, z: the middle, long, out: metres from the middle of the road, side: 1 on its right }. */
 function bridge([kind, town, x, z, turn, half, ...s]) {

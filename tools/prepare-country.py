@@ -120,6 +120,27 @@ class Photo:
         mask = np.zeros((hi[1] - lo[1], hi[0] - lo[0]), np.uint8); cv2.fillPoly(mask, [a - lo.astype(np.int32)], 1); return [int(v) for v in np.median(image[lo[1]:hi[1], lo[0]:hi[0]][mask > 0], 0)[::-1]]
 
 
+def raised(p, h, roof, chance, country, town, d, farm=False):
+    """A footprint as a building of one kind: that, its parts (kind, ring, eaves, rise, roof), and its rectangles if it is made of any. `h`: its height, if known; `d`: how far a main street is (m)."""
+    size, pale, out = p.area, min(roof) > 150, []; frame = np.array(p.minimum_rotated_rectangle.exterior.coords); sides = sorted(np.hypot(*(frame[i + 1] - frame[i])) for i in (0, 1))
+    kind = 'shed' if size < 62 else 'home' if sides[0] < 6.4 and sides[1] > 11 and size < 130 else 'house' if size < (330 if d < 60 else 560) and not (pale and size > 260 and not town) else 'shop' if d < 90 or (town and size < 1500) else 'hall'
+    if size > 1500: kind = 'hall'
+    if country and size >= 62 and kind != 'home': kind = 'house' if size < 270 else 'hall' if size > 1500 or sides[1] > 58 else 'barn'
+    if kind == 'shop' and not pale and max(roof) < 120 and size < 700: kind = 'house'
+    if farm: kind = 'barn'
+    parts = straightened(p) if kind != 'shop' or size < 420 else None
+    rise_of = lambda w: dict(shed=.30, home=.10, house=.40, hall=.16, shop=0, barn=.34)[kind] * w
+    eaves = dict(shed=2.4, home=2.7, house=5.5 if (d < 45 and chance < .85) or h > 3.75 or chance < .28 else 2.9, hall=(3.4 if country else 5.2) + min(3, size / 900), barn=5.2 + 1.6 * chance, shop=4.4 if chance < .5 else 6.8)[kind]
+    if parts:
+        for i, ring in enumerate(parts):
+            ring = turned(ring); w = math.dist(ring[1], ring[2]); low = eaves if i == 0 else max(2.4, eaves - (0 if chance < .5 else 2.4)); rise = 0 if w > 34 else min(rise_of(w), 6.5 if kind == 'barn' else 5.5)
+            out.append((kind, ring, low, rise, roof))
+    else:
+        ring = turned([list(q) for q in p.simplify(.7).exterior.coords[:-1]])
+        if len(ring) <= 24: out.append((kind, ring, eaves, 0 if kind in ('shop', 'hall') else 1.8, roof))
+    return kind, out, parts, sides
+
+
 def houses(folder, area, streets, taken):
     """[kind, x, z, eaves, rise, colour, then length, depth and turn (fifths of a degree) of a rectangle, or the corners from x, z]: lengths in decimetres."""
     photo, out, shapes, rng = Photo(folder), [], [], np.random.default_rng(77); main = shapely.union_all([LineString(r['p']) for r in streets if r['main'] and r['town']] or [Point(1e6, 0)]); centre = shapely.union_all([LineString(r['p']) for r in streets if r['town']] or [Point(1e6, 0)])
@@ -128,22 +149,10 @@ def houses(folder, area, streets, taken):
         if shapely.intersects(taken, p): continue
         country = centre.distance(p) > 90
         if p.area < 62 and country and not NEAR.contains(p.centroid): continue
-        roof, size, chance = photo.colour(p), p.area, rng.random(); pale = min(roof) > 150; frame = np.array(p.minimum_rotated_rectangle.exterior.coords); sides = sorted(np.hypot(*(frame[i + 1] - frame[i])) for i in (0, 1)); d = main.distance(p); town = centre.distance(p) < 60
-        kind = 'shed' if size < 62 else 'home' if sides[0] < 6.4 and sides[1] > 11 and size < 130 else 'house' if size < (330 if d < 60 else 560) and not (pale and size > 260 and not town) else 'shop' if d < 90 or (town and size < 1500) else 'hall'
-        if size > 1500: kind = 'hall'
-        if country and size >= 62 and kind != 'home': kind = 'house' if size < 270 else 'hall' if size > 1500 or sides[1] > 58 else 'barn'
-        if kind == 'shop' and not pale and max(roof) < 120 and size < 700: kind = 'house'
-        parts = straightened(p) if kind != 'shop' or size < 420 else None
-        rise_of = lambda w: dict(shed=.30, home=.10, house=.40, hall=.16, shop=0, barn=.34)[kind] * w
-        eaves = dict(shed=2.4, home=2.7, house=5.5 if (d < 45 and chance < .85) or h > 3.75 or chance < .28 else 2.9, hall=(3.4 if country else 5.2) + min(3, size / 900), barn=5.2 + 1.6 * chance, shop=4.4 if chance < .5 else 6.8)[kind]
-        if parts:
-            for i, ring in enumerate(parts):
-                ring = turned(ring); w = math.dist(ring[1], ring[2]); low = eaves if i == 0 else max(2.4, eaves - (0 if chance < .5 else 2.4)); rise = 0 if w > 34 else min(rise_of(w), 6.5 if kind == 'barn' else 5.5)
-                out.append((kind, ring, low, rise, roof)); shapes.append(Polygon(ring))
-        else:
-            ring = turned([list(q) for q in p.simplify(.7).exterior.coords[:-1]])
-            if len(ring) > 24: continue
-            out.append((kind, ring, eaves, 0 if kind in ('shop', 'hall') else 1.8, roof)); shapes.append(p)
+        roof, size, chance = photo.colour(p), p.area, rng.random(); d = main.distance(p); town = centre.distance(p) < 60
+        kind, found, parts, sides = raised(p, h, roof, chance, country, town, d)
+        if not found: continue
+        out += found; shapes += [Polygon(q[1]) for q in found] if parts else [p]
         if kind == 'barn' and size > 330 and chance < .62:           # a silo or two at its end
             a, b, c, e = map(np.array, (parts[0] if parts else p.minimum_rotated_rectangle.exterior.coords[:4])); u = (b - a) / math.dist(a, b); r = 2.5 + chance
             for k in range(1 + (chance < .2)):
@@ -159,13 +168,30 @@ def houses(folder, area, streets, taken):
         if len(ring) != 4 or w < 6: towers.pop(); continue
         out[i] = ('house', ring, max(eaves, 5.6), max(rise, w * .55), roof); a, b, c, e = map(np.array, ring); end = (a + e) / 2; u = (b - a) / math.dist(a, b); v = (e - a) / math.dist(a, e); s = 2.1; m = end + u * 1.2
         out.append(('spire', turned([(m - u * s - v * s).tolist(), (m + u * s - v * s).tolist(), (m + u * s + v * s).tolist(), (m - u * s + v * s).tolist()]), 12.5, 8.5, [92, 96, 98]))
+    return rows_of(out), shapes
+
+
+def rows_of(out):
     rows = []
     for kind, ring, eaves, rise, roof in out:
         x, z = (sum(q[k] for q in ring) / len(ring) for k in (0, 1)); X, Z = round(x * 10), round(z * 10)
         colour = sum((min(255, v) >> 3) << s for v, s in zip(roof, (10, 5, 0))); row = [KIND[kind], X, Z, round(eaves * 10), round(rise * 10), colour]
         if len(ring) == 4 and abs(math.dist(ring[0], ring[2]) - math.dist(ring[1], ring[3])) < .3: rows.append(row + [round(math.dist(ring[0], ring[1]) * 10), round(math.dist(ring[1], ring[2]) * 10), round(math.degrees(math.atan2(ring[1][1] - ring[0][1], ring[1][0] - ring[0][0])) * 5) % 1800])
         else: rows.append(row + [v for q in ring for v in (round(q[0] * 10) - X, round(q[1] * 10) - Z)])
-    return rows, shapes
+    return rows
+
+
+def older(streets):
+    """The houses of approach-buildings.json and approach-infill.json, raised as the new ones: [which of them (the second file's after the first's), then as in houses()]."""
+    rng, rows = np.random.default_rng(78), []; centre = shapely.union_all([LineString(r['p']) for r in streets if r['town']] or [Point(1e6, 0)]); main = shapely.union_all([LineString(r['p']) for r in streets if r['main'] and r['town']] or [Point(1e6, 0)])
+    listed = [b for name in ('approach-buildings', 'approach-infill') for b in json.load(open(os.path.join(SCENERY, name + '.json')))['buildings']]
+    for i, b in enumerate(listed):
+        p = shapely.make_valid(Polygon([(b['x'] + x, b['z'] + z) for x, z in b['outline']])); chance = rng.random()
+        if p.geom_type != 'Polygon': p = max(getattr(p, 'geoms', [p]), key=lambda q: q.area)
+        out = raised(p, b['height'], b['roof'], chance, centre.distance(p) > 90, centre.distance(p) < 60, main.distance(p), b.get('use') == 'farm')[1]
+        if not out: ring = turned([list(q) for q in p.minimum_rotated_rectangle.exterior.coords[:4]]); out = [('house', ring, 2.9, 2, b['roof'])]
+        rows += [[i, *row] for row in rows_of(out)]
+    return rows
 
 
 # ---------------------------------------------------------------- streets
@@ -299,9 +325,9 @@ def main(folder):
     lawns = shapely.union_all([s.buffer(36) for i, s in enumerate(shapes) if kinds[i] not in (3, 7) and fine[i]]).buffer(-17).simplify(2.5).difference(AIRPORT)
     creeks, ponds = waters(folder)
     note = dict(source='Microsoft Global ML Building Footprints (the file named in approach-buildings.json); U.S. Census Bureau TIGERweb roads and waters; roof colours from USDA NAIP photographs', license='CDLA-Permissive-2.0 (houses: CDLA-Permissive-2.0.txt); public domain (roads, waters, photographs)', modifications='Straightened into rectangles, storeys, roofs, steeples, driveways, yards and lawns interpreted',
-                unit='decimetres east and south of the airport', kinds=list(KIND), houses='kind, x, z, eaves, rise of the roof, its colour (5 bits each), then length, depth and turn of a rectangle (fifths of a degree) or corners from x, z', streets='kind (0 main, 1 street, 2 lane), in town, width; its points, each as its step from the one before', paved='outline, holes', bridges='kind of road, in town, x, z, the way it runs (900ths of half a turn), half its width; for its left and its right side how far out a railing stands, its middle along the road, its length (0: none)', creeks='width; its points, each as its step from the one before', ponds='outline, holes', area=[v * 10 for v in AREA])
+                unit='decimetres east and south of the airport', kinds=list(KIND), houses='kind, x, z, eaves, rise of the roof, its colour (5 bits each), then length, depth and turn of a rectangle (fifths of a degree) or corners from x, z', streets='kind (0 main, 1 street, 2 lane), in town, width; its points, each as its step from the one before', paved='outline, holes', older='which building of approach-buildings.json, then approach-infill.json; then as the houses', bridges='kind of road, in town, x, z, the way it runs (900ths of half a turn), half its width; for its left and its right side how far out a railing stands, its middle along the road, its length (0: none)', creeks='width; its points, each as its step from the one before', ponds='outline, holes', area=[v * 10 for v in AREA])
     data = dict(houses=rows, streets=[[0 if r['main'] else 2 if r['w'] <= 4 else 1, int(r['town']), round(r['w'] * 10), *flat(r['p'])] for r in streets], drives=[flat(d.exterior.coords[:-1]) for d in drives], yards=[[flat(q) for q in p] for p in cells(yards)], lawns=[[flat(q) for q in p] for p in cells(lawns)],
-                creeks=[[round(w * 10), *flat(g.coords)] for w, g in creeks], ponds=[[flat(q) for q in p] for g in ponds for p in rings(g)], bridges=bridges(streets, valley, creeks, drives, built))
+                creeks=[[round(w * 10), *flat(g.coords)] for w, g in creeks], ponds=[[flat(q) for q in p] for g in ponds for p in rings(g)], bridges=bridges(streets, valley, creeks, drives, built), older=older(streets))
     file = os.path.join(SCENERY, 'country.json')
     with open(file, 'w') as f: f.write(json.dumps(note)[:-1] + ''.join(f', "{k}": [\n' + ',\n'.join(json.dumps(o, separators=(',', ':')) for o in v) + '\n]' for k, v in data.items()) + '}\n')
     print({k: len(v) for k, v in data.items()}, os.path.getsize(file) // 1024, 'KB', len(gzip.compress(open(file, 'rb').read())) // 1024, 'KB on the way')
