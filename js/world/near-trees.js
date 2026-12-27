@@ -7,6 +7,11 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 export const NEAR_TREE_LIMIT=48;
 const TARGET_COUNT=32,OUTER=180,INNER=90,TARGET_TRIANGLES=1800000,MAX_TRIANGLES=2400000;
 
+// The photographed trees are yellower than the ones that stand for whole woods (js/alps/woods.js): side by side they were two countries.
+// Most of a leaf's hue is theirs; its light and shade stay the photograph's. `needles`: 1 for a conifer.
+export const TREE_HUE_GLSL=`
+  vec3 treeHue(vec3 c,float needles){float l=dot(c,vec3(.2126,.7152,.0722));return mix(c,l*.94*mix(vec3(.80,1.105,.51),vec3(.66,1.12,.84),needles),.74);}`;
+export const isConifer=name=>/pine|fir/.test(name);
 export function treeFadeShader(material,near) {
   const previous=material.onBeforeCompile;
   material.onBeforeCompile=(shader,renderer)=>{
@@ -31,13 +36,19 @@ export async function addNearTrees(world,trees,atlas) {
   }
   const group=new THREE.Group();group.name='Nearby authored tree geometry';
   const pools=[],materials=new Map();
-  const materialFor=source=>{
+  const materialFor=(source,needles)=>{
     if(materials.has(source))return materials.get(source);
     const material=new THREE.MeshStandardMaterial({map:source.map,normalMap:source.normalMap,
       color:source.color,roughness:1,metalness:0,side:source.side,alphaTest:source.alphaTest,
       alphaToCoverage:true,envMapIntensity:.85});
     for(const t of [material.map,material.normalMap])if(t)t.anisotropy=world.maxAniso;
-    treeFadeShader(material,true);materials.set(source,material);return material;
+    treeFadeShader(material,true);
+    if(source.alphaTest>0||source.transparent){        // (leaves: the bark keeps its own)
+      const before=material.onBeforeCompile,key=material.customProgramCacheKey();
+      material.onBeforeCompile=(shader,renderer)=>{before.call(material,shader,renderer);shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>'+TREE_HUE_GLSL).replace('#include <map_fragment>',`#include <map_fragment>\n diffuseColor.rgb=treeHue(diffuseColor.rgb,${needles?'1.':'0.'});`);};
+      material.customProgramCacheKey=()=>`${key}-hue-${needles}`;
+    }
+    materials.set(source,material);return material;
   };
   for(const form of atlas.species){
     const scene=loaded[names.indexOf(form.name)].scene;scene.updateMatrixWorld(true);
@@ -50,7 +61,7 @@ export async function addNearTrees(world,trees,atlas) {
       const geometry=o.geometry.clone().applyMatrix4(o.matrixWorld);
       const fade=new THREE.InstancedBufferAttribute(new Float32Array(NEAR_TREE_LIMIT),1).setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute('treeDetailFade',fade);
-      const material=materialFor(o.material),mesh=new THREE.InstancedMesh(geometry,material,NEAR_TREE_LIMIT);
+      const material=materialFor(o.material,isConifer(form.name)),mesh=new THREE.InstancedMesh(geometry,material,NEAR_TREE_LIMIT);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.count=0;mesh.castShadow=true;mesh.receiveShadow=true;
       const depth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:material.map,
         alphaTest:material.alphaTest,side:material.side});treeFadeShader(depth,true);mesh.customDepthMaterial=depth;

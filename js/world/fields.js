@@ -164,7 +164,7 @@ function fieldMaterial(world) {
       } else {                               // pasture: tufts and grazed patches, no rows
         float fine = 1. - smoothstep(.8, 3., texel), middle = 1. - smoothstep(4., 14., texel);
         if (middle > 0.) tone *= 1. + .30 * (fieldNoise(vFieldXZ * .085 + 7.) - .5) * middle;
-        if (fine > 0.) tone *= 1. - .30 * smoothstep(.62, .82, fieldNoise(vFieldXZ * .55)) * fine;
+        if (fine > 0.) tone *= 1. - .20 * smoothstep(.45, .85, fieldNoise(vFieldXZ * .55) * .7 + .3 * fieldNoise(vFieldXZ * 1.9)) * fine;
       }
       if (away < 420. && uWeave > .5) {      // the stalks and blades themselves, near by
         float g = textureGrad(uGrass, vFieldXZ / 6., dx / 6., dy / 6.).r, k = textureGrad(uGrass, mat2(.8, -.6, .6, .8) * vFieldXZ / 15.7, mat2(.8, -.6, .6, .8) * dx / 15.7, mat2(.8, -.6, .6, .8) * dy / 15.7).r;

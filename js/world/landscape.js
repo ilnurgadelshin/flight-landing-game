@@ -167,9 +167,10 @@ export function buildLandscape(world) {
       // their broad light and dark, their tracks and yards; the grass itself, short and tall, green and dry, is the scan's in three sizes.
       float roughland=sward*(1.-ridge);
       if(roughland>.01){
-        vec3 calm;float plain=1.;
+        // (what is paved is a pale smear in the photographs: drives, yards and lanes are drawn, js/world/country.js)
+        vec3 calm;float plain=.42;
         if(vGroundXZ.x>-3900.&&vGroundXZ.x<9900.&&abs(vGroundXZ.y)<3900.)calm=vGroundXZ.x<3950.?textureGrad(uAirport,airportUV,vec2(.0036,0.),vec2(0.,.0036)).rgb:textureGrad(uFinal,finalUV,vec2(.0036,0.),vec2(0.,.0036)).rgb;
-        else{                               // (farther out the coarser photographs, as they are laid; what is paved there is a pale smear in them: country.js has it)
+        else{                               // (farther out the coarser photographs, as they are laid)
           plain=.3;
           float wider=coverage(approach);calm=vec3(0.);
           if(wider>0.)calm+=textureGrad(uApproach,approach,vec2(.0012,0.),vec2(0.,.0012)).rgb*wider;
@@ -200,16 +201,13 @@ export function buildLandscape(world) {
       surfaceMask=max(surfaceMask,coverTotal);
       if(airfield>.001){
         // the scan's tufts without its colour, which has more red than green
-        // (two sizes across each other, and only as far as tufts are seen: one alone repeated in rows from the air)
-        const mat2 across=mat2(.545,-.839,.839,.545);
-        float tuft=1.,seen=1.-smoothstep(60.,620.,length(vViewPosition));
-        if(seen>0.){
-          float grass=grassAt(vGroundXZ/18.0,groundDx/18.,groundDy/18.)+grassAt(across*vGroundXZ/29.0+.31,across*groundDx/29.,across*groundDy/29.);
-          tuft=clamp(grass*3.95,.35,1.9);
-        }
-        float broad=airportPatch(vGroundXZ*.0137+3.1)+.6*airportPatch(vGroundXZ*.043+9.7);
-        vec3 turf=vec3(.088,.128,.044)*mix(1.,tuft,seen*.8)*(.86+.18*broad);
-        turf=mix(turf,turf*vec3(1.18,1.03,.80),smoothstep(.95,1.4,broad)*.6);
+        // (three sizes across each other, from the picture's own smaller ones where they are farther off: tufts a hand, a step and a car
+        // wide. They are what rushes past in the last seconds before touchdown; one size alone repeated in rows from the air)
+        const mat2 skew=mat2(.6,.8,-.8,.6),turn=mat2(.77,-.64,.64,.77);
+        float span=sqrt(length(groundDx)*length(groundDy)),hand=span<1.?mix(grassAt(vGroundXZ/9.,groundDx/9.,groundDy/9.)*7.5,1.,smoothstep(.4,1.,span)):1.;
+        float stride=span<4.?mix(grassAt(skew*vGroundXZ/31.,skew*groundDx/31.,skew*groundDy/31.)*7.5,1.,smoothstep(2.,4.,span)):1.,wide=span<16.?mix(grassAt(turn*vGroundXZ/127.,turn*groundDx/127.,turn*groundDy/127.)*7.5,1.,smoothstep(8.,16.,span)):1.;
+        float broad=airportPatch(vGroundXZ*.0137+3.1)+.6*airportPatch(vGroundXZ*.043+9.7),dry=clamp(.42+.42*(wide-1.)+.28*(stride-1.)+.22*(broad-.8),0.,1.);
+        vec3 turf=mix(vec3(.068,.112,.034),vec3(.136,.148,.058),dry)*clamp(.52+.48*hand,.5,1.6)*clamp(.50+.50*stride,.5,1.5)*clamp(.52+.48*wide,.55,1.45)*(.88+.15*broad);
         turf=airportTurf(turf,vGroundXZ,1.-smoothstep(1000.,2200.,length(vViewPosition)));
         land=mix(land,turf,airfield*uReady);
       }

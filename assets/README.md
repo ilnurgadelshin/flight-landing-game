@@ -398,7 +398,7 @@ The converter requires Pillow, uses bundled imagery for roof colours, and runs o
 
 ## The town, the villages, farms, roads and waters
 
-`scenery/country.json` holds houses, barns, streets, driveways, yards, lawns, creeks and ponds over 28 by 16 km (between the airport and
+`scenery/country.json` holds houses, barns, streets, driveways, yards, lawns, creeks, ponds and bridges over 28 by 16 km (between the airport and
 the approach to runway 27 the houses are those of `approach-buildings.json` above), made by `tools/prepare-country.py`:
 
 - the footprints of the same pinned file of [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints)

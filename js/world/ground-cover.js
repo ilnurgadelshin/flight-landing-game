@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {RUNWAY} from '../config.js';
 import {TERRAIN} from '../physics/terrain.js';
 import {sceneryGroundHeight} from './scenery-ground.js';
+import {AIRPORT_GROUND_GLSL,MOWN,vergeDistance} from './airport-ground.js';
 
 const TILE=10;
 const hash=(x,z,seed)=>{let h=Math.imul(x,374761393)^Math.imul(z,668265263)^Math.imul(seed,1274126177);h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967296;};
@@ -21,6 +22,9 @@ export function groundCoverKind(world,x,z){
  if(world.approachSiteExcludes?.(x,z)||world.approachBuildingExcludes?.(x,z)||world.approachRoadExcludes?.(x,z))return 0;
  return 2;
 }
+
+/** How tall a tuft stands (m), `r` 0..1 by its own chance: short where the airport is mown, long beyond and in the meadows. */
+export const groundCoverHeight=(kind,x,z,r)=>kind===1&&vergeDistance(x,z)<MOWN?.24+r*.16:.65+r*.35;
 
 export async function addGroundCover(world){
  // High tier only: the grass shows beside the runway but not in the cockpit's normal views, so
@@ -63,30 +67,33 @@ export async function addGroundCover(world){
    `);
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
    uniform sampler2D uGrassTufts,uGroundGrass;uniform float uGrassWet;
-   varying vec2 vGrassUv;varying vec3 vGrassRoot;varying float vGrassKind,vGrassHeight,vGrassFade;`)
+   varying vec2 vGrassUv;varying vec3 vGrassRoot;varying float vGrassKind,vGrassHeight,vGrassFade;
+   ${AIRPORT_GROUND_GLSL}`)
    .replace('#include <map_fragment>',`float grassDither=fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453);
     if(vGrassFade<grassDither)discard;
     vec4 blade=texture2D(uGrassTufts,vGrassUv);diffuseColor.a*=blade.a;
     vec3 scan=texture2D(uGroundGrass,vGrassRoot.xz/18.).rgb;
-    vec3 turf=mix(vec3(.13,.155,.065),scan*vec3(.75,.9,.65),.72);
-    vec3 cover=mix(turf,vec3(.105,.145,.056),step(1.5,vGrassKind));
+    // (on the airport the colour of the turf it stands in, stripes and tracks included, with the scan's light and dark but not its red)
+    vec3 cover=vec3(.105,.145,.056);
+    if(vGrassKind<1.5)cover=airportTurf(mix(vec3(.068,.112,.034),vec3(.136,.148,.058),clamp(.42+2.*(scan.g-.13),0.,1.)),vGrassRoot.xz,1.);
     vec3 photographed=clamp(blade.rgb/vec3(.0831,.1001,.02725),.35,2.2);
-    vec3 vegetation=cover*mix(vec3(1.),photographed,.72);
-    diffuseColor.rgb*=vegetation*.82*mix(.68,1.22,vGrassHeight)*mix(1.,.65,uGrassWet);`)
+    photographed=mix(vec3(dot(photographed,vec3(.3,.6,.1))),photographed,.35);
+    vec3 vegetation=cover*mix(vec3(1.),photographed,.60);
+    diffuseColor.rgb*=vegetation*mix(.72,1.26,vGrassHeight)*mix(1.,.65,uGrassWet);`)
    .replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
     // Grass receives broad sky/sun light like the ground; crossed card normals must not expose the planes.
     normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);`);
  };
- material.customProgramCacheKey=()=> 'near-ground-photographed-grass-v1';
+ material.customProgramCacheKey=()=> 'near-ground-photographed-grass-v2';
  const mesh=new THREE.Mesh(geometry,material);mesh.name='Dense near-ground grass';mesh.frustumCulled=false;mesh.visible=false;world.scene.add(mesh);
  const slots=Array.from({length:grid*grid},()=>({key:'',count:0}));let queue=[],key='',activeCount=0;
  const fill=(tile,settled)=>{
   const {ix,iz,slot}=tile,offset=slot*perTile;let count=0;
   for(let j=0;j<cells;j++)for(let i=0;i<cells;i++){
    const gx=ix*cells+i,gz=iz*cells+j,x=ix*TILE+(i+.1+hash(gx,gz,1)*.8)*TILE/cells,z=iz*TILE+(j+.1+hash(gx,gz,2)*.8)*TILE/cells,k=offset+j*cells+i;
-   const kind=groundCoverKind(world,x,z),height=kind===1?.38+hash(gx,gz,3)*.22:.65+hash(gx,gz,3)*.35;
+   const kind=groundCoverKind(world,x,z),height=kind?groundCoverHeight(kind,x,z,hash(gx,gz,3)):0;
    roots.setXYZ(k,x,kind?sceneryGroundHeight(x,z,world.groundLowDetail)+.005:0,z);
-   patches.setXYZW(k,hash(gx,gz,4)*Math.PI*2,kind?height:0,hash(gx,gz,5),kind);births.setX(k,world.time-(settled?1:0));if(kind)count++;
+   patches.setXYZW(k,hash(gx,gz,4)*Math.PI*2,height,hash(gx,gz,5),kind);births.setX(k,world.time-(settled?1:0));if(kind)count++;
   }
   activeCount+=count-slots[slot].count;slots[slot]={key:`${ix}:${iz}`,count};
   for(const [a,n] of [[roots,3],[patches,4],[births,1]]){a.addUpdateRange(offset*n,perTile*n);a.needsUpdate=true;}

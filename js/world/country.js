@@ -30,7 +30,13 @@ export function unpack(data) {
     const dx = ring[1][0] - ring[0][0], dz = ring[1][1] - ring[0][1], l = Math.hypot(dx, dz) || 1, u = ring.map(([px, pz]) => ((px - ring[0][0]) * dx + (pz - ring[0][1]) * dz) / l), v = ring.map(([px, pz]) => ((pz - ring[0][1]) * dx - (px - ring[0][0]) * dz) / l), w = Math.max(...u) - Math.min(...u), d = Math.max(...v) - Math.min(...v), mu = (Math.max(...u) + Math.min(...u)) / 2, mv = (Math.max(...v) + Math.min(...v)) / 2;
     return { kind, x: ring[0][0] + (dx * mu - dz * mv) / l, z: ring[0][1] + (dz * mu + dx * mv) / l, w, d, angle: Math.atan2(dz, dx), eaves: eaves / 10, rise: rise / 10, roof: [r, g, b], ring };
   });
-  return { houses, streets: data.streets.map((s) => ({ kind: s[0], town: !!s[1], width: s[2] / 10, points: steps(s, 3) })), drives: data.drives.map((d) => steps(d)), yards: data.yards.map((p) => p.map((r) => steps(r))), lawns: data.lawns.map((p) => p.map((r) => steps(r))), creeks: (data.creeks || []).map((c) => ({ width: c[0] / 10, points: steps(c, 1) })), ponds: (data.ponds || []).map((p) => p.map((r) => steps(r))) };
+  return { houses, streets: data.streets.map((s) => ({ kind: s[0], town: !!s[1], width: s[2] / 10, points: steps(s, 3) })), drives: data.drives.map((d) => steps(d)), yards: data.yards.map((p) => p.map((r) => steps(r))), lawns: data.lawns.map((p) => p.map((r) => steps(r))), creeks: (data.creeks || []).map((c) => ({ width: c[0] / 10, points: steps(c, 1) })), ponds: (data.ponds || []).map((p) => p.map((r) => steps(r))), bridges: (data.bridges || []).map(bridge) };
+}
+/** One bridge: where its road crosses the water, the way that runs (`u`), and its railings: { x, z: the middle, long, out: metres from the middle of the road, side: 1 on its right }. */
+function bridge([kind, town, x, z, turn, half, ...s]) {
+  const a = turn * Math.PI / 900, u = [Math.cos(a), Math.sin(a)], rails = [];
+  for (const side of [-1, 1]) { const [out, at, long] = s.slice(side < 0 ? 0 : 3).map((v) => v / 10); if (long) rails.push({ side, out, at, long, x: x / 10 - u[1] * side * out + u[0] * at, z: z / 10 + u[0] * side * out + u[1] * at }); }
+  return { kind, town: !!town, x: x / 10, z: z / 10, u, half: half / 10, rails };
 }
 
 /** Is there a house, a street or water within `margin` metres of a place? → (x, z, margin) => boolean */
@@ -71,7 +77,7 @@ const BOARDS = [[230, 230, 226], [220, 220, 214], [222, 215, 198], [206, 205, 20
 const roofPaint = ([r, g, b], h, metal) => { const l = 0.3 * r + 0.59 * g + 0.11 * b, dim = (metal ? 98 : 72) + 0.32 * Math.max(0, Math.min(130, l - 70)) + (h - 0.5) * 14; return [r - l, g - l + 1, b - l].map((v) => Math.max(40, Math.min(200, dim + v * 0.5))); };
 
 /** All houses as meshes by squares of 5 km, the largest first, so that far off only those are drawn: { group, squares, trims, count }. */
-export async function buildHouses(houses, { low, smooth, ground, night, light, shade, pause = null }) {
+export async function buildHouses(houses, { low, smooth, ground, night, light, shade, pause = null, bridges = [] }) {
   const group = new THREE.Group(), material = houseMaterial(night, light), trims = new Trims(low, smooth), lots = new Map(), squares = []; group.name = 'The town';
   for (const b of houses) { const key = `${Math.floor(b.x / SIDE)}:${Math.floor(b.z / SIDE)}`; if (!lots.has(key)) lots.set(key, []); lots.get(key).push(b); }
   for (const [key, list] of lots) {
@@ -80,6 +86,7 @@ export async function buildHouses(houses, { low, smooth, ground, night, light, s
     for (const b of keep) { house(lot, b, { ground, trims, shade }); ends.push(lot.index.length); if (ends.length % 64 === 0) { const wait = pause?.checkpoint(); if (wait) await wait; } }
     const mesh = new THREE.Mesh(lot.geometry(), material); mesh.position.set(ox, oy, oz); mesh.scale.setScalar(UNIT); mesh.name = `Town ${key}`; mesh.castShadow = false; mesh.receiveShadow = !low; group.add(mesh); squares.push({ mesh, ends, sizes: keep.map(size), x: ox, z: oz });
   }
+  for (const b of bridges) buildBridge(b, trims, ground);
   trims.finish(night, light); group.add(trims.group);
   const update = (eye) => {
     for (const p of squares) { const away = Math.max(0, beside(p, eye) - 500), least = (away * (low ? 0.0029 : 0.0013)) ** 2; let a = 0, b = p.sizes.length; if (least > p.sizes[b - 1]) while (a < b) { const m = (a + b) >> 1; if (p.sizes[m] >= least) a = m + 1; else b = m; } else a = b; p.mesh.geometry.setDrawRange(0, a ? p.ends[a - 1] : 0); p.mesh.visible = a > 0; }
@@ -116,7 +123,7 @@ function house(lot, b, { ground, trims, shade }) {
 }
 
 /** What lies on the ground as triangles along the land's own, in squares of 5 km and by kinds: { x, z, position, normal, way (metres across from the middle, along, half its width, kind) }. */
-export async function buildGround({ streets, drives, yards, lawns, creeks = [], ponds = [] }, low, pause = null) {
+export async function buildGround({ streets, drives, yards, lawns, creeks = [], ponds = [], bridges = [] }, low, pause = null) {
   const squares = new Map(); let position, way, index, known, grid = 0, mx = 0, mz = 0;
   const corner = (p, half, kind) => { const id = `${Math.round(p[0] * 50)}:${Math.round(p[1] * 50)}:${Math.round(p[2] * 20)}:${kind}:${grid}`; let n = known.get(id); if (n !== undefined) return n; n = position.length / 3; known.set(id, n); position.push(p[0], sceneryGroundHeight(p[0] + (mx - p[0]) * 1e-4, p[1] + (mz - p[1]) * 1e-4, low), p[1]); way.push(p[2], p[3], half, kind); return n; };
   const lay = (triangle, half, kind) => cutToPatches(triangle, low, (piece) => { mx = mz = 0; for (const p of piece) { mx += p[0] / piece.length; mz += p[1] / piece.length; } grid = sceneryGroundCell(mx, mz, low).step;
@@ -135,7 +142,27 @@ export async function buildGround({ streets, drives, yards, lawns, creeks = [], 
     // (banks beside the water, not under it: two such large surfaces at one height are not to be told apart from afar)
     if (water) { ribbon(-half - SHORE, 0.3 - half, GROUND.BANK); ribbon(half - 0.3, half + SHORE, GROUND.BANK); } else if (s.town && s.kind < 2) ribbon(-half - 2.9, half + 2.9, GROUND.PAVEMENT); ribbon(-half, half, kind);
   }
+  // the bridges' decks: concrete as far out as their railings stand (slabs, drawn between water and street; in a town the pavement has them)
+  for (const b of bridges) {
+    if (b.town && b.kind < 2 || b.rails.length < 2) continue; const [l, r] = b.rails, half = b.half - 1.3, at = (q, end) => { const o = q.side * (q.out + 0.3), t = q.at + end * (q.long / 2 + 0.2); return [b.x - b.u[1] * o + b.u[0] * t, b.z + b.u[0] * o + b.u[1] * t, Math.sign(o) * Math.min(Math.abs(o), half + 2.4), t]; };
+    const [p, q, s, t] = [at(l, -1), at(l, 1), at(r, 1), at(r, -1)]; lay([p, q, s], half, GROUND.PAVEMENT); lay([p, s, t], half, GROUND.PAVEMENT);
+  }
   return [...squares.values()];
+}
+
+/** What stands on a bridge: on a main road a kerb with steel posts and rails, on a street a wall of stone, brick or concrete with its coping, on a lane two low walls. */
+export function buildBridge(b, trims, ground) {
+  const turn = Math.atan2(b.u[0], b.u[1]), own = Math.abs(Math.sin(b.x * 12.9 + b.z * 78.2) * 43758.5) % 1, wall = [[176, 171, 160], [158, 146, 124], [139, 104, 84]][b.kind === 1 ? Math.floor(own * 3) : 0];
+  for (const r of b.rails) {
+    // (the foot at the lowest ground along it, the top level)
+    const along = [-0.5, 0, 0.5].map((t) => ground(r.x + b.u[0] * r.long * t, r.z + b.u[1] * r.long * t)), foot = Math.min(...along) - 0.15, top = Math.max(...along), box = (at, y, w, h, d, colour) => trims.add(TRIM.PLAIN, r.x + b.u[0] * at, y, r.z + b.u[1] * at, w, h, d, turn, colour, own);
+    if (b.kind === 0) {
+      // (sturdy enough to be seen from the air: what is thinner sinks into its wall a few dozen metres off, js/alps/trims.js)
+      const n = Math.max(2, Math.round(r.long / 2.8)), steel = [196, 200, 200]; box(0, foot, 0.46, top + 0.62 - foot, r.long, wall);
+      for (let i = 0; i <= n; i++) box((i / n - 0.5) * (r.long - 0.3), top + 0.62, 0.22, 0.42, 0.22, steel); box(0, top + 1.02, 0.2, 0.2, r.long, steel);
+    } else if (b.kind === 1) { box(0, foot, 0.36, top + 0.82 - foot, r.long, wall); box(0, top + 0.82, 0.5, 0.12, r.long, [190, 185, 174]); for (const e of [-0.5, 0.5]) box(e * r.long, foot, 0.56, top + 1.12 - foot, 0.56, wall); }
+    else box(0, foot, 0.42, top + 0.38 - foot, r.long, [150, 143, 128]);
+  }
 }
 
 /** An outline moved outwards (m). */
@@ -216,14 +243,14 @@ export function plainShades(houses, sun, low) {
 export async function addCountry(world) {
   const data = await readCountry(), pause = createWorkSlices(), low = world.lowDetail || world.quality === 'low', ground = (x, z) => sceneryGroundHeight(x, z, world.groundLowDetail), night = { value: 0 };
   const light = { uShade: { value: null }, uShades: { value: 0 }, uLay: { value: null }, uLayOn: { value: 0 }, uClose: { value: null }, uCloseOn: { value: 0 }, area: TOWN }, shade = new Shade(world.lowDetail ? [1536, 1536] : world.quality === 'low' ? [1024, 1024] : [2048, 2048], TOWN);
-  const town = await buildHouses(data.houses, { low, smooth: world.quality === 'high', ground, night, light, shade, pause }), parts = await buildGround(data, world.groundLowDetail, pause), flow = { value: 0 }, material = groundMaterial(world, flow), floor = new THREE.Group(), floors = []; floor.name = 'Streets and gardens'; let triangles = 0;
+  const town = await buildHouses(data.houses, { low, smooth: world.quality === 'high', ground, night, light, shade, pause, bridges: data.bridges }), parts = await buildGround(data, world.groundLowDetail, pause), flow = { value: 0 }, material = groundMaterial(world, flow), floor = new THREE.Group(), floors = []; floor.name = 'Streets and gardens'; let triangles = 0;
   for (const p of parts) {
     const g = new THREE.BufferGeometry(); for (let i = 0; i < p.position.length; i += 3) { p.position[i] -= p.x; p.position[i + 2] -= p.z; } g.setAttribute('position', new THREE.Float32BufferAttribute(p.position, 3)); g.setAttribute('way', new THREE.Float32BufferAttribute(p.way, 4)); g.setIndex(p.index); g.computeVertexNormals(); g.computeBoundingSphere(); triangles += p.index.length / 3;
     const mesh = new THREE.Mesh(g, material); mesh.name = `Streets ${p.x}:${p.z}`; mesh.position.set(p.x, 0, p.z); mesh.receiveShadow = !low; mesh.renderOrder = 7; floor.add(mesh); floors.push({ mesh, x: p.x, z: p.z });       // (before the fields and the land, which they hide)
   }
   world.scene.add(town.group, floor);
   // the plain shades, laid anew for each sun
-  const outside = data.houses.filter((b) => Math.abs(b.x - TOWN.x) > TOWN.w / 2 || Math.abs(b.z - TOWN.z) > TOWN.d / 2), dark = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x0b1210, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })); dark.name = 'Shades of farms'; dark.renderOrder = 10; dark.frustumCulled = false; world.scene.add(dark); let last = '';
+  const rails = data.bridges.flatMap((b) => b.rails.map((r) => ({ x: r.x, z: r.z, eaves: b.kind === 2 ? 0.4 : 0.9, rise: 0, ring: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => [r.x + b.u[0] * s * r.long / 2 - b.u[1] * t * 0.2, r.z + b.u[1] * s * r.long / 2 + b.u[0] * t * 0.2]) }))), outside = [...data.houses, ...rails].filter((b) => Math.abs(b.x - TOWN.x) > TOWN.w / 2 || Math.abs(b.z - TOWN.z) > TOWN.d / 2), dark = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x0b1210, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })); dark.name = 'Shades of farms'; dark.renderOrder = 10; dark.frustumCulled = false; world.scene.add(dark); let last = '';
   const cast = () => {
     dark.visible = !world.night && !world.hasDeck; if (!dark.visible) return; dark.material.opacity = world.baseOvercast > 0.5 ? 0.06 : 0.42; const key = world.lightDir.toArray().map((v) => v.toFixed(2)).join(); if (key === last) return; last = key;
     dark.geometry.dispose(); dark.geometry = new THREE.BufferGeometry(); dark.geometry.setAttribute('position', new THREE.Float32BufferAttribute(plainShades(outside, world.lightDir, world.groundLowDetail), 3));

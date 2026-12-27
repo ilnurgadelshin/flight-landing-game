@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { makeRng } from '../physics/atmosphere.js';
 import { sceneryGroundHeight,protectedScenery } from './scenery-ground.js';
-import { addNearTrees, treeFadeShader } from './near-trees.js';
+import { addNearTrees, treeFadeShader,TREE_HUE_GLSL,isConifer} from './near-trees.js';
 import { addWoodlandShadows } from './woodland-shadows.js';
 import { lightHouses } from './house-light.js';
 import { westWoods, gardenTrees, westClear } from './west-woods.js';
@@ -59,6 +59,7 @@ export async function addWoodland(world,photo,approachPhoto) {
   const material=new THREE.MeshBasicMaterial({map:texture,alphaTest:.15,alphaToCoverage:true,side:THREE.DoubleSide});
   if(lighting.responseMap)material.defines={TREE_DIRECTIONAL:1};
   material.addEventListener('dispose',()=>lighting.responseMap?.dispose());
+  const needleRows=atlas.species.map((species,row)=>isConifer(species.name)?`(1.-step(.5,abs(vTreeRow-${row}.)))`:'').filter(Boolean).join('+')||'0.';
   material.onBeforeCompile=shader=>{
     THREE.Material.prototype.onBeforeCompile.call(material,shader);
     Object.assign(shader.uniforms,lighting.uniforms,{treeLightResponse:{value:lighting.responseMap}});
@@ -93,7 +94,7 @@ export async function addWoodland(world,photo,approachPhoto) {
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
       varying vec2 vTreeViews; varying float vTreeBlend; varying vec2 vTreeUV;
       varying float vTreeElevation; varying float vTreeRow; varying float vTreeScale;
-      varying vec2 vTreeRotation;
+      varying vec2 vTreeRotation;${TREE_HUE_GLSL}
       uniform sampler2D treeLightResponse; uniform vec3 treeSunDirection; uniform vec3 treeSunColor; uniform float treeSunAmount;`)
       .replace('#include <map_pars_fragment>',`#include <map_pars_fragment>
       vec2 treeUV(float view,float elevation){
@@ -113,7 +114,7 @@ export async function addWoodland(world,photo,approachPhoto) {
         vec4 treeA=mix(treePremultiplied(treeTexel(vTreeViews.x,treeLower)),treePremultiplied(treeTexel(vTreeViews.y,treeLower)),vTreeBlend);
         vec4 treeB=mix(treePremultiplied(treeTexel(vTreeViews.x,treeUpper)),treePremultiplied(treeTexel(vTreeViews.y,treeUpper)),vTreeBlend);
         vec4 treeColor=mix(treeA,treeB,fract(vTreeElevation));
-        diffuseColor*=vec4(treeColor.rgb/max(.001,treeColor.a),treeColor.a);
+        diffuseColor*=vec4(treeHue(treeColor.rgb/max(.001,treeColor.a),${needleRows}),treeColor.a);
         #ifdef TREE_DIRECTIONAL
         // Compute derivatives before any discard. Lighting samples can then run
         // only on surviving leaves without undefined implicit-LOD derivatives.

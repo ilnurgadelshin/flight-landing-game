@@ -115,7 +115,7 @@ export function siteMaterials(world,gravelMaterial){
  };
  lawn.customProgramCacheKey=()=> 'valley-lawn-v3';
  const asphalt=new THREE.MeshStandardMaterial({roughness:.97,vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
- asphalt.onBeforeCompile=gravelMaterial.onBeforeCompile;asphalt.customProgramCacheKey=()=> 'valley-road-v1';
+ asphalt.onBeforeCompile=gravelMaterial.onBeforeCompile;asphalt.customProgramCacheKey=()=> 'valley-road-v2';
  return {lawn,asphalt,gravel:gravelMaterial};
 }
 export function buildValleySite(world,data,{lawn,asphalt,gravel:gravelMaterial},woodMaterial){
