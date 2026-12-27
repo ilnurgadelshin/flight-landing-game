@@ -1087,11 +1087,15 @@ The visual assets are bundled locally and need no map service, account or API ke
   not one rectangle become a main house and its wings, each with a gable. Streets and lawns are cut along the land's triangles like the
   fields; houses and trees cast their shade into a map of their own (`js/alps/shade.js` for any stretch). At night the lamps stand along
   the real streets. It costs nothing that could be measured.
-- **Roads, villages and farms** (the same file, 360 KB on the way): over 28 by 16 km the public roads of the census run where the photographs
+- **Roads, villages and farms** (the same file, 390 KB on the way): over 28 by 16 km the public roads of the census run where the photographs
   show them, cut off at the airport's fence, with lanes to the farms, and beside them stand 9,700 houses, barns, silos and sheds, by squares
   of 5 km, the largest first, so that far off only those are drawn. Driveways, lawns and sheds are there only in the towns and where one
   flies low. A house outside the town has a plain shade on the ground, laid anew for each sun. Cars drive the main roads, lamps burn at the
   houses. About 2 % of a frame on an approach.
+- **The final approach to runway 27** has the oldest scenery, and was the poorest beside all that. Its houses now have the same lawns, driveways
+  and lanes (the same tool; farms with grounds of their own keep them), what is paved in the photographs is no pale smear any more, the
+  farms' gravel is grey and not red earth, and the photographed trees have the hue of those that stand for whole woods
+  (`TREE_HUE_GLSL` in `js/world/near-trees.js`): two woods side by side are one.
 - **Creeks, ponds and the river** (the same file): 215 km of water where the census has it and the photographs show it, each named creek as wide
   as it is. The water lies level whatever the land under it does, drifts slowly, is lighter and stony by its banks, and mirrors the trees
   on them as far up as they stand over it, so that a creek is dark and a lake holds the sky. Banks lie beside it, not under it: two such

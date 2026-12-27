@@ -6,8 +6,8 @@ export async function addApproachRoads(world) {
   if(!response.ok)throw new Error(`Approach roads: HTTP ${response.status}`);
   const {roads}=await response.json(),low=world.lowDetail||world.quality==='low';
   const group=new THREE.Group();group.name='Valley roads and verge markers';
-  const asphalt=new THREE.MeshStandardMaterial({color:0x777970,roughness:.97});
-  const verge=new THREE.MeshStandardMaterial({color:0x8c8a77,roughness:1});
+  const asphalt=new THREE.MeshStandardMaterial({color:0x5e5e5d,roughness:.97});
+  const verge=new THREE.MeshStandardMaterial({color:0x77745f,roughness:1});
   const paint=new THREE.MeshStandardMaterial({color:0xb6ac70,roughness:1});
   const ground=(x,z)=>sceneryGroundHeight(x,z,world.groundLowDetail),segments=[],markers=[];
   for(const road of roads){

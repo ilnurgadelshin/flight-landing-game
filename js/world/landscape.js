@@ -167,9 +167,10 @@ export function buildLandscape(world) {
       // their broad light and dark, their tracks and yards; the grass itself, short and tall, green and dry, is the scan's in three sizes.
       float roughland=sward*(1.-ridge);
       if(roughland>.01){
-        vec3 calm;float plain=1.;
+        // (what is paved is a pale smear in the photographs: drives, yards and lanes are drawn, js/world/country.js)
+        vec3 calm;float plain=.42;
         if(vGroundXZ.x>-3900.&&vGroundXZ.x<9900.&&abs(vGroundXZ.y)<3900.)calm=vGroundXZ.x<3950.?textureGrad(uAirport,airportUV,vec2(.0036,0.),vec2(0.,.0036)).rgb:textureGrad(uFinal,finalUV,vec2(.0036,0.),vec2(0.,.0036)).rgb;
-        else{                               // (farther out the coarser photographs, as they are laid; what is paved there is a pale smear in them: country.js has it)
+        else{                               // (farther out the coarser photographs, as they are laid)
           plain=.3;
           float wider=coverage(approach);calm=vec3(0.);
           if(wider>0.)calm+=textureGrad(uApproach,approach,vec2(.0012,0.),vec2(0.,.0012)).rgb*wider;

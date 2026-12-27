@@ -157,9 +157,12 @@ export async function loadValleyFarm(world,buildings){
   yardMaterial.onBeforeCompile=shader=>{
    THREE.Material.prototype.onBeforeCompile.call(yardMaterial,shader);
    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float siteAlpha;varying float vSiteAlpha;').replace('#include <begin_vertex>','#include <begin_vertex>\nvSiteAlpha=siteAlpha;');
-   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vSiteAlpha;').replace('#include <alphamap_fragment>','#include <alphamap_fragment>\ndiffuseColor.a*=smoothstep(0.,1.,vSiteAlpha);if(diffuseColor.a<.005)discard;');
+   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vSiteAlpha;')
+    // (the scan is of red earth: here gravel is grey, with a little of the soil in it)
+    .replace('#include <map_fragment>','#include <map_fragment>\n{float l=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb=mix(diffuseColor.rgb,l*1.75*vec3(1.05,1.,.88),.84);}')
+    .replace('#include <alphamap_fragment>','#include <alphamap_fragment>\ndiffuseColor.a*=smoothstep(0.,1.,vSiteAlpha);if(diffuseColor.a<.005)discard;');
   };
-  yardMaterial.customProgramCacheKey=()=> 'valley-yard-v1';
+  yardMaterial.customProgramCacheKey=()=> 'valley-yard-v2';
   yardMaterial.color.set(0xc9c4ba);world.gravel=yardMaterial;
   const yard=new THREE.Mesh(yardGeometry(ground,replaces),yardMaterial);yard.name='Valley farm gravel yard';yard.receiveShadow=true;yard.renderOrder=-1;yard.userData.sceneryPart='farm-yard';group.add(yard);
   const wood=[...batches.values()].flatMap(batch=>[...batch.keys()]).find(m=>m.name.startsWith('Weathered timber'));

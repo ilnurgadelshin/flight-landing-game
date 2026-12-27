@@ -240,29 +240,35 @@ def main(folder):
         g = LineString(r['p']); r['town'] = len(tree.query(g, 'dwithin', 38)) / max(1, g.length / 100) > 2.2
         r['w'] = 10.4 if r['main'] and r['town'] else 7.6 if r['main'] else 3.4 if r['kind'] == 'S1740' and not r['town'] else 4 if r['kind'] in ('S1730', 'S1740', 'S1750', 'S1780') else 6.6 if r['town'] else 5.8
     rows, shapes = houses(folder, AREA, streets, taken); print(len(rows), 'parts of houses', {k: sum(r[0] == v for r in rows) for k, v in KIND.items()})
-    asphalt = shapely.union_all([LineString(r['p']).buffer(r['w'] / 2) for r in streets]); built = shapely.union_all([s.buffer(.4) for s in shapes]); shapely.prepare(built)
+    asphalt = shapely.union_all([LineString(r['p']).buffer(r['w'] / 2) for r in streets]); 
+    # the older houses have the same about them, but for the farms with grounds of their own (approach-sites.json, valley-site.json)
+    placed = shapely.MultiPoint([(p['x'], p['z']) for p in json.load(open(os.path.join(SCENERY, 'farm-sources.json')))['placements']]).buffer(38); shapely.prepare(placed); paved = asphalt.buffer(1); shapely.prepare(paved)
+    olds = [b for b in map(shapely.make_valid, old) if b.geom_type == 'Polygon' and not placed.intersects(b)]; kinds = [r[0] for r in rows] + [KIND['house'] if b.area < 300 else KIND['barn'] for b in olds]; new = len(shapes); shapes = shapes + olds
+    built = shapely.union_all([s.buffer(.4) for s in shapes] + [b.buffer(.4) for b in map(shapely.make_valid, old)]); shapely.prepare(built)
     # a lane from the road to a farm that stands back from it: the largest building first, those near it share it
-    ways = [LineString(r['p']) for r in streets]; by_road, by_house, lanes = shapely.STRtree(ways), shapely.STRtree(shapes), []
+    valley = [LineString(r['points']) for r in json.load(open(os.path.join(SCENERY, 'approach-roads.json')))['roads'] if len(r['points']) > 1]
+    ways = [LineString(r['p']) for r in streets] + valley; by_road, by_house, lanes = shapely.STRtree(ways), shapely.STRtree(shapes), []
     for i, s in sorted(enumerate(shapes), key=lambda q: -q[1].area):
-        if rows[i][0] in (1, 4, 7) or s.area < 90: continue
+        if kinds[i] in (1, 4, 7) or s.area < 90 or (i >= new and placed.distance(s) < 40): continue
         road = ways[by_road.nearest(s)]
         if not 55 < road.distance(s) < 330 or any(g.distance(s) < 55 for g in lanes): continue
         way = LineString([road.interpolate(road.project(s.centroid)), shapely.shortest_line(s, road.interpolate(road.project(s.centroid))).coords[0]])
         if any(k != i and shapes[k].distance(s) > 1 for k in by_house.query(way.buffer(1.5), 'intersects')): continue
+        if i >= new and way.intersects(AIRPORT): continue
         lanes.append(way); streets.append(dict(p=list(way.coords), main=False, kind='lane', name='', town=False, w=3.2))
     # a way from the street to each house, beside it
-    centre = shapely.union_all([LineString(r['p']) for r in streets if r['town']]); shapely.prepare(centre); fine = [NEAR.contains(s.centroid) or centre.distance(s) < 90 for s in shapes]
-    drives, lines, tree = [], [LineString(r['p']) for r in streets if r['kind'] != 'S1730'], shapely.STRtree(shapes); street = shapely.STRtree(lines)
+    centre = shapely.union_all([LineString(r['p']) for r in streets if r['town']]); shapely.prepare(centre); fine = [NEAR.contains(s.centroid) or centre.distance(s) < 90 or (i >= new and s.centroid.x > 1500 and abs(s.centroid.y) < 2000) for i, s in enumerate(shapes)]
+    drives, lines, tree = [], [LineString(r['p']) for r in streets if r['kind'] != 'S1730'] + valley, shapely.STRtree(shapes); street = shapely.STRtree(lines)
     for i, s in enumerate(shapes):
-        if rows[i][0] not in (0, 5) or not 50 < s.area < 340 or not fine[i]: continue
+        if kinds[i] not in (0, 5) or not 50 < s.area < 340 or not fine[i]: continue
         k = street.nearest(s); line = lines[k]; c = s.centroid; at = line.interpolate(line.project(c)); d = s.distance(line)
         if not 5 < d < 60: continue
         u = np.array([c.x - at.x, c.y - at.y]); n = np.hypot(*u); u = u / n; v = np.array([-u[1], u[0]]); half = max(abs((np.array(q) - [c.x, c.y]) @ v) for q in s.exterior.coords) + 2.1
         for side in ((1, -1) if i % 2 else (-1, 1)):
             a = np.array(at.coords[0]) + v * half * side; way = LineString([a, a + u * min(n + 1, d + 9)]).buffer(1.6, cap_style='flat')
-            if not way.intersects(built): drives.append(way); break
-    yards = shapely.union_all([s.buffer(15, join_style='mitre') for i, s in enumerate(shapes) if rows[i][0] in (2, 3) and s.area > 260] + [s.buffer(10, join_style='mitre') for i, s in enumerate(shapes) if rows[i][0] == 6]).difference(asphalt.buffer(1)).buffer(-3, join_style='mitre').buffer(3, join_style='mitre')
-    lawns = shapely.union_all([s.buffer(36) for i, s in enumerate(shapes) if rows[i][0] not in (3, 7) and fine[i]]).buffer(-17).simplify(2.5)
+            if not way.intersects(built) and not way.intersects(AIRPORT): drives.append(way); break
+    yards = shapely.union_all([s.buffer(15, join_style='mitre') for i, s in enumerate(shapes) if kinds[i] in (2, 3) and s.area > 260] + [s.buffer(10, join_style='mitre') for i, s in enumerate(shapes) if kinds[i] == 6]).difference(asphalt.buffer(1)).buffer(-3, join_style='mitre').buffer(3, join_style='mitre')
+    lawns = shapely.union_all([s.buffer(36) for i, s in enumerate(shapes) if kinds[i] not in (3, 7) and fine[i]]).buffer(-17).simplify(2.5).difference(AIRPORT)
     creeks, ponds = waters(folder)
     note = dict(source='Microsoft Global ML Building Footprints (the file named in approach-buildings.json); U.S. Census Bureau TIGERweb roads and waters; roof colours from USDA NAIP photographs', license='CDLA-Permissive-2.0 (houses: CDLA-Permissive-2.0.txt); public domain (roads, waters, photographs)', modifications='Straightened into rectangles, storeys, roofs, steeples, driveways, yards and lawns interpreted',
                 unit='decimetres east and south of the airport', kinds=list(KIND), houses='kind, x, z, eaves, rise of the roof, its colour (5 bits each), then length, depth and turn of a rectangle (fifths of a degree) or corners from x, z', streets='kind (0 main, 1 street, 2 lane), in town, width; its points, each as its step from the one before', paved='outline, holes', creeks='width; its points, each as its step from the one before', ponds='outline, holes', area=[v * 10 for v in AREA])
