@@ -15,7 +15,7 @@ try{
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/js/world/woodland.js',async route=>{
    const response=await route.fetch();let source=await response.text();
-   const marker="  treeFadeShader(material,false);";
+   const marker="  const work=createWorkSlices(),checkpoint=work.checkpoint;";
    assert.ok(source.includes(marker));
    source=source.replace('export async function addWoodland(', 'async function prepareWoodland(')
     .replace(marker,"  window.__plantingStart=performance.now();\n"+marker);
