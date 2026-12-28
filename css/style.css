@@ -57,7 +57,7 @@ body.pad #touch { display: none !important; }
 .panel { background: var(--panel); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 22px 26px; box-shadow: 0 20px 60px rgba(0,0,0,0.6); backdrop-filter: blur(6px); max-width: min(100%, 960px); width: min(96vw, 960px); }
 .panel.small { width: 360px; text-align: center; }
 .muted { color: var(--muted); font-size: 13px; }
-#pause .panel button { margin: 4px; }
+#pause .panel button, #trouble .panel button { margin: 4px; }
 #rotate { z-index: 40; background: rgba(5, 8, 12, 0.96); }
 #trouble { z-index: 45; }          /* (over the pause it makes) */
 /* the approach chart over everything but the rotate notice; a tap zooms it to full size, then it scrolls */
@@ -85,7 +85,7 @@ h2 { margin: 12px 0 8px; font-size: 15px; text-transform: uppercase; letter-spac
 button { font: inherit; }
 button.primary { background: var(--accent); color: #111; border: none; padding: 12px 22px; border-radius: 8px; font-weight: 700; font-size: 15px; cursor: pointer; }
 button.primary:hover { filter: brightness(1.1); }
-.menu-actions button:not(.primary), .school-actions button:not(.primary), #pause button:not(.primary) { background: transparent; color: var(--text); border: 1px solid rgba(255,255,255,0.25); padding: 12px 18px; border-radius: 8px; cursor: pointer; }
+.menu-actions button:not(.primary), .school-actions button:not(.primary), #pause button:not(.primary), #trouble button:not(.primary) { background: transparent; color: var(--text); border: 1px solid rgba(255,255,255,0.25); padding: 12px 18px; border-radius: 8px; cursor: pointer; }
 .hint { color: var(--muted); font-size: 12px; margin: 14px 0 0; }
 
 /* ---------- HUD ---------- */
@@ -212,7 +212,7 @@ body.touch.view-hud #btn-step { top: 70%; }
   #scenario-row { display: grid; grid-template-columns: 1fr 1fr; }
   #start-row .choice-row { flex-direction: column; }
   #start-row .choice { flex: none; }
-  button.primary, .menu-actions button:not(.primary), #pause button:not(.primary) { padding: 10px 16px; font-size: 14px; }
+  button.primary, .menu-actions button:not(.primary), #pause button:not(.primary), #trouble button:not(.primary) { padding: 10px 16px; font-size: 14px; }
   .menu-actions { gap: 8px; }
   #school-card, #school-card.left { width: min(46vw, 400px); top: calc(var(--sat) + 8px); max-height: calc(100% - 16px - var(--sat) - var(--sab)); overflow: auto; padding: 10px 14px; }
   #school-title { font-size: 15px; margin: 2px 0 4px; }
