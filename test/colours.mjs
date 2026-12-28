@@ -30,5 +30,17 @@ try {
     check(`${who}: the colour step is the world's, not the flight deck's`, r.step.deck < 20 && r.step.outside > 4000 && r.city.colour > r.plain.colour + 0.03, `${r.step.deck} pixels of the flight deck, ${r.step.outside} outside`);
   }
   check('a phone shows the same colours as the better graphics', ['city', 'valley', 'deck'].every((n) => Math.abs(low[n].colour - high[n].colour) < 0.04 && Math.abs(low[n].middle - high[n].middle) < 0.05), ['city', 'valley', 'deck'].map((n) => `${low[n].colour.toFixed(2)}/${high[n].colour.toFixed(2)}`).join(', '));
+  // Westhaven's open land towards the sun: a mile off it is the same green as before the wheels, not a pale beige (its fields, woods and houses taken away)
+  const land = {}; await Promise.all(['low', 'high'].map(async (quality) => {
+    const context = await browser.newContext({ viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }), page = await context.newPage(); await page.goto(url + `/?place=westhaven&quality=${quality}&drs=0`); await page.waitForFunction(() => window.__sim, null, { timeout: scaledTimeout(120000) }); await page.evaluate(() => window.__sim.setDrawing(false)); await completeScenery(page);
+    land[quality] = await page.evaluate(async () => {
+      const T = await import('/vendor/three.module.js'), s = window.__sim, w = s.world, cv = document.createElement('canvas'); cv.width = 426; cv.height = 197; const g = cv.getContext('2d', { willReadFrequently: true }), cam = new T.PerspectiveCamera(50, 852 / 393, 0.5, 60000), out = {};
+      for (const tod of ['day']) {
+        s.start({ scenarioId: 'clear', startId: 'short', seed: 5, traffic: false }); s.setTimeScale(0); w.drawCockpit = false; w.opening = true; cam.position.set(5400, 225, 0); cam.lookAt(4500, 40, -500); cam.updateMatrixWorld(); w.camera = cam; if (w.composer) w.composer.passes[0].camera = cam; w.update(0.02, s.game.sim.state, cam.position);
+        const hide = [w.fields?.group, w.woodland, w.hillWoods?.group, w.leafyTrees?.group, w.country?.town.group, w.country?.floor, w.approachBuildings?.group].filter(Boolean), was = hide.map((o) => o.visible); hide.forEach((o) => { o.visible = false; }); w.render(); hide.forEach((o, i) => { o.visible = was[i]; }); g.drawImage(w.renderer.domElement, 0, 0, 426, 197);
+        const mean = (x, y, a, b) => { const d = g.getImageData(x, y, a, b).data, t = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) t[k] += d[i + k] / (d.length / 4); return t.map(Math.round); }; out[tod] = { near: mean(60, 118, 50, 14), far: mean(370, 78, 45, 14) };
+      } return out; }); await context.close();
+  }));
+  for (const [who, r] of [['a phone', land.low], ['the better graphics', land.high]]) { const l = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], { near, far } = r.day; check(`${who}: the land a mile off is as green as the land near by, towards the sun too`, l(far) < l(near) * 1.25 && far[1] > far[0] * 0.88 && far[2] < far[1] * 0.62, `near ${near}, far ${far}`); }
 } finally { await browser.close(); server.close(); }
 console.log(failed ? `${failed} failed` : 'Not pale'); process.exit(failed ? 1 : 0);

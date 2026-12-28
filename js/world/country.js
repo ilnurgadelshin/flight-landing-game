@@ -9,6 +9,7 @@ import { STYLE, houseMaterial } from '../alps/houses.js';
 import { Shade } from '../alps/shade.js';
 import { TRIM, Trims } from '../alps/trims.js';
 import { makeRng } from '../physics/atmosphere.js';
+import { DULL_GLSL } from './airport-ground.js';
 import { cutToPatches } from './fields.js';
 import { sceneryGroundCell, sceneryGroundHeight } from './scenery-ground.js';
 import { createWorkSlices } from './work-slices.js';
@@ -261,7 +262,7 @@ function groundMaterial(world, flow) {
         #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
         if (wet_ > .01) { vec3 to = (vec4(reflect(-geometryViewDir, geometryNormal), 0.) * viewMatrix).xyz; float banks = clamp(9. / max(vWay.z * 2., 4.), .10, 1.1), wood = 1. - smoothstep(banks * .55, banks * 1.15, to.y); radiance = mix(radiance, iblIrradiance * RECIPROCAL_PI * vec3(.22, .29, .15), wood * .88); }
         #endif`)
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectSpecular *= mix(.4, 1., wet_); if (tilt_ != 0.) reflectedLight.indirectDiffuse *= 2.1;          // (the shaded bank has the light of the one opposite)');
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectSpecular *= mix(.4, 1., wet_); if (kind < .5) { ' + DULL_GLSL + ' } if (tilt_ != 0.) reflectedLight.indirectDiffuse *= 2.1;          // (the shaded bank has the light of the one opposite)');
   };
   material.customProgramCacheKey = () => 'country-ground-v2'; return material;
 }

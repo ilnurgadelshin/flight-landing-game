@@ -1094,6 +1094,9 @@ The visual assets are bundled locally and need no map service, account or API ke
   as 46 m from the pavement (`MOWN`), light looking the way the mower drove and dark against it, and stands long and dry beyond. Damp hollows and dry crowns some
   car lengths wide are what the ground is seen to rush past by; along the pavement it is worn, and the service track has its two ruts. Each of these fades
   out before it is finer than a pixel. The tufts near the eye (computers, `ground-cover.js`) take the colour of the turf they stand in and its height.
+- **The land farther out** is as green as the land near by. Seen flat towards the sun, the reflection of a dull surface laid half as much light again over
+  it, all of it white: a beige country round a green one. Grass, stubble and earth do not shine like that by day (`DULL_GLSL` in `js/world/airport-ground.js`; at sunset
+  the meadows do light up), and where a pixel is longer than a tussock the land has the mean colour of the grass near by, not the April photograph's. `test/colours.mjs` compares the two.
 - **Each road is there once** (`once` in `tools/prepare-country.py`). The Census has 404 of its 1,148 km of streets twice or three times, under each of their names, and again
   the valley roads and farm lanes that are laid by hand (`approach-roads.json`, the sites' own): what runs along a road already there goes, the rest is led on to it. The older
   woods keep out of the streets and creeks too.

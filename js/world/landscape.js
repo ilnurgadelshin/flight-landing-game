@@ -11,7 +11,7 @@ import { GROUND_DETAIL_GLSL, groundDetailUniforms, loadGroundDetail } from './gr
 import {addGroundCover} from './ground-cover.js';
 import {CORRIDOR_GLSL,corridorUniforms,loadApproachCorridor} from './approach-corridor.js';
 import {GROUND_MATERIAL_GLSL,groundMaterialUniforms,loadGroundMaterials} from './ground-materials.js';
-import {AIRPORT_GROUND_GLSL,ROUGH_GRASS} from './airport-ground.js';
+import {AIRPORT_GROUND_GLSL,DULL_GLSL,ROUGH_GRASS} from './airport-ground.js';
 import {detailPavement,wearTexture} from './pavement.js';
 import {addNightLights} from './night-lights.js';
 import {addCars} from './cars.js';
@@ -184,6 +184,15 @@ export function buildLandscape(world) {
         land=mix(land,grown,roughland*.92);
         }
       }
+      // Farther off, where a pixel is longer than a tussock, the photographs alone were left: taken in April, a beige land round a green
+      // one. What grows there is as green as here: the mean of that same grass by the picture's own light and dark, without its tufts.
+      // (Outside the stretch that has its fields drawn, js/world/fields.js, they are in the picture: there half of its colour stays.)
+      float laid=smoothstep(8000.,7600.,abs(vGroundXZ.y))*smoothstep(14000.,13600.,abs(vGroundXZ.x-2000.)),beyond=(1.-ridge)*(airfield*uReady<1.?1.-clamp(cover.b,0.,1.):0.)*mix(.55,1.,laid)*(1.-clamp(sward,0.,1.))*uReady;
+      if(beyond>.01){
+        float lit=dot(land,vec3(.3,.59,.11));
+        beyond*=1.-smoothstep(.24,.42,lit)*.6;                                     // (roofs, quarries, snow-white greenhouses)
+        land=mix(land,vec3(.125,.129,.051)*(.50+lit*5.6)*(.90+.20*airportPatch(vGroundXZ*.0061+41.)),beyond*.88);
+      }
       float distant=smoothstep(700.,2200.,length(vViewPosition))*(1.-ridge)*(1.-roughland)*wild;
       if(distant>.01){
         float fine=1.-smoothstep(5.,18.,texel),middle=1.-smoothstep(20.,80.,texel);
@@ -238,7 +247,7 @@ export function buildLandscape(world) {
         normal=normalize(mix(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz,.5*ridge));
         normal=normalize(normal+groundX*roofTilt.x-groundZ*roofTilt.y);`)
       // (against the sun a wood has no sheen)
-      .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n        reflectedLight.indirectSpecular*=1.-.75*ridge; reflectedLight.directSpecular*=1.-ridge;')
+      .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n        reflectedLight.indirectSpecular*=1.-.75*ridge; reflectedLight.directSpecular*=1.-ridge; '+DULL_GLSL)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
         roughnessFactor=mix(roughnessFactor,.72+.28*legacySurface.b,
           max(surfaceMask,airfield)*closeSurface*uGroundMaterialsReady);
