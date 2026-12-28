@@ -187,7 +187,7 @@ export function buildLandscape(world) {
       // Farther off, where a pixel is longer than a tussock, the photographs alone were left: taken in April, a beige land round a green
       // one. What grows there is as green as here: the mean of that same grass by the picture's own light and dark, without its tufts.
       // (Outside the stretch that has its fields drawn, js/world/fields.js, they are in the picture: there half of its colour stays.)
-      float laid=smoothstep(8000.,7600.,abs(vGroundXZ.y))*smoothstep(14000.,13600.,abs(vGroundXZ.x-2000.)),beyond=(1.-ridge)*(airfield*uReady<1.?1.-clamp(cover.b,0.,1.):0.)*mix(.55,1.,laid)*(1.-clamp(sward,0.,1.))*uReady;
+      float laid=smoothstep(8000.,7600.,abs(vGroundXZ.y))*smoothstep(14000.,13600.,abs(vGroundXZ.x-2000.)),beyond=(1.-ridge)*(airfield*uReady<1.?1.-clamp(cover.b,0.,1.):0.)*mix(.55,1.,laid)*(1.-clamp(sward,0.,1.))*uReady*uWeave;
       if(beyond>.01){
         float lit=dot(land,vec3(.3,.59,.11));
         beyond*=1.-smoothstep(.24,.42,lit)*.6;                                     // (roofs, quarries, snow-white greenhouses)
