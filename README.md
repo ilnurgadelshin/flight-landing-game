@@ -1096,6 +1096,9 @@ The visual assets are bundled locally and need no map service, account or API ke
   as 46 m from the pavement (`MOWN`), light looking the way the mower drove and dark against it, and stands long and dry beyond. Damp hollows and dry crowns some
   car lengths wide are what the ground is seen to rush past by; along the pavement it is worn, and the service track has its two ruts. Each of these fades
   out before it is finer than a pixel. The tufts near the eye (computers, `ground-cover.js`) take the colour of the turf they stand in and its height.
+- **Each road is there once** (`once` in `tools/prepare-country.py`). The Census has 404 of its 1,148 km of streets twice or three times, under each of their names, and again
+  the valley roads and farm lanes that are laid by hand (`approach-roads.json`, the sites' own): what runs along a road already there goes, the rest is led on to it. The older
+  woods keep out of the streets and creeks too.
 - **The creeks lie in beds** below the grass: the ribbon stays on the land, whose squares are far too large for a ditch, and each of its pixels follows the line of
   sight down into the cross-section (`bed` in `js/world/country.js`; steep banks, 0.8 to 1.7 m), to the water or to a bank, lit as it stands. From a kilometre on they lie flat,
   as nobody could tell. A creek ends at the edge of the one it flows into (`mouths`).

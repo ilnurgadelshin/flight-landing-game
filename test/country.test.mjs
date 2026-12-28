@@ -101,7 +101,7 @@ console.log('\n[V6] The town west of the airport, the villages, farms and roads'
   const { creeks, ponds } = data, long = creeks.reduce((a, c) => a + c.points.reduce((q, p, i) => q + (i ? Math.hypot(p[0] - c.points[i - 1][0], p[1] - c.points[i - 1][1]) : 0), 0), 0) / 1000, dry = houses.filter((b) => creeks.some((c) => c.width > 4 && c.points.some(([x, z]) => Math.hypot(x - b.x, z - b.z) < c.width / 2 + 1))).length;
   check('creeks and ponds, none through the airport, hardly a house in them', long > 100 && ponds.length > 8 && creeks.every((c) => c.width > 2 && c.width < 14 && c.points.every(([x, z]) => !(Math.abs(x) < 2100 && z > -580 && z < 820))) && dry < 12, `${long.toFixed(0)} km, ${ponds.length} ponds; ${dry}`);
   check('no tree grows in a lake or the river', blocks(-5706, 5906, 0) && blocks(data.ponds.find((p) => p[0].length > 300)[0][0][0], data.ponds.find((p) => p[0].length > 300)[0][0][1], 1) && trees.every(([x, z]) => !ponds.some((p) => { let odd = false; for (let i = 0, r = p[0], j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) odd = !odd; return odd; })));
-  const ways = streets.filter((q) => q.kind === 0); check('the main roads carry cars', ways.length > 20 && carsFor(ways.map((w) => ({ ...w, every: 900 }))).length > 60, `${ways.length} stretches`);
+  const ways = streets.filter((q) => q.kind === 0); const carried = carsFor(ways.map((w) => ({ ...w, every: 900, most: 32 }))).length, km = ways.reduce((a, w) => a + measured(w.points).length, 0) / 1000; check('the main roads carry cars, about two a kilometre', km > 80 && km < 110 && carried > km * 1.6 && carried < km * 3, `${carried} on ${km.toFixed(0)} km`);
   const lamps = countryLamps(old, at, data), before = countryLamps(old, at), inTown = (l) => l.lamps.filter((q) => Math.abs(q.x - TOWN.x) < TOWN.w / 2 && Math.abs(q.z - TOWN.z) < TOWN.d / 2).length; check('its lamps burn at the real houses and streets, no invented ones there', inTown(lamps) > 1000 && inTown(before) === 0 && lamps.lamps.length > 9000 && lamps.lamps.length < 24000 && !TOWNS.some((t) => ['Centre Hall', 'Pleasant Gap'].includes(t[0])), `${inTown(lamps)}`);
 }
 
@@ -144,6 +144,15 @@ console.log('\n[V9] The colour of a field');
   const { lookOf, KIND } = await import('../js/world/fields.js'), { fields } = read('fields'), linear = (v) => (v / 255) ** 2.2, light = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, of = (k) => fields.filter((f) => f.k === k).map((f) => [f.c.map(linear), lookOf(k, f.c.map(linear), 1)]);
   check('a pasture has the photograph\'s own, as the rough grass round it', of(KIND.PASTURE).length > 300 && of(KIND.PASTURE).every(([photo, c]) => c.every((v, i) => v === photo[i])));
   const grain = of(KIND.GRAIN).map(([, c]) => c); check('young grain is green, and nowhere darker than the meadows', grain.length > 400 && grain.every((c) => light(c) > 0.111 && c[1] > c[0] && c[1] > c[2] * 1.5), `from ${Math.min(...grain.map(light)).toFixed(3)}`);
+}
+
+console.log('\n[V7] Each road once');
+{
+  const { unpack } = await import('../js/world/country.js'), { streets } = unpack(read('country')), hand = [...read('approach-roads').roads.map((r) => ({ points: r.points, width: 6.2 })), ...[read('valley-site'), ...read('approach-sites').sites].flatMap((q) => q.streets)];
+  const G = 40, grid = new Map(), all = [...hand.map((r) => ({ ...r, hand: true })), ...streets]; all.forEach((r, k) => { for (let i = 1; i < r.points.length; i++) { const [a, b] = [r.points[i - 1], r.points[i]]; for (let x = Math.floor((Math.min(a[0], b[0]) - 8) / G); x <= (Math.max(a[0], b[0]) + 8) / G; x++) for (let z = Math.floor((Math.min(a[1], b[1]) - 8) / G); z <= (Math.max(a[1], b[1]) + 8) / G; z++) { const key = x * 8192 + z; if (!grid.has(key)) grid.set(key, []); grid.get(key).push([a, b, k]); } } });
+  let twice = 0, far = 0; streets.forEach((s, n) => { let run = 0; const me = n + hand.length; for (let i = 1; i < s.points.length; i++) { const [a, b] = [s.points[i - 1], s.points[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; for (let d = 0; d < l; d += 5) { const x = a[0] + u[0] * d, z = a[1] + u[1] * d; far++;
+    const on = (grid.get(Math.floor(x / G) * 8192 + Math.floor(z / G)) || []).some(([p, q, k]) => { if (k === me) return false; const dx = q[0] - p[0], dz = q[1] - p[1], m = Math.hypot(dx, dz) || 1, t = ((x - p[0]) * dx + (z - p[1]) * dz) / (m * m); return t >= 0 && t <= 1 && Math.abs(u[0] * dx + u[1] * dz) / m > 0.95 && Math.hypot(x - p[0] - dx * t, z - p[1] - dz * t) < (all[k].hand ? 5 : 2.5); }); run = on ? run + 1 : 0; if (run > 5) twice++; } } });
+  check('no street runs along on another, or on a road laid by hand', twice <= 12 && far > 100000, `${twice} of ${far} steps of 5 m`);
 }
 
 console.log('\n[V8] Bridges');

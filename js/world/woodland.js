@@ -156,7 +156,7 @@ export async function addWoodland(world,photo,approachPhoto) {
   };
   const airportPixels=await pixels(photo),approachPixels=await pixels(approachPhoto);
   const rng=makeRng(812),patches=new Map(),forms=Array(atlas.rows).fill(0);
-  const corridor=world.approachCorridor,localTrees=[];
+  const corridor=world.approachCorridor,localTrees=[],street=(x,z)=>world.country?.blocks(x,z,1.5);       // (nor a tree in a street or a creek)
   const oppositeZones=corridor?.oppositeHills?.plantingZones||[];
   const upperZones=(corridor?.upperSlopes||[]).flatMap(t=>t.plantingZones);
   const airportZones=corridor?.airportCountryside?.plantingZones||[];
@@ -181,7 +181,7 @@ export async function addWoodland(world,photo,approachPhoto) {
           if(zone.strictBounds&&(x<x0||x>=x0+width||z<z0||z>=z0+depth))continue;
           const cover=corridor.sample(x,z),weight=cover[2];
           if(weight<.15||cover[0]+cover[1]>.35||localRng()>Math.min(1,weight*1.6))continue;
-          if(world.approachSiteExcludes?.(x,z)||protectedScenery(x,z,14)||world.approachBuildingExcludes?.(x,z)||world.approachRoadExcludes?.(x,z))continue;
+          if(world.approachSiteExcludes?.(x,z)||protectedScenery(x,z,14)||world.approachBuildingExcludes?.(x,z)||world.approachRoadExcludes?.(x,z)||street(x,z))continue;
           const stand=groveNoise(x/95+4,z/95-7),choice=localRng();
           const species=localRng();
           const row=choice<.07?4+Math.floor(localRng()*3):choice<.12?1+Math.floor(localRng()*3):species<.2+stand*.25?7:species<.68+stand*.12?0:8;
@@ -236,7 +236,7 @@ export async function addWoodland(world,photo,approachPhoto) {
     if(Math.abs(x)<2100&&Math.abs(z-120)<700)continue;
     if(Math.abs(z)<180&&x>1500&&x<3400)continue;
     if(world.approachSiteExcludes?.(x,z)||world.approachBuildingExcludes?.(x,z))continue;
-    if(world.approachRoadExcludes?.(x,z))continue;
+    if(world.approachRoadExcludes?.(x,z)||street(x,z))continue;
     const cover=corridor?.sample(x,z);
     if(cover&&cover[0]+cover[1]+cover[2]>.15)continue; // Reviewed fields stay open, woodland is planted below.
     const final=x>3900,pixels=final?approachPixels:airportPixels;

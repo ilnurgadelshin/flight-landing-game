@@ -294,7 +294,7 @@ export async function addCountry(world) {
     dark.geometry.dispose(); dark.geometry = new THREE.BufferGeometry(); dark.geometry.setAttribute('position', new THREE.Float32BufferAttribute(plainShades(outside, world.lightDir, world.groundLowDetail), 3));
   }; cast();
   const blocks = taken(data), glow = { set emissiveIntensity(v) { night.value = v * 2.2; }, get emissiveIntensity() { return night.value / 2.2; } }; glow.emissiveIntensity = world.tod === 'night' ? 0.55 : world.tod === 'dusk' ? 0.2 : 0;
-  world.country = { ...data, town, floor, blocks, gardens: gardens(data, blocks), light, shade, glow, cast, dark, triangles, ways: data.streets.filter((s) => s.kind === 0).map((s) => ({ points: s.points, width: s.width, name: 'Main road', speed: s.town ? 13 : 21, every: 900 })),
+  world.country = { ...data, town, floor, blocks, gardens: gardens(data, blocks), light, shade, glow, cast, dark, triangles, ways: data.streets.filter((s) => s.kind === 0).map((s) => ({ points: s.points, width: s.width, name: 'Main road', speed: s.town ? 13 : 21, every: 900, most: 32 })),
     update(eye) { flow.value = world.time % 3000; town.update(eye); for (const p of floors) p.mesh.visible = beside(p, eye) < STREETS_TO; } };
   return world.country;
 }
