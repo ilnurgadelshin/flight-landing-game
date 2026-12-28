@@ -222,14 +222,13 @@ export class World {
     })();
   }
 
-  /** Prepare scenery and, on high, nearby trees behind the menu, then warm current
+  /** Prepare scenery behind the menu, then warm current
    * shaders/uploads. Later tile uploads and scenario changes may still stall.
    * Progress: sceneryProgress. */
   prepareScenery(canWarm=()=>true) {
     return this.sceneryPrepared??=(async()=>{
-      const progress=this.sceneryProgress;progress.total+=2;   // the near trees and the warm-up
+      const progress=this.sceneryProgress;progress.total+=1;   // the warm-up
       await this.loadScenery();
-      try{await this.loadNearTrees?.();}finally{progress.done++;}
       // Yielding warm-up stops if Start's timeout has already released the flight.
       try{if(canWarm())await this.warmUp(canWarm);}catch(error){this.assetErrors.push(String(error));}finally{progress.done++;}
     })();
@@ -306,12 +305,6 @@ export class World {
       this.cumulus.dispose();this.cumulus=null;if(this.scenario)this.alps?.banks?.configure(this);
     }
     this.cloudGroup.visible=this.scenario?.id!=='storm';
-    this.requestNearTrees=null;
-    if(this.nearWoodland){
-      this.nearWoodland.group.visible=false;
-      for(const {t} of this.nearWoodland.active.values()){t.fade.setX(t.index,0);t.fade.needsUpdate=true;}
-      this.nearWoodland=null;
-    }
     this.cabinEnvironment?.reset();
   }
 
@@ -742,8 +735,6 @@ export class World {
     // (the opening behind the menu leaves the tiles of the first approach where they are: js/opening.js)
     if(!this.opening)this.groundDetail?.update(this.detailFocus(eye));
     this.groundCover?.update(eye); this.hillWoods?.update(eye); this.leafyTrees?.update(eye); this.fields?.update(eye); this.country?.update(eye); this.approachBuildings?.update?.(eye);
-    if(this.quality==='high'&&!this.opening)this.requestNearTrees?.(eye);
-    this.nearWoodland?.update(dt,eye);
     // Ordinary haze stays separate from cloud extinction along each viewing ray.
     const alt = eye.y,vis = this.visibility;
     const au = this.atmo.uniforms;

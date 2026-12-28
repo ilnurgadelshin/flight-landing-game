@@ -45,9 +45,9 @@ try{
         result.push({angle,covered,png:canvas.toDataURL().split(',')[1]});
       }
     }finally{renderer.setRenderTarget(previous);renderer.setClearColor(clear,alpha);geometry.dispose();target.dispose();}
-    const near=w.nearWoodland,eye=new T.Vector3(2530,18,352);near.settle(eye);near.settle(eye);
-    const versions=()=>near.pools.flatMap(p=>p.meshes.map(m=>[m.instanceMatrix.version,m.instanceColor?.version,m.geometry.attributes.treeDetailFade.version]));
-    const before=JSON.stringify(versions());for(let i=0;i<60;i++)near.update(1/60,eye);
+    const near=w.leafyTrees,eye=new T.Vector3(2530,18,352);near.update(eye);
+    const versions=()=>near.fine.flatMap(f=>[f.p.version,f.t.version]);
+    const before=JSON.stringify(versions());for(let i=0;i<60;i++)near.update(eye);
     return {views:result,stableBuffers:before===JSON.stringify(versions()),cloudCached:!!w.cumulus.material.defines.CACHED_DENSITY};
   });
   for(const view of views.views){await fs.writeFile(`test/output/${label}-canopy-${Math.round(view.angle)}.png`,Buffer.from(view.png,'base64'));delete view.png;}

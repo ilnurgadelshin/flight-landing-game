@@ -1,4 +1,5 @@
 // Isolated delivered-geometry/card comparisons plus a deterministic moving approach.
+// (Of versions until December 2026, by REVIEW_ROOT: since then no tree models are delivered, leafy-trees.js has those near the eye.)
 import {launchBrowser,scaledTimeout} from './browser.mjs';
 import {startServer} from './server.mjs';
 import {completeScenery} from './scene-ready.mjs';
@@ -16,6 +17,7 @@ try{
  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  await page.goto(url+'/?quality=high');await page.waitForFunction(()=>window.__sim,null,{timeout:scaledTimeout(120000)});await completeScenery(page);
+ if(!await page.evaluate(()=>!!window.__sim.world.nearWoodland)){console.log('No delivered tree models in this version: nothing to compare');process.exit(0);}
  const report=await page.evaluate(async record=>{
   const T=await import('/vendor/three.module.js'),s=window.__sim,w=s.world;
   s.start({startId:'short',scenarioId:'clear',seed:5});s.setTimeScale(0);s.setDrawing(false);s.game.state='menu';

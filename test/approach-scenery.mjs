@@ -67,27 +67,24 @@ try{
       }
       const racing=[detail.settle(new T.Vector3(2500,175,0)),detail.settle(new T.Vector3(8500,175,0))];
       await Promise.all(racing);
-      const near=w.nearWoodland;
-      if(near){
-        for(const [x,y,z] of [[2530,18,352],[2480,60,310],[6000,800,0],[4500,175,0]]){
-          near.settle(new T.Vector3(x,y,z));
-          if(near.count>48||near.triangles>2400000)throw new Error('Near tree pool exceeded its budget');
-        }
-        near.settle(new T.Vector3(2530,18,352));
+      // The leafy trees about the eye: both kinds, as many as may be, the older stands among them, none from high above.
+      const leafy=w.leafyTrees,near=[];
+      if(leafy)for(const [x,y,z] of [[2530,18,352],[2480,60,310],[6000,800,0],[4500,175,0]]){
+        leafy.update(new T.Vector3(x,y,z));near.push(leafy.fine.map(f=>f.mesh.geometry.instanceCount));
       }
       return {count:buildings.count,infillCount:buildings.infillCount,batches,triangles,parts:buildings.town.count,roofFaces,softShadowVertices,transparentShadowVertices,downwardRoofVertices,intrudingTrees,trees,
-        nearForms:near?.pools.length||0,nearCount:near?.count||0,nearTriangles:near?.triangles||0,
-        fadedCards:near?[...near.active.values()].filter(s=>s.t.fade.getX(s.t.index)>.1).length:0,
+        near,leafy:leafy?.count||0,
         treeForms:w.woodlandForms,largestCache,detailErrors:[...detail.errors],
         residentTiles:[...detail.cache.values()].map(e=>[e.texture.image.width,e.texture.image.height]),
         roadSections:w.approachRoads.roads.length,groundError:Math.max(...groundErrors),minimumRoadNormal:Math.min(...roadVertices),roadsFaceUp:roadVertices.every(y=>y>.8),assetErrors:w.assetErrors};
     });
     console.log(tier,stats);
     assert.equal(stats.count,data.buildings.length+infill.buildings.length);assert.equal(stats.infillCount,6);assert.equal(stats.downwardRoofVertices,0);
+    assert.equal(treeRequests.length,0,'No tree models are downloaded');
     if(tier==='high'){
-      assert.equal(stats.nearForms,9);assert.ok(stats.nearCount>5&&stats.nearCount<=48);assert.ok(stats.nearTriangles>10000&&stats.nearTriangles<=2400000);assert.ok(stats.fadedCards>5);
-      assert.equal(treeRequests.length,5);
-    }else {assert.equal(stats.nearForms,0);assert.equal(treeRequests.length,0);}
+      const sum=list=>list.reduce((a,b)=>a+b,0);assert.ok(sum(stats.near[0])>200&&sum(stats.near[1])>200&&sum(stats.near[2])===0);
+      assert.ok(stats.near.every(n=>n.every(v=>v<=4000)));assert.ok(stats.leafy>stats.trees*.5,'The older stands are leafy near the eye too');
+    }else assert.equal(stats.leafy,0);
     assert.ok(stats.softShadowVertices>100&&stats.transparentShadowVertices>100);assert.equal(stats.intrudingTrees,0);assert.deepEqual(stats.assetErrors,[]);assert.ok(stats.trees>5000);
     assert.equal(stats.roadSections,3);assert.ok(stats.roadsFaceUp);
     assert.ok(stats.groundError<.001,'Scenery must meet the actual rendered terrain on this tier');
@@ -106,11 +103,9 @@ try{
         if(shot!=='captain'){
           const camera=new T.PerspectiveCamera(50,innerWidth/innerHeight,1,60000);
           if(shot==='woodland'){
-            w.nearWoodland.settle(new T.Vector3(2530,18,352));
-            const stand=[...w.nearWoodland.active.values()].find(s=>(s.t.row===0||s.t.row>=7)&&s.fade>.7);
-            if(!stand)throw new Error('Expected a visible mature broadleaf tree for the close-up');
-            const t=stand.t;
-            camera.position.set(t.x+26,t.y+11,t.z+24);camera.lookAt(t.x,t.y+t.h*.5,t.z);
+            const {sceneryGroundHeight}=await import('/js/world/scenery-ground.js');
+            const t=w.woodlandTrees.filter(t=>t.row===0||t.row>=7).map(t=>({...t,y:sceneryGroundHeight(t.x,t.z,w.groundLowDetail),off:Math.hypot(t.x-2530,t.z-352)})).sort((a,b)=>a.off-b.off)[0];
+                        camera.position.set(t.x+26,t.y+11,t.z+24);camera.lookAt(t.x,t.y+t.h*.5,t.z);
           }
           else if(shot==='ground'){
             const {sceneryGroundHeight}=await import('/js/world/scenery-ground.js');
@@ -127,11 +122,6 @@ try{
         if(![0,1,2,3].some(i=>w.groundUniforms[`uDetailRect${i}`].value.w===1))throw new Error('Review camera has no active detail imagery');
       },shot);
       await page.screenshot({path:path.join(out,`approach-${tier}-${shot}.png`),timeout:300000});   // software rendering: a full frame can take over 30 s
-      if(shot==='woodland'){
-        await page.evaluate(()=>{const w=window.__sim.world;w.nearWoodland.group.visible=false;
-          for(const {t} of w.nearWoodland.active.values()){t.fade.setX(t.index,0);t.fade.needsUpdate=true;}w.render();});
-        await page.screenshot({path:path.join(out,'approach-high-woodland-cards.png'),timeout:300000});
-      }
       if(shot==='ground'){
         const surfacePixels=await page.evaluate(()=>{
           const w=window.__sim.world,c=document.createElement('canvas');c.width=640;c.height=400;
@@ -193,12 +183,5 @@ try{
     return {failed:w.groundDetail.errors.size,loaded:[...w.groundDetail.cache.values()].filter(e=>e.texture).length,ground:!!w.ground};
   });
   assert.ok(groundFallback.failed>0);assert.equal(groundFallback.loaded,0);assert.ok(groundFallback.ground);await missing.close();
-  const treeFailure=await browser.newPage();await treeFailure.route('**/scenery/*-near.glb',r=>r.abort());
-  await treeFailure.goto(url+'/?quality=high');await treeFailure.waitForFunction(()=>window.__sim,null,{timeout:scaledTimeout(120000)});await completeScenery(treeFailure);
-  const treesFallback=await treeFailure.evaluate(()=>{
-    const w=window.__sim.world;window.__sim.setDrawing(false);
-    return {woodland:!!w.woodland,near:!!w.nearWoodland,errors:w.assetErrors.length};
-  });
-  assert.deepEqual(treesFallback,{woodland:true,near:false,errors:1});await treeFailure.close();
-  console.log('Approach infill, bounded 3D trees, ground streaming, both tiers and missing-data/model fallbacks passed.');
+  console.log('Approach infill, leafy trees near the eye, ground streaming, both tiers and missing-data fallbacks passed.');
 }finally{await browser.close();server.close();}

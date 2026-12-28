@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { alpsHeight, gunzip } from './heights.js';
 import { makeRng } from '../physics/atmosphere.js';
 import { snow } from './season.js';
+import { BUSH } from './forest.js';
 import { CLUMP, cut, leafTexture, through, wholeTree } from './leaves.js';
 import { createWorkSlices } from '../world/work-slices.js';
 
@@ -39,13 +40,13 @@ function material(full, end, smooth, tone, close) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.7, side: THREE.DoubleSide, alphaToCoverage: smooth }), picture = leafTexture();
   m.onBeforeCompile = (sh, renderer) => {
     THREE.Material.prototype.onBeforeCompile.call(m, sh, renderer); sh.uniforms.uSnow = snow; sh.uniforms.uLeaves = { value: picture }; if (close) Object.assign(sh.uniforms, close.uniforms);              // (the haze: js/world/sky.js)
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 place, tree; varying vec3 vTint, vFar; varying vec2 vTile; varying vec3 vRound; uniform float uSnow;' + (close ? '\n' + close.glsl : ''))
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 place, tree; varying vec3 vTint, vFar; varying vec2 vTile; varying vec3 vRound; uniform float uSnow; ' + BUSH + (close ? '\n' + close.glsl : ''))
       .replace('#include <beginnormal_vertex>', `float needles = step(0., place.w); vec3 foot = place.xyz * ${UNIT.toFixed(3)}, eye_ = cameraPosition - (modelMatrix * vec4(foot, 1.)).xyz; float away = length(eye_), level = max(length(eye_.xz), .01);
         float share = min(1., pow(${full}. / max(away, 1.), 1.35)) * (1. - clamp((away - ${(end * 0.8).toFixed(1)}) / ${(end * 0.2).toFixed(1)}, 0., 1.)), grown = clamp((share - tree.w * .99) / ${GROW}, 0., 1.)${close ? ' * pictured(cameraPosition - eye_)' : ''};
         // (seen from above it leans back towards the eye, and is as wide as high)
-        vec2 span = vec2(tree.x * 21.25 * (1.7 - .7 * share), tree.y * 51.), to = eye_.xz / level; float dive = clamp(eye_.y / away, 0., 1.), flat_ = sqrt(1. - dive * dive); vec3 right = vec3(to.y, 0., -to.x), above = vec3(-to.x * dive, flat_, -to.y * dive);
+        vec2 span = vec2(tree.x * 21.25 * (1.7 - .7 * share), tree.y * 51.), to = eye_.xz / level; float low_ = (1. - needles) * bush(span.y), dive = clamp(eye_.y / away, 0., 1.), flat_ = sqrt(1. - dive * dive); vec3 right = vec3(to.y, 0., -to.x), above = vec3(-to.x * dive, flat_, -to.y * dive);
         vec3 objectNormal = vec3(to.x, 0., to.y); vRound = vec3(position.xy, needles);`)
-      .replace('#include <begin_vertex>', `vec3 transformed = foot + (vec3(0., span.y * .5, 0.) + right * position.x * span.x * .53 + above * position.y * mix(span.y, span.x, dive * dive) * .51) * grown;
+      .replace('#include <begin_vertex>', `vec3 transformed = foot + (vec3(0., span.y * settled(.5, low_), 0.) + right * position.x * span.x * .53 + above * position.y * mix(span.y * (1. + .42 * low_), span.x, dive * dive) * .51) * grown;
         float high = .5 + .5 * position.y, light = .72 + .5 * tree.z, lit = .62 + .42 * high; vTint = mix(mix(vec3(.036, .054, .021), vec3(.027, .052, .018), tree.z), mix(vec3(.020, .037, .024), vec3(.016, .037, .019), tree.z), needles) * light * lit;
         // (winter: spruces dusted white, the most on their upper boughs; the others bare)
         vTint = mix(vTint, mix(vec3(.21, .195, .185) * (.75 + .4 * high) * light, mix(vTint, vec3(.60, .65, .72), .20 + .42 * high * tree.z), needles), uSnow);

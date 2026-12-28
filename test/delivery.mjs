@@ -20,7 +20,7 @@ try{
     assert.ok(!startup.some(r=>/-near\.glb|\/detail\/|\/approach-buildings\.json|\/approach-corridor\.(png|json)|\/grass-patches/.test(r.name)),'No optional scenery before the menu');
     assert.ok(sum(startup)<(tier==='high'?15e6:9e6),`${tier} startup budget: ${sum(startup)}`);
     assert.ok(!startup.some(r=>/\/service-wear/.test(r.name)),'The cockpit wear mask loads behind the menu');
-    // behind the menu: the scenery, the near trees on high, and the warm-up
+    // behind the menu: the scenery and the warm-up
     await page.waitForFunction(()=>window.__sim.world.sceneryPrepared,null,{timeout:scaledTimeout(30000)});
     await page.evaluate(async()=>{await window.__sim.world.sceneryPrepared;});
     const prepared=await resources(),progress=await page.evaluate(()=>window.__sim.world.sceneryProgress);
@@ -34,9 +34,9 @@ try{
     await page.evaluate(()=>{window.__sim.start({startId:'short',seed:5});});
     await page.waitForTimeout(3000);
     const flight=(await resources()).slice(prepared.length).map(r=>r.name.replace(url,''));
-    const status=await page.evaluate(()=>({errors:window.__sim.world.assetErrors,trees:window.__sim.world.nearWoodland?.pools.length||0}));
+    const status=await page.evaluate(()=>({errors:window.__sim.world.assetErrors,trees:window.__sim.world.leafyTrees?.count||0}));
     assert.deepEqual(flight,[],'A flight downloads nothing: its scenery is already prepared');
-    assert.deepEqual(errors,[]);assert.deepEqual(status.errors,[]);assert.equal(status.trees,tier==='high'?9:0);
+    assert.deepEqual(errors,[]);assert.deepEqual(status.errors,[]);assert.ok(tier==='high'?status.trees>50000:status.trees===0,`${status.trees} trees leafy near the eye`);assert.ok(!prepared.some(r=>/-near\.glb|modular_/.test(r.name)),'Neither tree models nor facade kits are fetched any more');
     const result={tier,startupBytes:sum(startup),preparedBytes:sum(prepared)};report.push(result);console.log(result);
     await page.close();
   }
@@ -68,7 +68,7 @@ try{
     const ray=new T.Raycaster(new T.Vector3(8250,1000,2400),new T.Vector3(0,-1,0));w.ground.updateMatrixWorld(true);
     const height=ray.intersectObject(w.ground,true)[0].point.y;
     if(Math.abs(height-sceneryGroundHeight(8250,2400,w.groundLowDetail))>.001)throw new Error('Quality fallback changed scenery registration');
-    if(w.nearWoodland||w.loadNearTrees)throw new Error('Low fallback should not request near-tree models');
+    if(w.leafyTrees)throw new Error('Low fallback has the trees\' pictures alone');
     if(w.assetErrors.length)throw new Error(w.assetErrors.join('\n'));
   });
   console.log('Slow automatic selection:',selected);await auto.close();

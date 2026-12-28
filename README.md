@@ -856,10 +856,10 @@ then appears complete, about 0.3 s later and far ahead; the tiles on screen stay
 The tiles prepared behind the menu are the short final's (the one start inside them), and the
 menu brings them back after a flight; a jump of more than a kilometre (a new flight elsewhere,
 a reposition) copies its tiles at once, as the view changes anyway.
-Scenario changes and the first cabin reflection capture can still stall. Preparation includes all five nearby-tree models on high quality.
+Scenario changes and the first cabin reflection capture can still stall.
 
 Shadows are drawn only when they change. The airport's large sun shadow map is static; it is
-redrawn when scenery arrives and when nearby 3D trees or their fades change, at most once a second for tree updates.
+redrawn when scenery arrives.
 The flight deck's shadow map follows the aircraft every frame, so it holds only what casts a
 visible shadow: modeled lettering (flush with the panels, but half the deck's triangles) and
 parts under 3 cm receive shadows without casting them.
@@ -907,14 +907,12 @@ The visual assets are bundled locally and need no map service, account or API ke
   short final. The underlying NAIP survey is generally 0.6 m. Close woodland uses nine
   authored forms from three broadleaf sources plus pine and fir, baked into 216 canopy views
   from CC0 models. Spatial grouping varies the mature crown silhouettes.
-  On high quality, nearby crowns transition to the same models' 3D branches and leaves
-  within 180 m, with fixed instance and triangle budgets. Distant and low-quality trees
+  On high quality the trees near the eye are leafy ones, on computers as on phones: a core and clumps of leaves about it, 260 to 420 m
+  out (`js/world/leafy-trees.js`); bushes stand with their leaves in the ground. Distant and low-quality trees
   use camera-facing quads blending eight azimuths and side/oblique/overhead elevations,
   so crowns retain their area when viewed from above. A lower foliage cutoff retains fine leaves
-  after those views are blended and minified; larger crowns retain the original outline for
-  their transition to 3D geometry. Settled near trees reuse their buffers.
-  The distant views are baked from the delivered geometry, and selection hysteresis plus a
-  common fade rate reduce visible detail changes.
+  after those views are blended and minified.
+  (Until December 2026 the 48 nearest on computers were the models these views are baked from, 15.6 MB to fetch, thin, and the firs bare.)
   Reviewed ground extends along 6.9 km of final. **91 close field/woodland boundaries**,
   both hillside maps, the upper approach slopes and airport countryside guide ground
   materials and planting across about **3087 hectares** on high quality. Meadow,
@@ -1252,8 +1250,7 @@ software drawing vary by a tenth from run to run, too much to see a change of a 
 and visible site surfaces, with matched cockpit descent recordings and high/low screenshots.
 `node test/approach-sites.mjs` checks the two opposite-side sites, all sixteen roofs,
 access-lane connections, ground contact and planting, plus missing/invalid extension-data fallback.
-`node test/tree-transitions.mjs` compares image/geometry silhouettes and records a moving
-woodland pass while checking instance, triangle and fade-speed limits.
+`node test/tree-transitions.mjs` did so for the tree models that were delivered until December 2026 (`REVIEW_ROOT`).
 `npm run test:corridor` checks land-cover registration, transfer and planting budgets,
 field/building/road clearance, rendered surface changes on both sides and quality tiers,
 normal cockpit views and missing-mask fallback.
@@ -2511,8 +2508,7 @@ head-up, navigation, pedestal, overhead, night, airport and close-approach weath
 in `test/output/rebuild-*.png`.
 It uses the actual game renderer and requires Playwright Chromium, like the browser suite.
 
-`node test/performance-integration.mjs` checks tree-shadow refresh through LOD fades, stable
-shadow caching, warm-up cancellation and the UI Start gate (duplicate presses and timeout
+`node test/performance-integration.mjs` checks warm-up cancellation and the UI Start gate (duplicate presses and timeout
 fallback). It uses the same renderer backend selection as the other graphics checks.
 
 `npm run test:lighting` checks rendered panel readability through repeated day/night/weather
