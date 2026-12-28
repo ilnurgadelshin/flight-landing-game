@@ -39,8 +39,8 @@ try {
   const bare = await row(on, 0), caps = now.map((v, i) => i).filter((i) => Math.abs(now[i] - bare[i]) > 6), from_ = (q) => caps.reduce((a, i) => a + Math.abs(q[i] - old[i]), 0) / caps.length; await on.page.evaluate(() => window.__sim.world.sharp.sort());
   check('the knobs hide the lines behind them', now.length === old.length && caps.length > 40 && from_(now) < 5 && from_(now) < from_(bare) * 0.4, `at ${caps.length} spots ${from_(now).toFixed(1)} from the old picture; ${from_(bare).toFixed(1)} when their caps hide nothing`);
   await on.page.screenshot({ path: 'test/output/sharp-screen-computer.png' });
-  const back = await on.page.evaluate(() => { const s = window.__sim, w = s.world, c = w.renderer.domElement, out = []; s.scaler.reduceEffects(); look('cockpit'); out.push([c.width, w.quality, !!w.sharp.on, w.sharp.text.filter((o) => !(o.layers.mask & 1)).length]); s.scaler.reduceEffects(); look('cockpit'); out.push([c.width, w.quality, !!w.sharp.on]); return out; });
-  check('when a computer cannot keep up it goes first, then the good graphics', JSON.stringify(back) === JSON.stringify([[1200, 'high', false, 0], [1200, 'low', false]]), JSON.stringify(back));
+  const back = await on.page.evaluate(() => { const s = window.__sim, w = s.world, c = w.renderer.domElement, out = []; s.scaler.reduceEffects(); look('cockpit'); out.push([c.width, w.quality, !!w.sharp.on, w.sharp.text.filter((o) => !(o.layers.mask & 1)).length]); s.scaler.reduceEffects(); look('cockpit'); out.push([w.quality, w.wantsLower]); w.reduceQuality(); look('cockpit'); out.push([c.width, w.quality, !!w.sharp.on]); return out; });
+  check('when a computer cannot keep up it goes first, then what needs no new shader, and the good graphics after the flight', JSON.stringify(back) === JSON.stringify([[1200, 'high', false, 0], ['high', true], [1200, 'low', false]]), JSON.stringify(back));
   await off.page.evaluate(() => window.__sim.world.reduceQuality());
   await same('with the simple graphics', {}, 'cockpit');
   // (the old canvas is see-through at the edges of leaves, one pixel in fifty: the screen does not show that, a copy of the canvas does)

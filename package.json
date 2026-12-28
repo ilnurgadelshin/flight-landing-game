@@ -19,6 +19,7 @@
     "test:woodland-preparation": "node test/woodland-preparation.mjs",
     "test:woodland-lighting": "node test/woodland-lighting.mjs",
     "test:woodland-shadows": "node test/woodland-shadows.test.mjs && node test/woodland-density.test.mjs && node test/woodland-shadows.mjs",
+    "test:frozen": "node test/frozen.mjs",
     "test:windshield": "node test/windshield.mjs",
     "test:rain": "node test/rain-field.test.mjs && node test/rain-motion.mjs",
     "test:cumulus": "node test/weather-assets.test.mjs && node test/cumulus-lighting.mjs && node test/cumulus-review.mjs",

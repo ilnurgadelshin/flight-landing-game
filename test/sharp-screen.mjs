@@ -52,8 +52,8 @@ try {
 
   await on.page.screenshot({ path: 'test/output/sharp-screen.png' });
   // a phone that cannot keep up: first this goes, then the good graphics
-  const back = await on.page.evaluate(() => { const s = window.__sim, w = s.world, c = w.renderer.domElement, out = []; s.scaler.reduceEffects(); look('cockpit'); out.push([c.width, w.quality, !!w.sharp?.on, w.sharp?.text.filter((o) => !(o.layers.mask & 1)).length]); s.scaler.reduceEffects(); look('cockpit'); out.push([c.width, w.quality, !!w.sharp]); return out; });
-  check('when a phone cannot keep up it goes first, then the good graphics', JSON.stringify(back) === JSON.stringify([[960, 'high', false, 0], [960, 'low', false]]), JSON.stringify(back));
+  const back = await on.page.evaluate(() => { const s = window.__sim, w = s.world, c = w.renderer.domElement, out = []; s.scaler.reduceEffects(); look('cockpit'); out.push([c.width, w.quality, !!w.sharp?.on, w.sharp?.text.filter((o) => !(o.layers.mask & 1)).length]); s.scaler.reduceEffects(); look('cockpit'); out.push([w.quality, w.wantsLower]); w.reduceQuality(); look('cockpit'); out.push([c.width, w.quality, !!w.sharp]); return out; });
+  check('when a phone cannot keep up it goes first, then what needs no new shader, and the good graphics after the flight', JSON.stringify(back) === JSON.stringify([[960, 'high', false, 0], ['high', true], [960, 'low', false]]), JSON.stringify(back));
   check('no errors', !on.errors.length && !off.errors.length, [...on.errors, ...off.errors].slice(0, 2).join(' | '));
 } finally { await browser.close(); server.close(); }
 console.log(`\n${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);

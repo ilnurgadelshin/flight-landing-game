@@ -27,12 +27,14 @@ import { Opening } from './opening.js';
 import { Logbook } from './logbook.js';
 import { selectGraphicsQuality } from './graphics-quality.js';
 import { recorded } from './atc.js';
+import { Trouble, interrupted, takeUp } from './trouble.js';
 
 const params = new URLSearchParams(location.search);
 // phones get the lighter scene; their resolution then adapts to the frame rate (see ResolutionScaler)
 const lowDetail = params.has('lowdetail') || phone;
 // Desktop auto mode measures rendered frames; explicit ?quality= overrides it.
-const quality = ['high', 'low'].includes(params.get('quality')) ? params.get('quality') : undefined;
+// (after the phone took the graphics back a second time: the simple ones, which need less memory)
+const quality = ['high', 'low'].includes(params.get('quality')) ? params.get('quality') : interrupted()?.count > 1 ? 'low' : undefined;
 // ?selftest: what each part of the picture costs on this device (js/self-test.js)
 const selfTest = params.has('selftest');
 const autoQuality=!selfTest&&!quality&&!lowDetail&&!touchFirst;
@@ -174,9 +176,9 @@ async function boot() {
   // a minute, and the rest streams in.
   let sceneryReady = false, sceneryWait = null;
   const prepareScenery = () => world.prepareScenery(() => game.state === 'menu')
-    .then(() => { sceneryReady = true; }, (err) => { console.warn('Scenery preparation failed:', err); sceneryReady = true; });
-  const afterScenery = (begin) => {
-    if (sceneryReady) return begin();
+    .then(() => { if (game.state === 'menu' && drawing) opening.draw(0); sceneryReady = true; }, (err) => { console.warn('Scenery preparation failed:', err); sceneryReady = true; });
+  const afterScenery = async (begin) => {
+    if (sceneryReady) { if (settling) await settling; return begin(); }
     if (sceneryWait) return;                                   // already waiting: another press does nothing
     const p = world.sceneryProgress;
     const show = () => ui.showLoading(`Loading scenery… ${Math.round(100 * p.done / Math.max(1, p.total))}%`);
@@ -196,7 +198,7 @@ async function boot() {
   ui.onDemo = (opts) => { armAudio(); platform.enterFullscreen(); tiltFromTap(); afterScenery(() => game.start(Object.assign({}, opts, { demo: true }))); };
   ui.onResume = () => game.togglePause();
   ui.onQuit = () => game.quitToMenu();
-  ui.onAgain = () => { platform.enterFullscreen(); tiltFromTap(); game.start(Object.assign({}, game.opts, { skipSchool: true, demo: false })); };
+  ui.onAgain = async () => { platform.enterFullscreen(); tiltFromTap(); await settleGraphics(); game.start(Object.assign({}, game.opts, { skipSchool: true, demo: false })); };
   ui.onHelp = () => game.action('help');
   // the results screen's replay: any key, click or tap returns to the results
   ui.onReplay = () => { if (replay.start()) ui.setReplay(true); };
@@ -205,19 +207,41 @@ async function boot() {
   window.addEventListener('keydown', endReplay, true); window.addEventListener('pointerdown', endReplay, true);
   game.on('state', ({ state }) => { if (state !== 'finished') replay.stop(); else ui.setReplay(false, replay.available); });
 
+  // ---- the phone takes the graphics back (it needs the memory), or every frame goes wrong: the flight waits, and the page says so
+  const trouble = new Trouble({ canvas, game, ui, resume: (flight) => { armAudio(); platform.enterFullscreen(); tiltFromTap(); afterScenery(() => takeUp(game, flight)); } });
+  trouble.offer();
+
+  // ---- a flight that was too slow for the better graphics gets the simpler ones once it is over: the change builds
+  // most of the shaders anew, which takes seconds (World.lighten)
+  let settling = null;
+  const settleGraphics = () => settling ??= !world.wantsLower ? null : (async () => {
+    ui.showLoading('Adjusting the graphics…'); await new Promise((r) => setTimeout(r, 50));
+    try { world.reduceQuality(); await world.warmUp(); if (game.state === 'menu' && drawing) opening.draw(0); } catch (error) { console.warn('Graphics not adjusted:', error); } finally { ui.hideLoading(); settling = null; }
+  })();
+  game.on('state', ({ state }) => { if (state === 'menu') settleGraphics(); });
+
   // ---- main loop
   let last = performance.now();
   let frames = 0, fpsT = 0, lastDraw = 0;
   // wallTime: frame time seen by the loop; frameTime: the part handed to the game (after the 1 s cap)
-  const stats = { fps: 0, frameMs: 0, frames: 0, wallTime: 0, frameTime: 0 };
+  const stats = { fps: 0, frameMs: 0, frames: 0, wallTime: 0, frameTime: 0, failed: 0 };
   // tests without a graphics card switch the 3D drawing off (software rendering is ~95% of a
   // frame) and draw on demand when they look at pixels; everything else runs as usual
   let drawing = true;
   const pacer = new FramePacer(), whole = scaler.enabled && touchFirst || params.has('stats') ? new WholeFrame(world.renderer) : null;
   const readout = params.has('stats') ? new FrameStats(world, pacer, whole) : null;
   let sharpness = world.pixelRatio, quiet = false;
+  // One frame that goes wrong must not be the last: the next is asked for first, and the fault is reported (once each).
+  const faults = new Set();
   function frame(now) {
-    if (pacer.skip(now)) { requestAnimationFrame(frame); return; }   // a fast display: every second refresh
+    requestAnimationFrame(frame);
+    try { step(now); stats.failed = 0; } catch (error) {
+      if (++stats.failed === 120) trouble.show('fault');                       // (two seconds of nothing else)
+      if (!faults.has(String(error))) { faults.add(String(error)); setTimeout(() => { throw error; }); }
+    }
+  }
+  function step(now) {
+    if (pacer.skip(now)) return;            // a fast display: every second refresh
     let dt = (now - last) / 1000; last = now;
     stats.wallTime += dt;
     if (dt > 1.0) dt = 1.0;                 // tab was hidden etc. — never integrate a huge step
@@ -253,7 +277,6 @@ async function boot() {
     stats.onFrame?.(dt * 1000, stats.frameMs);
     stats.frames++;
     frames++; fpsT += dt; if (fpsT >= 1) { stats.fps = frames / fpsT; frames = 0; fpsT = 0; }
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
@@ -274,7 +297,7 @@ async function boot() {
     audioLog: () => audio.log,
     result: () => game.result,
     press: (code) => input.press(code), release: (code) => input.release(code),
-    replay, pacer, opening,
+    replay, pacer, opening, trouble,
     setDrawing: (on) => { drawing = !!on; },
     drawNow: () => view.draw(),
     errors: [],

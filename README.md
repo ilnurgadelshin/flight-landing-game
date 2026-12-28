@@ -804,7 +804,16 @@ resolution goes down only where that helps (`ResolutionScaler`): when two steps 
 were, something else takes the time, and the pixels come back; as they cost nothing then, the picture gets sharper
 step by step for as long as the frames stay the same. It looks again after a minute, then ever less often, and at once
 when the frames get much slower. A phone never gets fewer pixels than its layout has, and up to two and a half times as many each way.
-On a phone each pixel is cheap as well. Its **depth buffer is a plain one**: a logarithmic one makes every shader write
+A phone aims at 48 frames a second or more: at 40, every second frame is shown twice.
+
+**The picture must never stand still while the sound goes on** (`test/frozen.mjs`). In flight the game may give up only
+what needs no new shader (`World.lighten`: the sharp lettering, the glow, the leaves and grass about the eye). The simple
+graphics have other shaders for almost every material: built in the middle of an approach they stopped an iPhone's
+picture and readouts while the engines went on sounding. They come after the flight, behind a message, and are ready
+before the next one. The sky's light keeps its size then, as every material's shader knows it. One frame that goes wrong
+is reported and is not the last; if two seconds of them do, or if the device takes the graphics back (a phone short
+of memory does), the flight is paused, the page says so, and after a reload it goes on from where it was
+(`js/trouble.js`). On a phone each pixel is cheap as well. Its **depth buffer is a plain one**: a logarithmic one makes every shader write
 the depth, and then the chip cannot leave out what is hidden behind something else. A plain one is fine only near its
 near plane, so that is put as far out as nothing can be closer, by the eye's height (`World.renderPlain`). What the
 flight deck covers, over half of the picture, is not shaded at all, and the ground reads only the photographs that

@@ -59,6 +59,7 @@ body.pad #touch { display: none !important; }
 .muted { color: var(--muted); font-size: 13px; }
 #pause .panel button { margin: 4px; }
 #rotate { z-index: 40; background: rgba(5, 8, 12, 0.96); }
+#trouble { z-index: 45; }          /* (over the pause it makes) */
 /* the approach chart over everything but the rotate notice; a tap zooms it to full size, then it scrolls */
 #chart { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,0.72);
   padding: calc(var(--sat) + 6px) calc(var(--sar) + 6px) calc(var(--sab) + 6px) calc(var(--sal) + 6px); }

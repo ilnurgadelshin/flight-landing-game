@@ -80,7 +80,7 @@ export class CabinEnvironment {
         scene.updateMatrixWorld(true);
         // with the sun's shadow in the cabin as it is now, and the flight's own drawn afresh after it
         if(w.cabinShadow){w.cockpitSun.shadow.needsUpdate=true;w.cabinShadow.stale=true;}
-        target=this.pmrem.fromScene(scene,0,.025,120,{size:w.quality==='high'?128:64,position:eye});
+        target=this.pmrem.fromScene(scene,0,.025,120,{size:w.envSize||128,position:eye});
         if(!validCabinCapture(w.renderer,target))throw new Error('Invalid cabin reflection pixels');
         capture={target,inverseRotation:this.rotation.clone().invert()};
       }catch(error){
