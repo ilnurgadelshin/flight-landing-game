@@ -127,6 +127,18 @@ console.log('\n[V10] The older houses');
   const pitched = older.filter((h) => h.rise > 0.5).length, kinds = new Set(older.map((h) => h.kind)); check('with roofs and heights of houses, barns and sheds', pitched > older.length * 0.9 && older.every((h) => h.eaves >= 2.4 && h.eaves < 9 && h.rise < 7) && [HOUSE.HOUSE, HOUSE.BARN, HOUSE.SHED].every((k) => kinds.has(k)), `${pitched} pitched`);
 }
 
+console.log('\n[V11] The beds of the creeks');
+{
+  const { BED_GLSL, BED, mouths, unpack } = await import('../js/world/country.js');
+  // (the shader's own function, as JavaScript, against a line of sight followed down step by step)
+  const bed = new Function('across', 'half_', 'slope', 'deep', 'run', 'const { abs, min, max } = Math, clamp = (v, a, b) => min(b, max(a, v)), vec3 = (...v) => v;' + BED_GLSL.replace(/vec3 bed\([^)]*\) \{/, '').replace(/\bfloat /g, 'let ').replace(/\}\s*$/, ''));
+  const depth = (x, half, slope, deep) => deep * Math.max(0, Math.min(1, (half + slope - Math.abs(x)) / slope)), traced = (x, half, slope, deep, run) => { const n = 6000; for (let i = 1; i <= n; i++) { const y = deep * i / n, at = x + run * y; if (depth(at, half, slope, deep) <= y) return [at, y / deep]; } return [x + run * deep, 1]; };
+  let worst = 0, most = 0, water = 0, banks = 0; for (const half of [1.2, 2.5, 6.5]) for (const run of [-12, -3, -1.2, -0.4, 0, 0.3, 0.9, 2, 7, 30]) for (let x = -half - BED.SLOPE + 0.02; x < half + BED.SLOPE; x += 0.11) { const deep = Math.min(BED.DEEP[2], BED.DEEP[0] + BED.DEEP[1] * half), [at, low, bank] = bed(x, half, BED.SLOPE, deep, run), [t, d] = traced(x, half, BED.SLOPE, deep, run); worst = Math.max(worst, Math.abs(at - t) / (1 + Math.abs(run) * 0.02)); most = Math.max(most, Math.abs(low - d)); if (bank) banks++; else water++; }
+  check('every pixel shows what its line of sight meets', worst < 0.05 && most < 0.02 && water > 200 && banks > 200, `to ${(worst * 100).toFixed(1)} cm, ${water} on water, ${banks} on a bank`);
+  const { creeks } = unpack(read('country')), drawn = mouths(creeks), ends = drawn.flatMap((c) => c.mouth).filter(Boolean).length, length = (list) => list.reduce((a, c) => a + c.points.slice(1).reduce((b, p, i) => b + Math.hypot(p[0] - c.points[i][0], p[1] - c.points[i][1]), 0), 0);
+  check('a creek ends at the edge of the one it flows into', ends > 10 && drawn.every((c) => c.points.length > 1) && length(creeks) - length(drawn) < ends * 12, `${ends} mouths, ${(length(creeks) - length(drawn)).toFixed(0)} m shorter`);
+}
+
 console.log('\n[V9] The colour of a field');
 {
   const { lookOf, KIND } = await import('../js/world/fields.js'), { fields } = read('fields'), linear = (v) => (v / 255) ** 2.2, light = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, of = (k) => fields.filter((f) => f.k === k).map((f) => [f.c.map(linear), lookOf(k, f.c.map(linear), 1)]);
