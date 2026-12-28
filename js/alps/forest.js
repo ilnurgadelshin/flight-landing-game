@@ -37,13 +37,16 @@ function stemmed(shape, r, top) { const v = shape.at.length / 3; for (const y of
 
 const VERTEX = `attribute float shade; attribute vec4 place, tree; uniform float uReach; varying vec3 vTint;`;
 const TINT = `float light = tree.z * 2., green = tree.w, kin = fract(place.w * 5.31); vec3 broad = mix(vec3(.050, .056, .022), vec3(.030, .054, .017), green) * mix(vec3(1.32, 1.12, .82), vec3(.80, .94, 1.12), kin), needle = mix(vec3(.026, .036, .022), vec3(.019, .036, .017), green); vTint = (uSpruce > .5 ? needle : broad) * light * shade; vTint = mix(vTint, uSpruce > .5 ? mix(vTint, vec3(.60, .65, .72), .22 + .45 * position.y * fract(place.w * 7.)) : vec3(.235, .215, .205) * (.62 + .5 * shade) * mix(1., light, .5), uSnow);`;
-const PLACED = `vec2 span = vec2(tree.x, tree.y) * 25.5 * vec2(1., 2.); float c = cos(place.w), s = sin(place.w);
+/** A bush (what is lower than some 4.5 m) has no stem to stand on: its leaves come down to the ground and into it. y: how far up a tree of one metre. */
+export const BUSH = `float bush(float tall) { return 1. - smoothstep(4.2, 5.4, tall); }
+  float settled(float y, float low) { return mix(y, (y - .31) * 1.42, low); }`;
+const PLACED = `vec2 span = vec2(tree.x, tree.y) * 25.5 * vec2(1., 2.); float c = cos(place.w), s = sin(place.w), low_ = (1. - uSpruce) * bush(span.y);
   // the core grows out of nothing where the picture of the whole tree gives way to it, instead of appearing
-  float stem = step(shade, .31), come = smoothstep(uReach * .985, uReach * .84, distance((modelMatrix * vec4(place.xyz, 1.)).xz, cameraPosition.xz)), grown = come * mix(.74 * (uSnow > .5 && uSpruce < .5 ? 0. : 1.), 1., stem);
-  vec3 q = vec3(position.x * span.x * grown, (uSpruce < .5 ? mix((position.y - .62) * grown + .62, position.y, stem) : position.y * come) * span.y, position.z * span.x * grown);
+  float stem = step(shade, .31), come = smoothstep(uReach * .985, uReach * .84, distance((modelMatrix * vec4(place.xyz, 1.)).xz, cameraPosition.xz)), grown = come * mix(mix(.74, .56, uSpruce) * (uSnow > .5 && uSpruce < .5 ? 0. : 1.), 1., stem);
+  vec3 q = vec3(position.x * span.x * grown, settled(uSpruce < .5 ? mix((position.y - .62) * grown + .62, position.y, stem) : position.y * come * .97, low_) * span.y, position.z * span.x * grown);
   vec3 transformed = place.xyz + vec3(c * q.x + s * q.z, q.y, c * q.z - s * q.x);
   ${TINT}
-  vTint *= .62;                    // (what the leaves about it leave of the light)
+  vTint *= mix(.62, .40, uSpruce); // (what the leaves about it leave of the light)
   // (in the shadow of a house, tree by tree)
   vTint *= mix(.42, 1., cityLight((modelMatrix * vec4(place.x, place.y + span.y * (.35 + .5 * position.y), place.z, 1.)).xyz, vec3(0., 1., 0.)).x);`;
 /** The cores and stems. */
@@ -51,13 +54,13 @@ function coreMaterial(kind, reach, city) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.7 });
   m.onBeforeCompile = (sh, renderer) => { THREE.Material.prototype.onBeforeCompile.call(m, sh, renderer);     // (the haze: js/world/sky.js)
     Object.assign(sh.uniforms, { uShade: city.uShade, uShades: city.uShades, uLay: city.uLay, uLayOn: city.uLayOn, uSnow: snow, uReach: reach, uSpruce: { value: kind === KIND.SPRUCE ? 1 : 0 } });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX} uniform float uSpruce, uSnow; ${CITY_GLSL}`).replace('#include <beginnormal_vertex>', `float turnC = cos(place.w), turnS = sin(place.w); vec3 objectNormal = vec3(turnC * normal.x + turnS * normal.z, normal.y, turnC * normal.z - turnS * normal.x);`).replace('#include <begin_vertex>', PLACED);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX} uniform float uSpruce, uSnow; ${CITY_GLSL} ${BUSH}`).replace('#include <beginnormal_vertex>', `float turnC = cos(place.w), turnS = sin(place.w); vec3 objectNormal = vec3(turnC * normal.x + turnS * normal.z, normal.y, turnC * normal.z - turnS * normal.x);`).replace('#include <begin_vertex>', PLACED);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vTint;`).replace('#include <color_fragment>', 'diffuseColor.rgb = vTint;');
     // (light goes through leaves: a crown against the sun is not black)
-    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= 1.45;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= 1.45; reflectedLight.directSpecular *= .12; reflectedLight.indirectSpecular *= .3;');       // (nor does it shine grey between them)
   };
-  m.customProgramCacheKey = () => `alps-tree-${kind}`; return m;
+  m.customProgramCacheKey = () => `alps-tree-${kind}-2`; return m;
 }
 
 /** The clumps of leaves about the cores: squares that face the eye, each with its part of one picture. */
@@ -66,9 +69,9 @@ function leafMaterial(kind, reach, city, picture, smooth) {
   m.onBeforeCompile = (sh, renderer) => { THREE.Material.prototype.onBeforeCompile.call(m, sh, renderer);
     Object.assign(sh.uniforms, { uShade: city.uShade, uShades: city.uShades, uLay: city.uLay, uLayOn: city.uLayOn, uSnow: snow, uLeaves: { value: picture }, uReach: reach, uSpruce: { value: kind === KIND.SPRUCE ? 1 : 0 } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec4 card, look, place, tree; uniform float uReach, uSpruce, uSnow; varying vec3 vTint; varying vec2 vTile; ${CITY_GLSL}`)
+      attribute vec4 card, look, place, tree; uniform float uReach, uSpruce, uSnow; varying vec3 vTint; varying vec2 vTile; ${CITY_GLSL} ${BUSH}`)
       .replace('#include <beginnormal_vertex>', `vec2 span = vec2(tree.x, tree.y) * 25.5 * vec2(1., 2.); float c = cos(place.w), s = sin(place.w), chance = fract(place.w * 3.17 + look.w * 7.3), grown = smoothstep(uReach * .985, uReach * .84, distance((modelMatrix * vec4(place.xyz, 1.)).xz, cameraPosition.xz));
-      vec3 unit = card.xyz * vec3(.84 + .30 * chance, .96 + .08 * fract(chance * 5.7), .84 + .30 * chance), q = unit * vec3(span.x, span.y, span.x), out_ = vec3(c * q.x + s * q.z, q.y, c * q.z - s * q.x), middle = place.xyz + out_;
+      vec3 unit = card.xyz * vec3(.84 + .30 * chance, .96 + .08 * fract(chance * 5.7), .84 + .30 * chance); unit.y = settled(unit.y, (1. - uSpruce) * bush(span.y)); vec3 q = unit * vec3(span.x, span.y, span.x), out_ = vec3(c * q.x + s * q.z, q.y, c * q.z - s * q.x), middle = place.xyz + out_;
       vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), above = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); float turn = look.y + (uSpruce > .5 ? 0. : fract(place.w * 1.7) - .5), size = card.w * min(span.x, span.y) * grown;
       vec2 k = vec2(cos(turn) * position.x - sin(turn) * position.y, sin(turn) * position.x + cos(turn) * position.y); vec3 over = right * k.x + above * k.y;
       vec3 objectNormal = normalize(vec3(out_.x, (unit.y - .42) * span.x * 1.3, out_.z) / span.x * 2.2 + over * .55 + vec3(0., .30, 0.));`)
@@ -81,7 +84,7 @@ function leafMaterial(kind, reach, city, picture, smooth) {
       // (both sides of a leaf are lit as the clump is; and the light goes through)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= 1.45; ${through('.7')}`);
   };
-  m.customProgramCacheKey = () => `alps-leaves-${kind}-${smooth}`; return m;
+  m.customProgramCacheKey = () => `alps-leaves-${kind}-${smooth}-2`; return m;
 }
 
 /** Farther off: one picture of the whole tree, standing up and turned to the eye, lit as if it were round. Within `reach` the core and its clumps grow over it (`leafy`: while those are drawn), and only when they hide it does it go. */
@@ -90,11 +93,11 @@ function wholeMaterial(kind, reach, city, picture, leafy, smooth) {
   m.onBeforeCompile = (sh, renderer) => { THREE.Material.prototype.onBeforeCompile.call(m, sh, renderer);
     Object.assign(sh.uniforms, { uShade: city.uShade, uShades: city.uShades, uLay: city.uLay, uLayOn: city.uLayOn, uSnow: snow, uLeaves: { value: picture }, uReach: { value: reach }, uLeafy: leafy, uSpruce: { value: kind === KIND.SPRUCE ? 1 : 0 } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec4 place, tree; uniform float uReach, uSpruce, uSnow, uLeafy; varying vec3 vTint; varying vec2 vTile, vRound; ${CITY_GLSL}`)
-      .replace('#include <beginnormal_vertex>', `vec2 span = vec2(tree.x, tree.y) * 25.5 * vec2(1., 2.); vec3 foot = (modelMatrix * vec4(place.xyz, 1.)).xyz, middle = vec3(0., span.y * .5, 0.), eye_ = cameraPosition - foot - middle; float level = max(length(eye_.xz), .01), away = smoothstep(uReach * .74, uReach * .83, level), whole = uReach > 1. ? mix(1., away, uLeafy) : 1., far_ = length(eye_);
+      attribute vec4 place, tree; uniform float uReach, uSpruce, uSnow, uLeafy; varying vec3 vTint; varying vec2 vTile, vRound; ${CITY_GLSL} ${BUSH}`)
+      .replace('#include <beginnormal_vertex>', `vec2 span = vec2(tree.x, tree.y) * 25.5 * vec2(1., 2.); vec3 foot = (modelMatrix * vec4(place.xyz, 1.)).xyz, middle = vec3(0., span.y * settled(.5, (1. - uSpruce) * bush(span.y)), 0.), eye_ = cameraPosition - foot - middle; float level = max(length(eye_.xz), .01), away = smoothstep(uReach * .74, uReach * .83, level), whole = uReach > 1. ? mix(1., away, uLeafy) : 1., far_ = length(eye_);
       // (seen from above it leans back towards the eye and is as wide as high)
       vec2 to = eye_.xz / level; float dive = clamp(eye_.y / far_, 0., 1.), flat_ = sqrt(1. - dive * dive); vec3 right = vec3(to.y, 0., -to.x), above = vec3(-to.x * dive, flat_, -to.y * dive);
-      vec3 over = right * position.x * span.x * .53 + above * position.y * mix(span.y, span.x, dive * dive) * .51; vec3 objectNormal = vec3(to.x, 0., to.y); vRound = position.xy;`)
+      vec3 over = right * position.x * span.x * .53 + above * position.y * mix(span.y * (1. + .42 * (1. - uSpruce) * bush(span.y)), span.x, dive * dive) * .51; vec3 objectNormal = vec3(to.x, 0., to.y); vRound = position.xy;`)
       .replace('#include <begin_vertex>', `vec3 transformed = place.xyz + middle + over * whole; float shade = .62 + .42 * (.5 + .5 * position.y); { vec3 unit = vec3(0., .5 + .5 * position.y, 0.), position = unit; ${TINT} }
       vTint *= mix(.42, 1., cityLight(foot + middle * 1.2, vec3(0., 1., 0.)).x);
       float pick = floor(fract(place.w * 2.13) * 3.99), tile = uSpruce > .5 ? ${CLUMP.SPRUCE}. + mod(pick, 2.) : uSnow > .5 ? ${CLUMP.BARE}. + mod(pick, 2.) : ${CLUMP.TREE}. + pick; vTile = (vec2(mod(tile, 4.), floor(tile / 4.)) + vec2(.5 + (fract(place.w * 7.7) < .5 ? .49 : -.49) * position.x, .5 - .49 * position.y)) / 4.;`);
@@ -103,7 +106,7 @@ function wholeMaterial(kind, reach, city, picture, leafy, smooth) {
       .replace('#include <color_fragment>', `float small = smoothstep(2., 9., length(dFdx(vTile)) * 512.); vec4 leaf = texture2D(uLeaves, vTile, .7 * small - .7); ${cut('leaf.a - mix(.42, .24, small)', smooth)} diffuseColor.rgb = vTint * max(.12, 3.1 * leaf.r - .24);`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vec3(vRound.x * .85, vRound.y * .60 + .56, .72 * sqrt(max(.08, 1. - .8 * dot(vRound, vRound)))) );').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= 1.45; ${through('clamp(dot(vRound, vRound), 0., 1.)')}`);
   };
-  m.customProgramCacheKey = () => `alps-whole-${kind}-${smooth}`; return m;
+  m.customProgramCacheKey = () => `alps-whole-${kind}-${smooth}-2`; return m;
 }
 
 /** A shape's geometry for many trees: where each stands and its turn; its width, height, light and green (bytes). */
@@ -121,7 +124,7 @@ export const NEAR = 100;
  * With more than `most` of a kind about it they reach less far.
  */
 export function leafyTrees(group, { light, low, smooth, reach, most, closest, ground, near, place, tree, kinds, shown, far = null }) {
-  const picture = leafTexture(), out = far || { value: reach }, cores = [0, 1].map((kind) => coreMaterial(kind, out, light)), leafy = [0, 1].map((kind) => leafMaterial(kind, out, light, picture, smooth)), fine = [[stemmed(spruce(3, 7), 0.035, 0.3), spruceClumps(8)], [stemmed(crown(0, 3), 0.03, 0.4), broadClumps(26)], ...(low ? [] : [[stemmed(spruce(5, 9), 0.035, 0.3), spruceClumps(12)], [stemmed(crown(1, 4), 0.03, 0.4), broadClumps(48)]])].map(([shape, clumps], k) => {
+  const picture = leafTexture(), out = far || { value: reach }, cores = [0, 1].map((kind) => coreMaterial(kind, out, light)), leafy = [0, 1].map((kind) => leafMaterial(kind, out, light, picture, smooth)), fine = [[stemmed(spruce(3, 7), 0.035, 0.3), spruceClumps(10)], [stemmed(crown(0, 3), 0.03, 0.4), broadClumps(26)], ...(low ? [] : [[stemmed(spruce(5, 9), 0.035, 0.3), spruceClumps(14)], [stemmed(crown(1, 4), 0.03, 0.4), broadClumps(48)]])].map(([shape, clumps], k) => {
     const kind = k % 2, p = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage), t = new THREE.InstancedBufferAttribute(new Uint8Array(most * 4), 4, true).setUsage(THREE.DynamicDrawUsage), g = geometry(shape, p, t); g.instanceCount = 0;
     clumps.setAttribute('place', p); clumps.setAttribute('tree', t); clumps.instanceCount = 0;
     const meshes = [new THREE.Mesh(g, cores[kind]), new THREE.Mesh(clumps, leafy[kind])]; meshes.forEach((mesh, i) => { mesh.frustumCulled = false; mesh.name = `${i ? 'Leaves' : 'Trees'} near ${k}`; mesh.visible = false; mesh.receiveShadow = !low; mesh.renderOrder = i * 5; group.add(mesh); }); return { mesh: meshes[0], meshes, p, t };

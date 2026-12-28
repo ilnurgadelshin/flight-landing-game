@@ -65,7 +65,7 @@ export async function selfTest({ world, view, cockpit, game, stats, params, read
     ['no flight deck', () => hide(cockpit.root)],
     ['nothing outside', () => hide(world.scene)],
     ['no ground', () => hide(world.ground)],
-    ['no trees', () => hide(world.woodland, world.woodlandShadows?.group, world.nearWoodland?.group)],
+    ['no trees', () => hide(world.woodland, world.woodlandShadows?.group, world.leafyTrees?.group)],
     ['no farms and houses', () => hide(world.approachBuildings?.group)],
     ['no edge filter', () => { const f = world.edgeFilter; if (f) f.enabled = false; return () => { if (f) f.enabled = true; }; }],
     ['half the pixels', () => ratio(world.pixelRatio * Math.SQRT1_2)],

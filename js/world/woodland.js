@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { makeRng } from '../physics/atmosphere.js';
 import { sceneryGroundHeight,protectedScenery } from './scenery-ground.js';
-import { addNearTrees, treeFadeShader,TREE_HUE_GLSL,isConifer} from './near-trees.js';
+import { TREE_HUE_GLSL,isConifer} from './near-trees.js';
 import { addWoodlandShadows } from './woodland-shadows.js';
 import { lightHouses } from './house-light.js';
 import { westWoods, gardenTrees, westClear } from './west-woods.js';
@@ -63,8 +63,8 @@ export async function addWoodland(world,photo,approachPhoto) {
   material.onBeforeCompile=shader=>{
     THREE.Material.prototype.onBeforeCompile.call(material,shader);
     Object.assign(shader.uniforms,lighting.uniforms,{treeLightResponse:{value:lighting.responseMap}});
-    // (a phone: leafy trees stand for these near the eye, leafy-trees.js)
-    const close=world.lowDetail&&world.quality==='high';if(close)Object.assign(shader.uniforms,leafyUniforms);
+    // (leafy trees stand for these near the eye, leafy-trees.js)
+    const close=world.quality==='high';if(close)Object.assign(shader.uniforms,leafyUniforms);
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute vec2 treeUvOffset; attribute float treeYaw; attribute vec2 treeFrame;
       varying vec2 vTreeViews; varying float vTreeBlend; varying vec2 vTreeUV;
@@ -142,7 +142,7 @@ export async function addWoodland(world,photo,approachPhoto) {
         #endif
       `);
   };
-  treeFadeShader(material,false);
+  material.customProgramCacheKey=()=>`woodland-${world.quality==='high'}`;
   const work=createWorkSlices(),checkpoint=work.checkpoint;
   const canvas=document.createElement('canvas');canvas.width=canvas.height=1024;
   const context=canvas.getContext('2d',{willReadFrequently:true});
@@ -156,7 +156,7 @@ export async function addWoodland(world,photo,approachPhoto) {
   };
   const airportPixels=await pixels(photo),approachPixels=await pixels(approachPhoto);
   const rng=makeRng(812),patches=new Map(),forms=Array(atlas.rows).fill(0);
-  const corridor=world.approachCorridor,localTrees=[];
+  const corridor=world.approachCorridor,localTrees=[],street=(x,z)=>world.country?.blocks(x,z,1.5);       // (nor a tree in a street or a creek)
   const oppositeZones=corridor?.oppositeHills?.plantingZones||[];
   const upperZones=(corridor?.upperSlopes||[]).flatMap(t=>t.plantingZones);
   const airportZones=corridor?.airportCountryside?.plantingZones||[];
@@ -181,7 +181,7 @@ export async function addWoodland(world,photo,approachPhoto) {
           if(zone.strictBounds&&(x<x0||x>=x0+width||z<z0||z>=z0+depth))continue;
           const cover=corridor.sample(x,z),weight=cover[2];
           if(weight<.15||cover[0]+cover[1]>.35||localRng()>Math.min(1,weight*1.6))continue;
-          if(world.approachSiteExcludes?.(x,z)||protectedScenery(x,z,14)||world.approachBuildingExcludes?.(x,z)||world.approachRoadExcludes?.(x,z))continue;
+          if(world.approachSiteExcludes?.(x,z)||protectedScenery(x,z,14)||world.approachBuildingExcludes?.(x,z)||world.approachRoadExcludes?.(x,z)||street(x,z))continue;
           const stand=groveNoise(x/95+4,z/95-7),choice=localRng();
           const species=localRng();
           const row=choice<.07?4+Math.floor(localRng()*3):choice<.12?1+Math.floor(localRng()*3):species<.2+stand*.25?7:species<.68+stand*.12?0:8;
@@ -236,7 +236,7 @@ export async function addWoodland(world,photo,approachPhoto) {
     if(Math.abs(x)<2100&&Math.abs(z-120)<700)continue;
     if(Math.abs(z)<180&&x>1500&&x<3400)continue;
     if(world.approachSiteExcludes?.(x,z)||world.approachBuildingExcludes?.(x,z))continue;
-    if(world.approachRoadExcludes?.(x,z))continue;
+    if(world.approachRoadExcludes?.(x,z)||street(x,z))continue;
     const cover=corridor?.sample(x,z);
     if(cover&&cover[0]+cover[1]+cover[2]>.15)continue; // Reviewed fields stay open, woodland is planted below.
     const final=x>3900,pixels=final?approachPixels:airportPixels;
@@ -277,11 +277,8 @@ export async function addWoodland(world,photo,approachPhoto) {
   if(corridor)corridor.trees={count:localTrees.length,total:count,limit,spacing:low?[14,18]:[9.5,12],zones:corridor.zoneCounts};
   const group=new THREE.Group();group.name='Photographed woodland stands';
   const geometry=crownGeometry(),matrix=new THREE.Matrix4(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0);
-  const records=[];
   for(const trees of patches.values()){
     const crown=geometry.clone(),offsets=new Float32Array(trees.length*2),yaws=new Float32Array(trees.length),frames=new Float32Array(trees.length*2);
-    const fades=new THREE.InstancedBufferAttribute(new Float32Array(trees.length),1).setUsage(THREE.DynamicDrawUsage);
-    crown.setAttribute('treeDetailFade',fades);
     const mesh=new THREE.InstancedMesh(crown,material,trees.length);
     for(let i=0;i<trees.length;i++){
       if((i&127)===0){const pause=checkpoint();if(pause)await pause;}
@@ -293,7 +290,6 @@ export async function addWoodland(world,photo,approachPhoto) {
       matrix.compose(new THREE.Vector3(t.x,y-.08,t.z),q,new THREE.Vector3(t.w,t.h,t.w));
       mesh.setMatrixAt(i,matrix);
       const tint=.83+rng()*.17,warm=rng(),color=new THREE.Color().setRGB(tint*(.86+warm*.17),tint*(1.02-warm*.03),tint*(1.0-warm*.17));mesh.setColorAt(i,color);
-      if(!low)records.push({...t,id:records.length,y:y-.08,color,fade:fades,index:i});
     }
     crown.setAttribute('treeUvOffset',new THREE.InstancedBufferAttribute(offsets,2));
     crown.setAttribute('treeYaw',new THREE.InstancedBufferAttribute(yaws,1));
@@ -307,13 +303,4 @@ export async function addWoodland(world,photo,approachPhoto) {
   world.scene.add(group);world.woodland=group;world.woodlandMaterial=material;world.woodlandForms=forms;
   canvas.width=canvas.height=0;
   world.woodlandPreparation=work.finish();
-  if(!low){
-    let pending;
-    world.loadNearTrees=()=>pending??=addNearTrees(world,records,atlas).catch(error=>world.assetErrors.push(String(error)));
-    let lastCheck=-Infinity;
-    world.requestNearTrees=eye=>{
-      if(pending||world.time-lastCheck<2)return;lastCheck=world.time;
-      if(records.some(t=>Math.hypot(t.x-eye.x,t.z-eye.z,t.y+t.h*.55-eye.y)<450))world.loadNearTrees();
-    };
-  }
 }

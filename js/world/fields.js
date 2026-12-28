@@ -9,7 +9,7 @@ import { makeRng } from '../physics/atmosphere.js';
 import { sceneryGroundCell, sceneryGroundHeight } from './scenery-ground.js';
 import { createWorkSlices } from './work-slices.js';
 import { GROUND_MATERIAL_GLSL } from './ground-materials.js';
-import { ROUGH_GRASS_GLSL } from './airport-ground.js';
+import { DULL_GLSL, ROUGH_GRASS_GLSL } from './airport-ground.js';
 
 export const KIND = { TILLED: 0, STRAW: 1, GRAIN: 2, HAY: 3, PASTURE: 4, MAIZE: 5 };
 export const BAND = 9;                            // the headland: this far in from the edge (m), as the outlines have it
@@ -194,7 +194,7 @@ function fieldMaterial(world) {
     `).replace('#include <normal_fragment_maps>', `if (scanned > .001) {
         vec3 east = (viewMatrix * vec4(1., 0., 0., 0.)).xyz; east -= normal * dot(east, normal); east *= inversesqrt(max(dot(east, east), 1e-6)); vec3 north = cross(normal, east);
         normal = normalize(normal + (east * relief.x + north * relief.y) * scanned * .65);
-      }`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectSpecular *= .4;');
+      }`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectSpecular *= .4; ' + DULL_GLSL);
   };
   return material;
 }

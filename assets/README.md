@@ -887,7 +887,7 @@ Run after `fetch-authored-scenery.py`, optionally supplying `CANOPY_BASELINE` wi
 older checkout for the before images. Source models remain offline-only. The matched
 scenery/motion review and measured costs are recorded in `test/VISUAL-AUDIT.md`.
 
-At runtime, nearby trees transition between geometry and cards over 90–180 m using
+(Until December 2026; the models are no longer loaded, only baked from.) At runtime, nearby trees transitioned between geometry and cards over 90–180 m using
 complementary dithering. A 14% selection preference retains existing trees when distances
 are similar; entering and retiring fades both advance at most once per frame over 0.35 s.
 Selection targets at most 32 trees / 1.8 million triangles;

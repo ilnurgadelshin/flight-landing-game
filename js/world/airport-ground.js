@@ -69,6 +69,14 @@ export const ROUGH_GRASS=`
   return mix(vec3(.074,.100,.034),vec3(.182,.162,.070),clamp(patches*.55+tussock*.75-.18-lush,0.,1.))*(.50+lit*5.6)*clamp(.62+.38*fine,.5,1.5)*clamp(.45+.55*wide,.45,1.6);
  }
 `;
+/** After the lights of open ground: grass, stubble and earth do not shine. The sun's reflection of a dull surface, seen flat towards the sun, laid half as
+ * much light again over the land a mile off, all of it white: a beige land round a green one. A third of it stays, in the ground's own colour; more when it is wet,
+ * and all when the sun stands on the horizon and the meadows do light up. */
+export const DULL_GLSL=`
+ #if NUM_DIR_LIGHTS > 0
+ { float high_=dot(directionalLights[0].direction,(viewMatrix*vec4(0.,1.,0.,0.)).xyz); reflectedLight.directSpecular*=mix(diffuseColor.rgb*2.4,vec3(1.),max(uWet*.7,1.-smoothstep(.16,.36,high_))); }
+ #endif
+`;
 /** The same for a surface without the airport's ground. */
 export const ROUGH_GRASS_GLSL=PATCH_GLSL+ROUGH_GRASS;
 export const AIRPORT_GROUND_GLSL=/* glsl */`
