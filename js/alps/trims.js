@@ -42,7 +42,7 @@ function trimMaterial(night, city, smooth) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += pane * uNightWindows;');
     lieSnow(sh, 0.45, 0.66); lightCity(sh, city, 0.5, city.area);
   };
-  material.customProgramCacheKey = () => `alps-trims-${smooth}`; return material;
+  material.customProgramCacheKey = () => `alps-trims-${smooth}-${city.area ? city.area.x : ''}`; return material;
 }
 
 /** Collects the parts as the houses are built, then makes the squares. */

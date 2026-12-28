@@ -741,7 +741,7 @@ export class World {
     this.time += dt;
     // (the opening behind the menu leaves the tiles of the first approach where they are: js/opening.js)
     if(!this.opening)this.groundDetail?.update(this.detailFocus(eye));
-    this.groundCover?.update(eye); this.hillWoods?.update(eye); this.leafyTrees?.update(eye); this.fields?.update(eye); this.country?.update(eye);
+    this.groundCover?.update(eye); this.hillWoods?.update(eye); this.leafyTrees?.update(eye); this.fields?.update(eye); this.country?.update(eye); this.approachBuildings?.update?.(eye);
     if(this.quality==='high'&&!this.opening)this.requestNearTrees?.(eye);
     this.nearWoodland?.update(dt,eye);
     // Ordinary haze stays separate from cloud extinction along each viewing ray.

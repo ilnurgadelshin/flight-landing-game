@@ -150,5 +150,5 @@ export function houseMaterial(night, city) {
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n { float l = dot(reflectedLight.indirectDiffuse, vec3(.2126, .7152, .0722)), a = max(.001, dot(diffuseColor.rgb, vec3(.2126, .7152, .0722))); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb / a * l, vSort.y > 7.5 ? .85 : .6) * (vSort.y > 7.5 && vSort.x > .5 ? 1.9 : 1.); }');       // (dull shingles take the light of the sky, not its blue)
     lieSnow(sh, 0.45, 0.66); lightCity(sh, city, 0.5, city.area);
   };
-  material.customProgramCacheKey = () => 'alps-houses'; return material;
+  material.customProgramCacheKey = () => `alps-houses-${city.area ? city.area.x : ''}`; return material;          // (the shade's area is written into it)
 }

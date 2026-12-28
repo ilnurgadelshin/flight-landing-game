@@ -50,6 +50,27 @@ export const HANGAR_APRON_GLSL=`
  }
 `;
 
+const PATCH_GLSL=` float airportPatch(vec2 p){
+  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  vec4 h=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1,0),vec2(127.1,311.7)),
+    dot(i+vec2(0,1),vec2(127.1,311.7)),dot(i+vec2(1,1),vec2(127.1,311.7))))*43758.5453);
+  return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+ }
+`;
+/** Rough grass, short and tall, green and dry, in three sizes of the scan (`uGrass`) across each other, from the picture's own smaller ones where they
+ * are farther off: sharp and still. For the land between the fields (landscape.js) and the pastures among them (fields.js), so that one goes over into
+ * the other. `lit`: how light the photograph is there; `lush`: 0 as it grows, more where it is grazed and manured. */
+export const ROUGH_GRASS=`
+ float grassAt(vec2 at,vec2 dx,vec2 dy){float g=textureGrad(uGrass,at,dx,dy).r;return g*g;}
+ vec3 roughGrass(vec2 p,vec2 dx,vec2 dy,float texel,float lit,float lush){
+  const mat2 skew=mat2(.6,.8,-.8,.6),turn=mat2(.77,-.64,.64,.77);
+  float patches=airportPatch(p*.019+31.),fine=texel<1.?grassAt(p/9.,dx/9.,dy/9.)*7.5:1.,middle=grassAt(skew*p/31.,skew*dx/31.,skew*dy/31.)*7.5,wide=grassAt(turn*p/113.,turn*dx/113.,turn*dy/113.)*7.5;
+  float tussock=clamp(.5+.30*(middle-1.)+.55*(wide-1.),0.,1.);
+  return mix(vec3(.074,.100,.034),vec3(.182,.162,.070),clamp(patches*.55+tussock*.75-.18-lush,0.,1.))*(.50+lit*5.6)*clamp(.62+.38*fine,.5,1.5)*clamp(.45+.55*wide,.45,1.6);
+ }
+`;
+/** The same for a surface without the airport's ground. */
+export const ROUGH_GRASS_GLSL=PATCH_GLSL+ROUGH_GRASS;
 export const AIRPORT_GROUND_GLSL=/* glsl */`
  float airportRectDistance(vec2 p,vec2 halfSize){
   vec2 q=abs(p)-halfSize;
@@ -66,13 +87,7 @@ export const AIRPORT_GROUND_GLSL=/* glsl */`
   d=min(d,airportRectDistance(vec2(cx,p.y-86.25),vec2(15.,63.75)));
   return d;
  }
- float airportPatch(vec2 p){
-  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-  vec4 h=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1,0),vec2(127.1,311.7)),
-    dot(i+vec2(0,1),vec2(127.1,311.7)),dot(i+vec2(1,1),vec2(127.1,311.7))))*43758.5453);
-  return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
- }
- // Mown (1) near the pavement, left to grow (0) beyond: an uneven line, as the mower drove.
+${PATCH_GLSL} // Mown (1) near the pavement, left to grow (0) beyond: an uneven line, as the mower drove.
  const float MOWN=${MOWN}.;
  float airportMown(vec2 p,float d,float pixel){
   float line=d-MOWN-2.6*(airportPatch(p*.021+4.)-.5)-.7*(airportPatch(p*.17)-.5);

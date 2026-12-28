@@ -6,7 +6,8 @@ import { lightCity, Shade } from '../alps/shade.js';
 import { loadSurfaces, surface, SURFACE, SURFACE_GLSL } from '../alps/surfaces.js';
 import { sceneryGroundHeight } from './scenery-ground.js';
 
-const light = { uShade: { value: null }, uShades: { value: 0 }, uLay: { value: null }, uLayOn: { value: 0 } };
+/** Also for the older houses (approach-buildings.js), as country.js has one for its town. */
+export const houseLight = { uShade: { value: null }, uShades: { value: 0 }, uLay: { value: null }, uLayOn: { value: 0 }, uClose: { value: null }, uCloseOn: { value: 0 } }, light = houseLight;
 /** What the scans add: to a wall its patches and what the rain has left, to tiles their rows and age, to sheet metal its streaks. */
 const KIND = {
   wall: `vec3 old = surfaceOf(${SURFACE.PLASTER}., at / 7., wide / 7.); float run = surfaceOf(${SURFACE.PLASTER}., vec2(at.x / 3.1, at.y / 46.), wide / 3.1).g; diffuseColor.rgb *= mix(vec3(1.), old * old * old, .8) * (1. - .30 * clamp((1.02 - run) * 7., 0., 1.));`,
