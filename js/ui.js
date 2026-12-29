@@ -113,7 +113,7 @@ export function schoolPage(s) {
 export class UI {
   constructor() {
     this.el = {
-      menu: $('menu'), hud: $('hud'), school: $('school'), pause: $('pause'), results: $('results'), loading: $('loading'),
+      menu: $('menu'), hud: $('hud'), school: $('school'), pause: $('pause'), results: $('results'), loading: $('loading'), trouble: $('trouble'),
       modeMsg: $('mode-msg'), instructor: $('instructor'), caption: $('gpws-caption'), checklist: $('checklist'),
       stall: $('alert-stall'), config: $('alert-config'), crashFlash: $('crash-flash'), rain: $('rain-overlay'),
     };
@@ -252,6 +252,9 @@ export class UI {
     $('btn-demo').addEventListener('click', () => this.onDemo && this.onDemo(this.getOptions()));
     $('btn-resume').addEventListener('click', () => this.onResume && this.onResume());
     $('btn-quit').addEventListener('click', () => this.onQuit && this.onQuit());
+    $('btn-continue').addEventListener('click', () => { this.show('trouble', false); this.onContinue?.(); });
+    $('btn-dismiss').addEventListener('click', () => this.show('trouble', false));
+    $('btn-reload').addEventListener('click', () => this.onReload?.());
     $('btn-chart').addEventListener('click', () => this.onChart && this.onChart(true));
     // the ND view's EFIS buttons (mouse and touch)
     const efis = (id, what, arg) => $(id).addEventListener('click', (e) => { e.preventDefault(); if (this.onEfis) this.onEfis(what, arg); });
@@ -284,6 +287,12 @@ export class UI {
   hideLoading(msg) { if (msg) $('loading-msg').textContent = msg; else { this.show('loading', false); document.body.classList.remove('waiting'); } }
   /** @param msg a percentage in it fills the bar */
   showLoading(msg) { $('loading-msg').textContent = msg; const p = /(\d+) ?%/.exec(msg); $('loading').style.setProperty('--done', p ? `${p[1]}%` : '0%'); this.show('loading', true); document.body.classList.add('waiting'); }
+
+  /** The picture is gone, or a flight was broken off by that (js/trouble.js). @param reload the page must be loaded again; else the flight can go on */
+  setTrouble(title, text, reload) {
+    $('trouble-title').textContent = title; $('trouble-text').textContent = text;
+    this.show('trouble', true); $('btn-reload').classList.toggle('hidden', !reload); for (const id of ['btn-continue', 'btn-dismiss']) $(id).classList.toggle('hidden', reload);
+  }
 
   // ---- HUD ------------------------------------------------------------------
   updateHUD(st, extra = {}) {

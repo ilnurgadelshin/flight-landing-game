@@ -130,7 +130,7 @@ export class ResolutionScaler {
     // (a phone's screen has three pixels to each of these: below 1 the picture falls apart)
     this.min = start > 1 ? 1 : Math.min(start, 0.7);
     // 2 s averages: 1.05 × 16.7 ms is about three dropped frames a second
-    this.downMs = targetMs ? targetMs * 1.05 : 25;          // phones: below ~40 fps
+    this.downMs = targetMs ? targetMs * 1.05 : 21;          // phones: below ~48 fps (40 on a screen of 60 is every second frame shown twice)
     this.upMs = targetMs ? targetMs * 1.02 : 18;            // phones: a solid 55+ fps
     this.slowMs = targetMs ? this.downMs : 28;              // still this slow at the floor: drop effects
     this.effectsFloor = targetMs ? Math.min(start, 1) : this.min;
@@ -144,17 +144,17 @@ export class ResolutionScaler {
     this.capped = false;      // the browser shows fewer frames than there could be
   }
   reduceEffects() {
-    if (this.world.sharp?.on) this.world.sharp.off(); else this.world.reduceQuality();       // (first the sharp last step alone)
+    if (this.world.sharp?.on) this.world.sharp.off(); else this.world.lighten();       // (first the sharp last step alone)
     this.slow = 0; this.probe = null; this.trial = null; this.hold = 0; this.ceiling = this.maxCeiling;   // a cheaper scene may afford more pixels
   }
   /** @param wholeMs how long a frame takes until it is drawn (WholeFrame), 0: not known @param limitMs what the browser itself keeps to (FramePacer.limit) */
   frame(dtMs, active, wholeMs = 0, limitMs = 0) {
     if (!this.enabled || !active) {this.stalls=0;return;}
-    const highEffects = this.world.autoQuality && this.world.quality === 'high';
+    const highEffects = this.world.autoQuality && this.world.quality === 'high' && !this.world.wantsLower;       // (lightened already: only its pixels are left)
     const filter = !!this.world.edgeFilter?.enabled && this.world.quality !== 'high';
     if(dtMs>250){
       // Ignore an isolated loading hitch, but don't stay stuck at <4 FPS.
-      if((this.world.autoQuality||filter)&&++this.stalls>=8){this.set(this.min);this.world.reduceQuality();this.stalls=0;}
+      if((this.world.autoQuality||filter)&&++this.stalls>=8){this.set(this.min);this.world.lighten();this.stalls=0;}
       return;
     }
     this.stalls=0;

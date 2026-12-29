@@ -169,6 +169,7 @@ sign-in), unzip it, run `npm install`, then:
 
 ```sh
 node tools/prepare-cockpit.mjs /path/to/unzipped/scene.gltf
+node tools/lighten-phone-cockpit.mjs      # the phone's: every part simplified by less than a phone's pixel, 428,000 → 182,000 triangles
 ```
 
 Pass an optional output directory after the source path to build comparison assets without

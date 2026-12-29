@@ -17,9 +17,7 @@ import { addTaxiSigns } from './taxi-signs.js';
 import {EdgeFilter} from './edge-filter.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { Glow, Finish } from './finish.js';
 import { RUNWAY, DEG } from '../config.js';
 import { TERRAIN } from '../physics/terrain.js';
 import {TAXIWAY_CONNECTORS,HANGAR_APRON} from '../airport-layout.js';
@@ -28,7 +26,7 @@ import { makeRng } from '../physics/atmosphere.js';
 import { makeRunwayTexture, makeBlastPadTexture, makeTaxiwayTexture, makeDetailTexture, makeCloudTexture } from './textures.js';
 import { AirfieldLights } from './lights.js';
 import { LandingLightPool } from './night-lights.js';
-import { Atmosphere, GRADE_GLSL, SKY_GLSL, installHaze, sceneColor } from './sky.js';
+import { Atmosphere, SKY_GLSL, installHaze, sceneColor } from './sky.js';
 import { Cumulus } from './clouds.js';
 import { Rain } from './rain.js';
 import { buildOvercast } from './overcast.js';
@@ -103,13 +101,6 @@ const SKY_FRAG = /* glsl */`
     #include <colorspace_fragment>
   }
 `;
-
-// Display-space grade for the world's picture (js/world/sky.js), as a pass over its frame.
-const GRADE_SHADER = {
-  uniforms: { tDiffuse: { value: null }, uGrade: { value: null } },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uGrade; varying vec2 vUv; ${GRADE_GLSL} void main() { vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(gradeWorld(c.rgb, uGrade), 1.); }       // (opaque: smoothed edges of leaves leave less in the picture before it)`,
-};
 
 // Sun positions and air for each time of day. Colours are given as they should look on screen.
 export const TOD = {
@@ -289,11 +280,26 @@ export class World {
           if(!await breathe())return;
         }
       }
+      // What only a flight's own frame uses: the shadows in the flight deck, its outline before the world, its lettering.
+      // (Whoever prepares behind a picture of their own draws that again at once: main.js.)
+      if(this.cockpitRoot)this.render();
     }finally{target.dispose();}
   }
 
-  /** Drop expensive effects without restarting a flight or moving its camera. */
+  /** In flight: less to draw, without a single new shader. The simple graphics (reduceQuality) have other ones for almost
+   * every material; building those took a phone's picture away for many seconds in the middle of an approach, while the
+   * engines went on sounding. They wait until the flight is over (main.js, settleGraphics). */
+  lighten() {
+    if(this.quality==='low'){this.reduceQuality();return;}      // (only the smoothing of edges is left to go)
+    if(this.wantsLower)return;
+    this.wantsLower=true;
+    if(this.bloom)this.bloom.enabled=false;
+    this.leafyTrees?.drop();if(this.groundUniforms?.uWeaveReach)this.groundUniforms.uWeaveReach.value=0;this.groundCover?.reduceQuality();this.precipitation?.reduceQuality();
+  }
+
+  /** Drop expensive effects. Not in flight: see lighten. */
   reduceQuality() {
+    this.wantsLower=false;
     if(this.quality==='low'){this.edgeFilter?.dispose();this.edgeFilter=null;return;}
     this.quality='low';if(this.sharp?.smooth)this.resize();else if(this.sharp){this.sharp.enabled=false;this.sharp.sort();this.sharp.dispose();this.sharp=null;this.resize();}this.renderer.shadowMap.enabled=false;this.leafyTrees?.drop();if(this.groundUniforms?.uWeaveReach)this.groundUniforms.uWeaveReach.value=0;this.groundCover?.reduceQuality();this.windshield?.reduceQuality();this.precipitation?.reduceQuality();
     for(const light of [this.sun,this.cockpitSun]){
@@ -344,7 +350,7 @@ export class World {
       // one static shadow map over the airport (the buildings, hangars and airliners never move)
       this.sun.castShadow = true;
       const s = this.sun.shadow;
-      s.mapSize.set(4096, 2048);
+      s.mapSize.set(...(this.lowDetail ? [2048, 1024] : [4096, 2048]));       // (a phone: 8 MB for 34; a metre and a half at the terminal is a pixel of its screen)
       s.bias = -0.0004; s.normalBias = 0.6; s.radius = 2;
       s.autoUpdate = false;
     }
@@ -546,15 +552,12 @@ export class World {
     this.composer = new EffectComposer(r, rt);
     this.composer.addPass(this.plainDepth ? new WorldPass(this) : new RenderPass(this.scene, this.camera));
     // only really bright things glow: the sun, its glint on water and wet tarmac, lights at night
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.45, 0.5, 1.6);
+    this.bloom = new Glow(new THREE.Vector2(size.x, size.y), 0.45, 0.5, 1.6);
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
-    // a restrained grade on the finished picture of the world (the flight deck and its displays
+    // tones, and a restrained grade on the finished picture of the world (the flight deck and its displays
     // are drawn afterwards and keep their exact colours): a little more contrast and colour
-    this.grade = new ShaderPass(GRADE_SHADER); this.grade.uniforms.uGrade.value = this.atmo.uniforms.worldGrade.value;
-    this.composer.addPass(this.grade);
     // (on a computer with a fine screen into a texture instead of the screen: renderSmooth)
-    if (this.sharp?.smooth) { const g = this.grade, own = g.render.bind(g); g.render = (renderer, write, read, dt, mask) => { g.renderToScreen = false; own(renderer, this.sharp.outside, read, dt, mask); }; }
+    this.composer.addPass(new Finish(this.bloom, this.atmo.uniforms.worldGrade.value, this.sharp?.smooth ? () => this.sharp.outside : undefined));
   }
 
   // ------------------------------------------------------------------ scenario
@@ -616,7 +619,7 @@ export class World {
       const sky = this.atmo.skyLight();
       const sunOnGround = Math.max(lightDir.y, 0) * sunI * (1 - 0.9 * overcast) / Math.PI;
       this.envSkyMat.uniforms.uGround.value.copy(groundAlbedo).multiply(new THREE.Color(sunColor).multiplyScalar(sunOnGround).add(sky));
-      const rt = this.pmrem.fromScene(this.envScene, 0, 1, 1000, { size: this.quality === 'high' ? 256 : 128 });
+      const rt = this.pmrem.fromScene(this.envScene, 0, 1, 1000, { size: this.envSize ??= this.quality === 'high' ? 256 : 128 });       // (kept when the graphics get simpler: every material's shader knows this size)
       return rt;
     };
     for (const k of ['above', 'below']) if (this.env[k]) { this.env[k].dispose(); this.env[k] = null; }
@@ -824,8 +827,10 @@ export class World {
        this.renderer.getPixelRatio());
     this.nightLights?.update(this.daylight, eye);
     this.ramp.update(this.time, eye);
-    this.cars?.update(this.time, eye, this.daylight);
-    if (this.alps) { this.alps.city?.update(eye); this.alps.forest?.update(eye); this.alps.woods?.update(eye); this.alps.roads?.update(eye); this.alps.rails?.update(this.time, eye); this.groundUniforms.uTime.value = this.time; }
+    // (a phone moves the cars in one frame and the trains in the next: each is some twenty copies to the graphics chip)
+    const turn = this.lowDetail ? this.turn = !this.turn : null;
+    if (turn !== false) this.cars?.update(this.time, eye, this.daylight);
+    if (this.alps) { this.alps.city?.update(eye); this.alps.forest?.update(eye); this.alps.woods?.update(eye); this.alps.roads?.update(eye); if (turn !== true) this.alps.rails?.update(this.time, eye); this.groundUniforms.uTime.value = this.time; }
   }
 
   render() {
